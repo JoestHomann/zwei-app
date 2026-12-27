@@ -30,6 +30,7 @@ Physical iPhone/Android installation, real mobile Safari, operation behind a pro
 - Time-zone sharing is private by default, is scoped to the current pair, and is revoked on disconnect. The scheduling preview and saved workout date display Europe/Berlin and Pacific/Honolulu times with UTC offsets. Rescheduling updates both displays, and existing instants are preserved during repeated daylight saving hours.
 - Larger text and higher contrast preferences persist on the device after reload. All five signed-in views were checked at a 320 CSS pixel mobile viewport with the larger text setting enabled and no horizontal overflow.
 - Today shows only explicitly shared recent activity. The private weight history migration preserves measurement values, dates and identifiers at gram precision.
+- Individual and bulk routine privacy controls were verified in the mobile browser. Automated checks confirm that private completion records and the partner's sharing choices are retained.
 - Automated formatting, syntax and regression checks passed for these journeys.
 
 ## Acceptance test from the release archive

@@ -772,6 +772,33 @@ main.addEventListener("click", async (event) => {
     updateTimers();
     return;
   }
+  if (action === "routine-revoke" || action === "routine-revoke-all") {
+    if (
+      action === "routine-revoke-all" &&
+      !confirm(
+        "Make all your shared routines private? Your own routine completions will be kept.",
+      )
+    )
+      return;
+    await mutate("/routines/revoke", {
+      body: { id: action === "routine-revoke-all" ? null : id },
+      success:
+        action === "routine-revoke-all"
+          ? "All your routines are private."
+          : "Routine made private.",
+    });
+    const section = main.querySelector('[data-section="Routine sharing"]');
+    if (section && !noticeNode.classList.contains("error")) {
+      const history = section.querySelector("details");
+      if (action === "routine-revoke" && history) {
+        history.open = true;
+        (
+          history.querySelector("button") ?? history.querySelector("summary")
+        )?.focus({ preventScroll: true });
+      } else section.focus({ preventScroll: true });
+    }
+    return;
+  }
   if (action.startsWith("routine-")) {
     const day = localDay();
     const entry = data.routines.find(

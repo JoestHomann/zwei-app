@@ -376,6 +376,69 @@ test("actual HTTP couple flows and privacy", async (t) => {
     200,
   );
   assert.deepEqual((await b.dashboard()).pair.connectedDays, [date]);
+  const sharedRoutines = (await b.dashboard()).routines;
+  const aRoutine = sharedRoutines.find((entry) => entry.ownerId === da.me.id);
+  const bRoutine = sharedRoutines.find((entry) => entry.ownerId === db.me.id);
+  assert.equal(
+    (await b.request("/api/routines/revoke", { id: aRoutine.id })).status,
+    200,
+  );
+  assert.equal(
+    (await b.dashboard()).routines.find((entry) => entry.id === aRoutine.id)
+      .shared,
+    true,
+  );
+  assert.equal(
+    (await b.request("/api/routines/revoke", { id: bRoutine.id })).status,
+    200,
+  );
+  const privateRoutine = (await b.dashboard()).routines.find(
+    (entry) => entry.id === bRoutine.id,
+  );
+  assert.equal(privateRoutine.checked, true);
+  assert.equal(privateRoutine.shared, false);
+  assert.equal((await a.dashboard()).pair.connectedDays.length, 0);
+  assert.equal(
+    (
+      await b.request("/api/routines", {
+        kind: "movement",
+        date,
+        checked: true,
+        shared: true,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await a.request("/api/routines/revoke", { id: null })).status,
+    200,
+  );
+  const afterBulk = (await a.dashboard()).routines;
+  assert.equal(
+    afterBulk.find((entry) => entry.id === aRoutine.id).checked,
+    true,
+  );
+  assert.equal(
+    afterBulk.find((entry) => entry.id === aRoutine.id).shared,
+    false,
+  );
+  assert.equal(
+    afterBulk.find((entry) => entry.id === bRoutine.id).shared,
+    true,
+  );
+  // A's shared workout and B's shared routine still connect this day.
+  assert.deepEqual((await b.dashboard()).pair.connectedDays, [date]);
+  assert.equal(
+    (
+      await a.request("/api/routines", {
+        kind: "rest",
+        date,
+        checked: true,
+        shared: true,
+      })
+    ).status,
+    200,
+  );
   assert.equal((await b.dashboard()).me.personalGoalMinutes, null);
   assert.equal((await a.dashboard()).me.personalGoalMinutes, 90);
   assert.equal(

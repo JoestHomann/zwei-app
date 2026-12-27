@@ -42,6 +42,7 @@ Verification and recovery tokens use 256 bits of randomness and SQLite stores on
 - `POST /workouts/:id`: `{kind,minutes,date,expected:{kind,minutes,date,shared}}` edits an own activity with the same validation rules as creation. `expected` contains the originally loaded fields including sharing status. An intervening change returns 409. Sharing status and ID are preserved. Personal and shared totals immediately reflect the edited values.
 - `POST /weights`: `{kg,date}`, private, with 20–500 kg rounded to integer grams in storage and returned in kilograms. `DELETE /weights/:id` is restricted to the owner. There are no automatic weight targets.
 - `POST /routines`: `{kind,date,checked,shared}` with `kind=movement|food|rest`. Sharing requires `checked=true` and a current pair. Unchecking or revoking sharing removes shared visibility.
+- `POST /routines/revoke`: `{id}` makes an owned routine private by ID. Passing `id: null` revokes all routine sharing with the current pair, including entries outside the bounded dashboard history. The operation retains check-in status and does not change the partner's entries. Repeated revocations are harmless.
 - `POST /checkins`: `{mood,date}`; consciously shared voluntary signal.
 - `POST /encouragements`: `{text}`; durable in-app signal visible to the current pair. The High Five uses `High Five! 🙌`. Each sender in the current pair may send at most one signal per 30 seconds and ten in 24 hours. Further requests return 429 without creating an entry. Signals are displayed in the app.
 

@@ -780,6 +780,9 @@ export function profile(d, display = {}) {
   const zones = [
     ...new Set([zone, "UTC", ...(Intl.supportedValuesOf?.("timeZone") ?? [])]),
   ].sort();
+  const sharedRoutines = (d.routines ?? []).filter(
+    (entry) => entry.ownerId === d.me.id && entry.checked && entry.shared,
+  );
   return (
     heading(
       "Your settings",
@@ -791,6 +794,7 @@ export function profile(d, display = {}) {
       ["Planning time zone", "Time zone"],
       ["Your personal goal", "Goals"],
       [d.pair ? "Your team" : "Connect with your partner", "Partner"],
+      ["Routine sharing", "Routines"],
       ["Display preferences", "Display"],
       ["Privacy and account", "Privacy"],
     ]) +
@@ -878,7 +882,10 @@ export function profile(d, display = {}) {
         )) +
     card(
       "Routine sharing",
-      `<p class="subtext">Daily routines start private. You can choose Share or Make private on each completed routine from Today. Your partner only sees the routines you share with them.</p><div class="actions">${go("today", "Manage daily routines")}</div>`,
+      `<p class="subtext">Daily routines start private. Manage each new check-in from Today.</p><div class="actions">${go("today", "Manage daily routines")}</div>` +
+        (d.pair
+          ? `<details><summary>Recently shared routines (${sharedRoutines.length})</summary>${list(sharedRoutines, (entry) => `<div class="row"><div><strong>${e(routineLabels[entry.kind])}</strong><div class="small">${e(entry.date)}</div></div><button type="button" class="secondary" data-action="routine-revoke" data-id="${e(entry.id)}" aria-label="Make ${e(routineLabels[entry.kind])} on ${e(entry.date)} private">Make private</button></div>`, "No recently shared routines.")}</details><div class="actions">${button("Make all routines private", "routine-revoke-all")}</div><p class="note">Making routines private removes shared visibility and may update connected days. Your check-ins stay saved.</p>`
+          : ""),
     ) +
     card(
       "Display preferences",

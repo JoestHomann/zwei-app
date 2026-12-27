@@ -329,6 +329,13 @@ export function openStore(
             ? null
             : Math.round(number(b.kg, 20, 500, false) * 1000);
         habitStore.setWeightGoal(uid, grams);
+      } else if (path === "/api/routines/revoke" && verb === "POST") {
+        validate(Object.hasOwn(b, "id"));
+        habitStore.revokeRoutineSharing(
+          uid,
+          requirePair(pairId),
+          b.id === null ? null : text(b.id, 80),
+        );
       } else if (path === "/api/routines" && verb === "POST") {
         validate(
           routineKinds.includes(b.kind) &&

@@ -32,7 +32,7 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 - Two independent accounts, pairing with a time-limited single-use invitation code, and the ability to disconnect.
 - Email verification before sign-in, time-limited password recovery via email, and revocation of previous sessions after a password change.
 - Shared activity minutes, an optional joint weekly goal, connected days, and a reunion countdown. A symbolic journey to the reunion counts explicitly shared minutes.
-- Small daily routines for movement, mindful eating, and rest, with independent optional sharing. A personal weekly goal can be shared explicitly while private activity minutes remain private.
+- Small daily routines for movement, mindful eating, and rest, with independent optional sharing and individual or bulk privacy controls for previous check-ins. A personal weekly goal can be shared explicitly while private activity minutes remain private.
 - Optional, exclusively private weight goal and editable profile display name.
 - Workout dates with templates, proposals and renewed confirmation after changes, readiness signals, independent completion, local timer, and calendar file.
 - Time-zone-aware workout date previews with explicitly shared planning time zones, including daylight saving offsets.

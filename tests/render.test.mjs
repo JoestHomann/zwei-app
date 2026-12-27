@@ -123,6 +123,42 @@ test("optional setup, display controls and time-zone sharing are presented witho
   assert.match(settings, /name="largeText" checked/);
   assert.match(settings, /name="highContrast" checked/);
 });
+test("routine privacy management names only the owner's shared entries", () => {
+  const paired = {
+    ...d,
+    pair: { id: "p", partner: { id: "b", name: "Partner" } },
+    routines: [
+      {
+        id: "mine",
+        ownerId: "a",
+        kind: "food",
+        date: "2026-12-01",
+        checked: true,
+        shared: true,
+      },
+      {
+        id: "private",
+        ownerId: "a",
+        kind: "rest",
+        date: "2026-12-02",
+        checked: true,
+        shared: false,
+      },
+      {
+        id: "other",
+        ownerId: "b",
+        kind: "movement",
+        date: "2026-12-03",
+        checked: true,
+        shared: true,
+      },
+    ],
+  };
+  const html = profile(paired);
+  assert.match(html, /Make Eat mindfully on 2026-12-01 private/);
+  assert.match(html, /data-action="routine-revoke-all"/);
+  assert.doesNotMatch(html, /data-id="(?:other|private)"/);
+});
 test("weekly goal displays actual percentages and a partner's explicitly shared target", () => {
   const date = localDay();
   const paired = {
