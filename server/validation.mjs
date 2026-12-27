@@ -74,6 +74,11 @@ export const planDay = (value) => {
 };
 export const email = (value) => {
   const out = text(value, 254).toLowerCase();
-  validate(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out), "Ungültige E-Mail-Adresse");
+  validate(
+    /^[^\s@,;<>\\()[\]":\x00-\x1f\x7f]+@[^\s@,;<>\\()[\]":\x00-\x1f\x7f]+\.[^\s@,;<>\\()[\]":\x00-\x1f\x7f]+$/.test(
+      out,
+    ),
+    "Ungültige E-Mail-Adresse",
+  );
   return out;
 };
