@@ -42,6 +42,7 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 - Time-zone-aware workout date previews with explicitly shared planning time zones, including daylight saving offsets.
 - Cooking dates with recipe or shopping notes and independent participation.
 - Shared check-ins and supportive messages, including a one-tap High Five on the home screen with sending limits.
+- Connection recovery that hides private data, reconnects automatically, restores unsaved entries and prevents duplicate saves.
 - Privacy controls for revoking activity sharing, keeping weight private, and exporting personal data. Password-confirmed account deletion.
 
 ## Server configuration

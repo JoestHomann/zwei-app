@@ -1,4 +1,5 @@
 import { calendarEvent } from "./calendar.mjs";
+import { deliverFile, shareText } from "./share.mjs";
 import { request, ApiError } from "./api.mjs";
 import { createSessionBinding, deviceActorKey } from "./session.mjs";
 import {
@@ -91,6 +92,9 @@ const historyOptions = { filter: "all", editingId: null };
 let nutrition = newNutritionState();
 // In-memory state of a view hidden by a connection problem, bound to its account and pair.
 let suspended = null;
+let pendingSection = null;
+// Unknown until the server has answered; only affects the sign-up form.
+let registration = null;
 let pendingDrafts = [];
 let reconnectTimer = null;
 let reconnectDelay = 0;
@@ -127,6 +131,7 @@ function suspend({ keepDrafts = true } = {}) {
   suspended = kept;
   recovery = true;
   render();
+  window.scrollTo(0, 0);
   scheduleReconnect();
 }
 // Restores a suspended view for the same account and pair. Returns the message to show.
@@ -162,7 +167,12 @@ function scheduleReconnect() {
     refresh({ quiet: true });
   }, reconnectDelay);
 }
+let noticeTimer = null;
 function notice(message, error = false, reload = false) {
+  clearTimeout(noticeTimer);
+  // Confirmations disappear on their own. Errors and running work stay visible.
+  if (message && !error && !message.endsWith("…"))
+    noticeTimer = setTimeout(() => notice(""), 6000);
   // Unchanged text is not announced again by screen readers.
   if (noticeMessage.textContent !== message)
     noticeMessage.textContent = message;
@@ -182,7 +192,7 @@ function render() {
     return;
   }
   if (!data || locked) {
-    main.innerHTML = auth(mode, locked);
+    main.innerHTML = auth(mode, locked, registration);
     return;
   }
   main.innerHTML =
@@ -468,6 +478,32 @@ async function showLatest(conflict) {
   } catch (err) {
     fail(err);
   }
+}
+async function loadRegistration() {
+  try {
+    const status = await request("/health");
+    registration = {
+      open: status.registrationEnabled === true,
+      codeRequired: status.registrationCodeRequired === true,
+    };
+  } catch {
+    return;
+  }
+  if (mode !== "signup" || busy || (data && !locked)) return;
+  const typed = captureDrafts(main);
+  const passwords = main.querySelector('input[type="password"]')?.value;
+  if (passwords) return;
+  const focused = document.activeElement?.name;
+  render();
+  applyDrafts(main, typed);
+  if (focused) main.querySelector(`[name="${focused}"]`)?.focus();
+}
+function showSection(id) {
+  const section = Array.from(main.querySelectorAll("[data-section]")).find(
+    (el) => el.dataset.section === id,
+  );
+  section?.focus({ preventScroll: true });
+  section?.scrollIntoView({ block: "start" });
 }
 const fields = (el) => Object.fromEntries(new FormData(el));
 main.addEventListener("submit", async (event) => {
@@ -786,12 +822,13 @@ main.addEventListener("click", async (event) => {
   if (!target || busy) return;
   const action = target.dataset.action,
     id = target.dataset.id;
+  if (action === "open-section") {
+    pendingSection = id;
+    location.hash = "#" + target.dataset.tab;
+    return;
+  }
   if (action === "jump-section") {
-    const section = Array.from(main.querySelectorAll("[data-section]")).find(
-      (el) => el.dataset.section === id,
-    );
-    section?.focus({ preventScroll: true });
-    section?.scrollIntoView({ block: "start" });
+    showSection(id);
     return;
   }
   if (action.startsWith("nutrition-") && data) {
@@ -817,6 +854,7 @@ main.addEventListener("click", async (event) => {
   }
   if (["login-mode", "signup-mode", "recover-mode"].includes(action)) {
     mode = action.split("-")[0];
+    if (mode === "signup") loadRegistration();
     authToken = null;
     notice("");
     render();
@@ -858,6 +896,11 @@ main.addEventListener("click", async (event) => {
         if (action === "show-setup") location.hash = "#today";
       },
     });
+  if (action === "set-minutes") {
+    const form = target.closest("form");
+    form.elements.minutes.value = id;
+    return;
+  }
   if (action === "use-device-time-zone") {
     const form = target.closest("form");
     form.elements.timeZone.value = deviceTimeZone();
@@ -959,6 +1002,23 @@ main.addEventListener("click", async (event) => {
     return mutate("/workouts/" + encodeURIComponent(id), {
       body: { shared: action === "share-workout" },
     });
+  if (action === "share-invite" || action === "copy-invite") {
+    if (!invite) return;
+    try {
+      if (action === "copy-invite") {
+        await navigator.clipboard.writeText(invite.code);
+        notice("Invitation code copied.");
+      } else {
+        const result = await shareText(
+          `Join me on ZWEI. Open ${location.origin}, sign in and enter this invitation code in Profile: ${invite.code}`,
+        );
+        notice(result === "shared" ? "Invitation shared." : "");
+      }
+    } catch {
+      notice("Select the code above and copy it manually.", true);
+    }
+    return;
+  }
   if (action === "invite")
     return mutate("/pair/invite", { success: "Invitation code created." });
   if (action === "delete-workout" && confirm("Delete this activity entry?"))
@@ -1012,17 +1072,18 @@ main.addEventListener("click", async (event) => {
           "This date was changed. Check the latest details and try again.",
           409,
         );
-      const url = URL.createObjectURL(
-        new Blob([calendarEvent(current)], {
-          type: "text/calendar;charset=utf-8",
-        }),
+      const delivered = await deliverFile({
+        content: calendarEvent(current),
+        name: "ZWEI-workout-date.ics",
+        type: "text/calendar",
+      });
+      notice(
+        {
+          shared: "Calendar file shared.",
+          downloaded: "Calendar file downloaded.",
+          cancelled: "",
+        }[delivered],
       );
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "ZWEI-workout-date.ics";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-      notice("Calendar file downloaded.");
     } catch (err) {
       if (err.status === 409 && data) {
         await showLatest(err);
@@ -1072,17 +1133,16 @@ main.addEventListener("click", async (event) => {
         data.pair?.id !== source.pair?.id
       )
         throw new ApiError("Account context changed.", 409);
-      const url = URL.createObjectURL(
-        new Blob([JSON.stringify(result, null, 2)], {
-          type: "application/json",
-        }),
+      const delivered = await deliverFile({
+        content: JSON.stringify(result, null, 2),
+        name: "ZWEI-my-data.json",
+        type: "application/json",
+      });
+      notice(
+        delivered === "cancelled"
+          ? "Export cancelled."
+          : "Personal account data exported.",
       );
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "ZWEI-my-data.json";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-      notice("Personal account data exported.");
     } catch (err) {
       fail(err);
     } finally {
@@ -1118,6 +1178,8 @@ window.addEventListener("hashchange", () => {
   render();
   main.focus({ preventScroll: true });
   window.scrollTo(0, 0);
+  if (pendingSection) showSection(pendingSection);
+  pendingSection = null;
 });
 window.addEventListener("offline", () => {
   if (data) {

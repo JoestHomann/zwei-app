@@ -79,3 +79,28 @@ test("submission identifiers are optional and strictly validated", (t) => {
       (error) => error.status === 400,
     );
 });
+test("a proposal can no longer be accepted once its time has passed", (t) => {
+  const start = Date.now();
+  t.mock.timers.enable({ apis: ["Date"], now: start });
+  const { a, b } = couple(t);
+  a.post("/dates", {
+    title: "Phone walk",
+    date: new Date(start + 3600000).toISOString(),
+    minutes: 30,
+  });
+  const [proposal] = b.view().dates;
+  const respond = (action, extra = {}) =>
+    b.post("/dates/" + proposal.id, {
+      action,
+      expectedDate: proposal.date,
+      expectedRevision: proposal.scheduleRevision,
+      ...extra,
+    });
+  t.mock.timers.setTime(start + 2 * 3600000);
+  conflict(() => respond("accept"));
+  respond("reschedule", {
+    date: new Date(start + 5 * 3600000).toISOString(),
+    minutes: 30,
+  });
+  assert.equal(a.view().dates[0].status, "proposed");
+});

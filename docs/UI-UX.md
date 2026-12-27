@@ -19,6 +19,8 @@ ZWEI uses a mobile-first interface with an adaptive layout for larger screens. T
 
 The accessibility baseline is WCAG 2.2 Level AA, including contrast, keyboard operability, reflow, visible focus and minimum target size. Interactive controls aim for a 48 CSS pixel height where practical. The baseline requires ongoing verification across browsers, devices and assistive technologies.
 
+Errors keep the current screen and the entered values whenever the server has answered. Only a failed connection hides private data, with a clear explanation, automatic reconnection and the unsaved entry restored afterwards. On touch devices, invitations, data exports and calendar files open the system share sheet, with a download as the fallback. Confirmations disappear after a few seconds, while errors stay visible. Existing plans appear before the form for a new one, and a partner's open proposal can be answered from Today.
+
 Account setup is dismissible and can be reopened. Users can increase text size and contrast from Profile. Date planning clearly identifies the device time zone and displays the partner's corresponding time only when they have chosen to share it. The private weight chart places recorded measurements at their actual dates and includes a textual history.
 
 ## References

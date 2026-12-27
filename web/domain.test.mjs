@@ -4,6 +4,7 @@ import {
   escape,
   weeklyMinutes,
   activityTrend,
+  dateState,
   localDay,
   asDay,
   percent,
@@ -89,4 +90,21 @@ test("connected days use unique civil dates within the current Monday–Sunday w
   assert.equal(week[0].day, "2026-12-21");
   assert.equal(week[6].day, "2026-12-27");
   assert.equal(week.filter((x) => x.connected).length, 2);
+});
+test("workout dates stay current while they can still be completed", () => {
+  const now = Date.parse("2026-12-27T12:00:00Z");
+  const at = (hours, status) =>
+    dateState(
+      {
+        date: new Date(now + hours * 3600000).toISOString(),
+        minutes: 30,
+        status,
+      },
+      now,
+    );
+  assert.equal(at(1, "proposed"), "upcoming");
+  assert.equal(at(-0.25, "proposed"), "current");
+  assert.equal(at(-1, "proposed"), "past");
+  assert.equal(at(-1, "accepted"), "current");
+  assert.equal(at(-25, "accepted"), "past");
 });
