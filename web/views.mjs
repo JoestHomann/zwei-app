@@ -840,7 +840,22 @@ export function together(d) {
     )
   );
 }
-export function profile(d, display = {}) {
+// Shown in Profile so that people can always see whether their app is up to date.
+export function versionStatus({ running = null, status = "unknown" } = {}) {
+  const message = {
+    available: "A new version of ZWEI is ready.",
+    current: "You have the latest version.",
+    checking: "Checking for updates …",
+    failed: "Could not check for updates. Check your internet connection.",
+    unknown: "ZWEI checks for updates automatically while it is open.",
+  }[status];
+  return (
+    `<p class="subtext" role="status">${e(message)}</p>` +
+    (running ? `<p class="note">Installed version ${e(running)}</p>` : "") +
+    `<div class="actions">${status === "available" ? button("Update now", "update-app", "solid") : button("Check for updates", "update-check")}</div>`
+  );
+}
+export function profile(d, display = {}, update = {}) {
   const zone = deviceTimeZone();
   const zones = [
     ...new Set([zone, "UTC", ...(Intl.supportedValuesOf?.("timeZone") ?? [])]),
@@ -858,6 +873,7 @@ export function profile(d, display = {}) {
       ["Routine sharing", "Routines"],
       ["Display preferences", "Display"],
       ["Privacy and account", "Privacy"],
+      ["App version", "App version"],
     ]) +
     card(
       "Your profile",
@@ -974,6 +990,10 @@ export function profile(d, display = {}) {
           ) +
             '<button type="submit" class="danger full">Permanently delete account</button>',
         ),
+    ) +
+    card(
+      "App version",
+      `<div data-app-version>${versionStatus(update)}</div>`,
     ) +
     card("ZWEI on your phone", phoneInstallHelp())
   );

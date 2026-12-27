@@ -52,6 +52,11 @@ export async function verifyDeployment(origin, { allowLoopback = false } = {}) {
     "iPhone home-screen installation metadata is missing.",
   );
   requireCheck(
+    /^[0-9a-f]{12}$/.test(status.version) &&
+      html.includes(`name="zwei-version" content="${status.version}"`),
+    "The app shell does not carry the version that installed apps compare.",
+  );
+  requireCheck(
     !/__qa-|agentation/i.test(html),
     "The app shell contains a development-only tool.",
   );
@@ -96,6 +101,7 @@ export async function verifyDeployment(origin, { allowLoopback = false } = {}) {
     "/share.mjs",
     "/domain.mjs",
     "/drafts.mjs",
+    "/update.mjs",
     "/views.mjs",
     "/nutrition.mjs",
     "/calendar.mjs",

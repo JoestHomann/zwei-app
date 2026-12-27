@@ -1,6 +1,7 @@
 import { calendarEvent } from "./calendar.mjs";
 import { deliverFile, shareText } from "./share.mjs";
 import { request, ApiError } from "./api.mjs";
+import { createUpdateWatch, runningVersion } from "./update.mjs";
 import { createSessionBinding, deviceActorKey } from "./session.mjs";
 import {
   applyDrafts,
@@ -33,6 +34,7 @@ import {
   together,
   profile,
   workoutHistory,
+  versionStatus,
 } from "./views.mjs";
 
 const main = document.querySelector("#main"),
@@ -52,6 +54,7 @@ noticeReload.addEventListener("click", () => location.reload());
 noticeNode.removeAttribute("role");
 noticeNode.removeAttribute("aria-live");
 noticeNode.replaceChildren(noticeMessage, noticeReload);
+const updateReady = "A new version of ZWEI is ready.";
 const view = { today, activity, together };
 const displayKey = "zwei-display-v1";
 let displayPreferences = { largeText: false, highContrast: false };
@@ -180,7 +183,73 @@ function notice(message, error = false, reload = false) {
   noticeNode.classList.toggle("error", error);
   noticeNode.hidden = !message;
 }
+const updateNode = document.querySelector("#update"),
+  updateMessage = document.querySelector("#update-message"),
+  updateNow = document.querySelector("#update-now");
+let updating = false;
+const updates = createUpdateWatch({
+  running: runningVersion(),
+  readVersion: async () => (await request("/health")).version,
+  onChange(state) {
+    renderUpdate();
+    if (state.status !== "available") return;
+    // Prepares the new offline copy before the app reloads.
+    navigator.serviceWorker
+      ?.getRegistration()
+      .then((registration) => registration?.update())
+      .catch(() => {});
+  },
+});
+function renderUpdate() {
+  const { status, dismissed } = updates.state;
+  // An account link keeps its token in memory only and would be lost on reload.
+  const visible = status === "available" && !dismissed && !authToken;
+  if (visible && updateNode.hidden) updateMessage.textContent = updateReady;
+  updateNode.hidden = !visible;
+  const version = main.querySelector("[data-app-version]");
+  if (!version) return;
+  const focused = version.contains(document.activeElement);
+  version.innerHTML = versionStatus(updates.state);
+  if (focused) version.querySelector("button").focus({ preventScroll: true });
+}
+const hasUnsavedWork = () =>
+  currentDrafts().length > 0 ||
+  Boolean(suspended?.drafts.length) ||
+  [...timers.values(), ...(suspended?.timers.values() ?? [])].some(
+    (timer) => timer.started,
+  ) ||
+  (suspended?.nutrition ?? nutrition).rows.length > 0;
+async function applyUpdate() {
+  if (updating) return;
+  updates.remind();
+  if (busy) {
+    updateMessage.textContent =
+      "Your changes are still being saved. Try again in a moment.";
+    return;
+  }
+  if (
+    hasUnsavedWork() &&
+    !confirm(
+      "You have an unsaved entry, running timer or calculation. Update now and discard it?",
+    )
+  )
+    return;
+  updating = true;
+  updateNow.disabled = true;
+  updateMessage.textContent = "Updating …";
+  // Reloading without a connection would only reopen the stored old version.
+  if (await updates.check()) return location.reload();
+  updating = false;
+  updateNow.disabled = false;
+  updateMessage.textContent =
+    "Could not reach ZWEI. Check your internet connection and try again.";
+}
+updateNow.addEventListener("click", applyUpdate);
+document
+  .querySelector("#update-later")
+  .addEventListener("click", () => updates.dismiss());
 function render() {
+  renderUpdate();
   const tab = safeTab(location.hash);
   navNode.hidden = !data || locked || recovery;
   context.textContent = data?.pair ? "Your team" : "Fit together";
@@ -199,7 +268,7 @@ function render() {
     tab === "nutrition"
       ? nutritionView(nutrition)
       : tab === "profile"
-        ? profile(data, displayPreferences)
+        ? profile(data, displayPreferences, updates.state)
         : view[tab](data, historyOptions);
   navNode.innerHTML = nav(tab);
   pendingDrafts = applyDrafts(main, pendingDrafts);
@@ -861,6 +930,13 @@ main.addEventListener("click", async (event) => {
     return;
   }
   if (action === "refresh") return refresh();
+  if (action === "update-app") return applyUpdate();
+  if (action === "update-check") {
+    updates.state.status = "checking";
+    renderUpdate();
+    await updates.check();
+    return;
+  }
   if (action === "lock") {
     lock();
     notice("View locked locally. You can sign in again.");
@@ -1216,6 +1292,16 @@ document.addEventListener("visibilitychange", () => {
   )
     refresh();
 });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  updates.remind();
+  updates.check();
+});
+window.addEventListener("online", () => updates.check());
+setInterval(() => {
+  if (!document.hidden) updates.check();
+}, 300000);
+updates.check();
 // Refresh unobtrusively only when no form has a draft, keeping partner changes current.
 setInterval(() => {
   if (data && !busy && !document.hidden && !hasFormDraft()) refresh();

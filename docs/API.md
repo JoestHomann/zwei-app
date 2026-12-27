@@ -4,7 +4,7 @@ All endpoints are same-origin under `/api`. POST requests use JSON (`Content-Typ
 
 ## Public endpoints
 
-- `GET /health`: operational and registration status without account data, including `emailVerificationRequired=true`.
+- `GET /health`: operational and registration status without account data, including `emailVerificationRequired=true`. `version` identifies the served app; open apps compare it with their own to detect an update.
 - `POST /register`: `{name,email,password,code?}`. Passwords have 12–128 characters. The private registration access code is separate from the partner invitation code. Returns `{ok:true,verificationRequired:true}` without a valid session cookie. A verification email is initiated for a new address. Previously registered addresses receive the same response.
 - `POST /login`: `{email,password}`. A correct password and verified email create a new session and revoke the previous cookie. A correct password for an unverified account returns `{ok:true,verificationRequired:true}` without a valid session cookie and initiates another verification email within the sending limits.
 - `POST /verify-email`: `{token,password}`. The single-use verification link (24 hours) and existing account password confirm the address together. Success returns `{ok:true}` and revokes existing sessions and account links. Sign in normally afterwards.
