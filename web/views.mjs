@@ -511,6 +511,7 @@ export function workoutHistory(
 }
 function workoutDetails(d, w, { editingId, openRoutes }) {
   const facts = [
+    w.imported ? "From Apple Health" : "",
     trackDetails(w),
     w.kcal
       ? `${w.kcalEstimated ? "about " : ""}${formatNumber(w.kcal)} kcal`
@@ -952,7 +953,30 @@ function pushSettings(d, state) {
     )}<p class="note">Notifications can appear on your lock screen. They say what happened, but never show a message or a health value.</p>`,
   );
 }
-export function profile(d, display = {}, update = {}, pushState = null) {
+function importSettings(d, key) {
+  const { workoutImport: status } = d;
+  const guide =
+    '<a href="https://github.com/JoestHomann/zwei-app/blob/main/docs/APPLE-HEALTH.md" target="_blank" rel="noopener noreferrer">How to set up the shortcut</a>';
+  return setting(
+    "Workouts from Apple Health",
+    status ? "On" : "Off",
+    `<p class="subtext">A shortcut on your iPhone can add your Apple Watch workouts to ZWEI. They stay private until you share them.</p>` +
+      (key
+        ? `<p class="field-hint">Your import key</p><p class="import-key" translate="no">${e(key)}</p><div class="actions">${button("Copy key", "copy-import-key", "solid")}</div><p class="note">The key is shown only now. Paste it into the shortcut and keep it to yourself.</p>`
+        : "") +
+      (status
+        ? `<p class="small">${status.usedAt ? `Last used ${e(asLocal(status.usedAt))}` : "Not used yet"}</p><div class="actions">${button("Create a new key", "import-key")}${button("Turn off", "import-off", "danger")}</div>`
+        : `<div class="actions">${button("Create import key", "import-key", "solid")}</div>`) +
+      `<p class="note">${guide}</p>`,
+  );
+}
+export function profile(
+  d,
+  display = {},
+  update = {},
+  pushState = null,
+  importKey = null,
+) {
   const zone = deviceTimeZone();
   const mine = own(d, d.workouts);
   const partner = d.pair?.partner;
@@ -1054,6 +1078,7 @@ export function profile(d, display = {}, update = {}, pushState = null) {
             ),
           ]
         : []),
+      importSettings(d, importKey),
       setting(
         "Version",
         versionSummary(update),

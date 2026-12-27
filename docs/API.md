@@ -64,6 +64,8 @@ Verification and recovery tokens use 256 bits of randomness and SQLite stores on
 - `POST /push/subscribe`: `{endpoint,keys:{p256dh,auth}}` registers this device for the current session. Only the push services of Apple, Google, Mozilla and Microsoft are accepted, with up to five devices per account. The registration ends with the session.
 - `POST /push/unsubscribe`: `{endpoint}` removes an own device.
 - `POST /push/preferences`: `{posts,messages,plans}` as booleans, for all devices of the account.
+- `POST /import-token`: returns `{token}` once and replaces an earlier one. `DELETE /import-token` revokes it. `workoutImport` in the dashboard is `{createdAt,usedAt}` or `null`.
+- `POST /import/workouts`: `{type,start,duration,calories?}` adds one private workout and returns `{added,kind,minutes,date}`. It needs `Authorization: Bearer <token>` and no session, origin or pair header. `start` is ISO 8601 with time and offset. `duration` is a number of seconds, a clock time or a text with units. Up to 20 requests per minute. See [Workouts from Apple Health](APPLE-HEALTH.md).
 
 ### Safe retries
 

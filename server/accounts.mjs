@@ -170,6 +170,7 @@ export function accounts({
       );
       run("DELETE FROM account_tokens WHERE user_id=?", account.id);
       run("DELETE FROM sessions WHERE user_id=?", account.id);
+      run("DELETE FROM import_tokens WHERE user_id=?", account.id);
       return { to: account.email, purpose: "password-changed" };
     });
   }

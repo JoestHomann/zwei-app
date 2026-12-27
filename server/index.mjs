@@ -9,6 +9,7 @@ import { versionedFiles, versionPlaceholder, webVersion } from "./release.mjs";
 import { createProductSource } from "./nutrition.mjs";
 import { createTileSource } from "./tiles.mjs";
 import { createChatGpt } from "./chatgpt.mjs";
+import { importPath } from "./imports.mjs";
 import { createPush, pushKeys } from "./push.mjs";
 import { createMealPhoto } from "./meal-photo.mjs";
 import { acceptsPhoto, maxPhotoLength } from "./photos.mjs";
@@ -195,6 +196,14 @@ export function createApp({
       .catch(() => console.error("Account email delivery failed"))
       .finally(() => pendingMail--);
   }
+  const clientAddress = (req) => {
+    const forwarded = req.headers["x-zwei-client-ip"];
+    return clientNetwork(
+      trustProxy && typeof forwarded === "string" && isIP(forwarded)
+        ? forwarded
+        : (req.socket.remoteAddress ?? "unknown"),
+    );
+  };
   const authRate = new Map();
   const limitAuth = (client) => {
     const t = Date.now();
@@ -227,6 +236,22 @@ export function createApp({
       if (path.startsWith("/api/")) {
         if (!["GET", "POST", "DELETE"].includes(verb))
           fail(405, "Method not supported");
+        // The only write without a session. It is called by a shortcut on the phone, which
+        // sends no origin. Cookies are ignored, so another website cannot use it.
+        if (path === importPath && verb === "POST") {
+          const token = /^Bearer ([0-9a-f]{64})$/i.exec(
+            req.headers.authorization ?? "",
+          )?.[1];
+          try {
+            // Checked before the body is read, and again when the workout is saved.
+            limitAuth(`import:${store.checkImport(token)}`);
+          } catch (error) {
+            if (error.status === 401) limitAuth(clientAddress(req));
+            throw error;
+          }
+          const body = await readJson(req);
+          return json(res, 200, store.importWorkout(token, body));
+        }
         if (verb !== "GET") {
           const allowed = origin ?? "http://" + req.headers.host;
           if (req.headers.origin !== allowed) fail(403, "Origin not allowed");
@@ -249,14 +274,7 @@ export function createApp({
             "/api/reset-password",
           ].includes(path)
         ) {
-          const forwarded = req.headers["x-zwei-client-ip"];
-          limitAuth(
-            clientNetwork(
-              trustProxy && typeof forwarded === "string" && isIP(forwarded)
-                ? forwarded
-                : (req.socket.remoteAddress ?? "unknown"),
-            ),
-          );
+          limitAuth(clientAddress(req));
           const body = await readJson(req);
           const startedAt = performance.now();
           let delivery = null;

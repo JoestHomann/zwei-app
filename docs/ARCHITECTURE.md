@@ -49,6 +49,10 @@ Notifications use the push services of the browsers directly (`server/push.mjs`,
 - The key pair of the server is created on first start in `ZWEI_PUSH_FILE`, outside the database and its backups. If it is lost, devices register again when ZWEI is opened.
 - The badge on the app icon counts proposals waiting for an answer while ZWEI is open and unread notifications while it is closed.
 
+## Workout import
+
+A shortcut on the phone sends workouts to one endpoint (`server/imports.mjs`). It is the only write without a session and an origin check, so its key is random with 256 bits, accepted in the `Authorization` header only, stored as a digest and valid for nothing else. An import is remembered by account and start time, which makes sending the same days again harmless.
+
 ## App updates
 
 The server derives a version from the content of `web/` and writes it into the app shell and the service worker, so no version number is maintained by hand. `GET /api/health` reports the current version. An open app compares it with its own on launch, when it returns to the foreground, after reconnecting and every five minutes. A difference shows an update prompt, and Profile always shows the current state. The app never reloads by itself, because drafts exist in memory only. Updating asks before unsaved work is discarded and reloads only after the server has answered.

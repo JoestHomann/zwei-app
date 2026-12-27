@@ -99,6 +99,8 @@ function applyDisplayPreferences() {
 }
 applyDisplayPreferences();
 let invite = null;
+// Shown once after it was created. Only its digest is stored on the server.
+let importKey = null;
 let data = null,
   mode = "login",
   authToken = null,
@@ -396,6 +398,7 @@ const clearView = () => {
   generation++;
   data = null;
   invite = null;
+  importKey = null;
   historyOptions.filter = "all";
   historyOptions.editingId = null;
   historyOptions.openRoutes = new Set();
@@ -424,6 +427,7 @@ function suspend({ keepDrafts = true } = {}) {
         nutrition,
         setupStep,
         invite,
+        importKey,
       }
     : suspended;
   clearView();
@@ -447,6 +451,7 @@ function resume(next) {
   nutrition = kept.nutrition;
   setupStep = kept.setupStep;
   invite = kept.invite;
+  importKey = kept.importKey;
   return restoreDrafts(kept.drafts, next);
 }
 function restoreDrafts(drafts, next) {
@@ -578,7 +583,13 @@ function render() {
           goal: data.nutritionGoal,
         })
       : tab === "profile"
-        ? profile(data, displayPreferences, updates.state, pushState())
+        ? profile(
+            data,
+            displayPreferences,
+            updates.state,
+            pushState(),
+            importKey,
+          )
         : view[tab](data, {
             ...historyOptions,
             pushHint: pushState() === "off" && !pushDevice.hinted(),
@@ -850,6 +861,7 @@ async function mutate(
         binding.me.id,
         result.invite ?? { code: result.code, expiresAt: result.expiresAt },
       );
+    if (path === "/import-token") importKey = result.token ?? null;
     if (path === "/account/delete") {
       recorder.forget();
       pushDevice.forget();
@@ -1728,6 +1740,31 @@ main.addEventListener("click", async (event) => {
     }
     return;
   }
+  if (action === "copy-import-key") {
+    try {
+      await navigator.clipboard.writeText(importKey);
+      notice("Import key copied.");
+    } catch {
+      notice("Select the key above and copy it manually.", true);
+    }
+    return;
+  }
+  if (
+    action === "import-key" &&
+    (!data.workoutImport ||
+      confirm(
+        "Create a new key? The shortcut stops working until you paste it.",
+      ))
+  )
+    return mutate("/import-token", { success: "Import key created." });
+  if (
+    action === "import-off" &&
+    confirm("Turn off the import? Your activities stay in ZWEI.")
+  )
+    return mutate("/import-token", {
+      method: "DELETE",
+      success: "Import turned off.",
+    });
   if (action === "invite")
     return mutate("/pair/invite", { success: "Invitation code created." });
   if (action === "remove-workout-photo" && confirm("Remove this photo?"))

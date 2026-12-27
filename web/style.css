@@ -1787,6 +1787,11 @@ details.card {
 .hint p {
   margin: 0;
 }
+.import-key {
+  overflow-wrap: anywhere;
+  user-select: all;
+  font-family: ui-monospace, monospace;
+}
 .setting-body .push-heading {
   margin: 20px 0 4px;
 }
