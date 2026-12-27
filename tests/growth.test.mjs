@@ -88,7 +88,13 @@ test("habit and revision migrations preserve pre-existing data on reopening", ()
     store = null;
     db = new DatabaseSync(path);
     db.exec(
-      "DROP TABLE routine_entries; DROP TABLE personal_goals; DROP TABLE pair_day_goals; ALTER TABLE dates DROP COLUMN schedule_revision;",
+      "DROP TABLE routine_entries; DROP TABLE personal_goals; DROP TABLE pair_day_goals; DROP TABLE profile_preferences; ALTER TABLE dates DROP COLUMN schedule_revision; DROP TABLE weights; CREATE TABLE weights (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kg REAL NOT NULL, date TEXT NOT NULL) STRICT;",
+    );
+    db.prepare("INSERT INTO weights VALUES(?,?,?,?)").run(
+      "legacy-weight",
+      a,
+      84.123,
+      date,
     );
     db.close();
     db = null;
@@ -96,6 +102,18 @@ test("habit and revision migrations preserve pre-existing data on reopening", ()
     const data = store.dashboard(a);
     assert.equal(data.workouts[0].minutes, 37);
     assert.equal(data.me.personalGoalMinutes, null);
+    assert.equal(data.me.setupComplete, true);
+    assert.equal(data.me.timeZone, null);
+    assert.equal(data.weights[0].kg, 84.123);
+    assert.equal(data.weights[0].id, "legacy-weight");
+    db = new DatabaseSync(path);
+    assert.equal(
+      db.prepare("SELECT grams FROM weights WHERE id=?").get("legacy-weight")
+        .grams,
+      84123,
+    );
+    db.close();
+    db = null;
     assert.deepEqual(data.routines, []);
     store.mutate(a, a, "none", "/api/routines", "POST", {
       kind: "rest",

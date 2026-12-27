@@ -84,3 +84,42 @@ export function localDateTime(value) {
   const d = new Date(value);
   return `${localDay(d)}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
+export const deviceTimeZone = () =>
+  Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+export function localInstant(value, original = null) {
+  // Keep the original instant when editing a date in a repeated fall-back hour.
+  if (original && localDateTime(original) === value) return original;
+  const date = new Date(value);
+  // A spring-forward gap must not silently shift the selected wall time.
+  return Number.isFinite(date.getTime()) && localDateTime(date) === value
+    ? date.toISOString()
+    : null;
+}
+export function scheduleTimes(
+  value,
+  partnerZone,
+  localZone = deviceTimeZone(),
+) {
+  const date = new Date(value);
+  const format = (zone) =>
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone,
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      timeZoneName: "shortOffset",
+    }).format(date);
+  const local = format(localZone);
+  let partner = null;
+  if (partnerZone) {
+    try {
+      partner = format(partnerZone);
+    } catch {
+      partner = `${partnerZone} (time unavailable on this device)`;
+    }
+  }
+  return { local, partner: partner === local ? null : partner };
+}

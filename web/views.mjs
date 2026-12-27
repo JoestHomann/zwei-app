@@ -11,6 +11,8 @@ import {
   percent,
   connectedWeek,
   localDateTime,
+  deviceTimeZone,
+  scheduleTimes,
   weekStart,
 } from "./domain.mjs";
 const heading = (label, title, description) =>
@@ -257,6 +259,35 @@ function goal(d) {
     "hero",
   );
 }
+function setupGuide(d) {
+  if (d.me.setupComplete !== false) return "";
+  const steps = [
+    ["Account verified", true],
+    ["Choose a planning time zone (optional)", Boolean(d.me.timeZone)],
+    ["Set a personal goal (optional)", d.me.personalGoalMinutes != null],
+    ["Connect with your partner (optional)", Boolean(d.pair)],
+  ];
+  return card(
+    "Make ZWEI yours",
+    `<p class="subtext">Choose what feels right for you. All setup choices can be changed later.</p><ul class="list setup-list">${steps.map(([label, done]) => `<li><span class="setup-mark" aria-hidden="true">${done ? "✓" : "○"}</span><span>${e(label)}${done ? '<span class="small"> · Done</span>' : ""}</span></li>`).join("")}</ul><div class="actions"><a href="#profile" class="btn primary full">Set up your profile</a>${button(steps.every(([, done]) => done) ? "Finish setup" : "Skip for now", "finish-setup")}</div>`,
+    "setup-card",
+  );
+}
+function dateTimeLabels(d, date) {
+  const times = scheduleTimes(date, d.pair?.partner?.timeZone);
+  return `<span class="date-time-label"><strong>Your device</strong> · ${e(times.local)}</span>${times.partner ? `<span class="date-time-label"><strong>${e(d.pair.partner.name)}</strong> · ${e(times.partner)}</span>` : ""}`;
+}
+function scheduleField(label, extra = "") {
+  return `<label>${e(label)}<input name="date" type="datetime-local" required ${extra}><span class="field-hint">Device time zone: ${e(deviceTimeZone())}.</span></label><p class="schedule-preview note" data-schedule-preview role="status"></p>`;
+}
+function sharedActivity(d, limit) {
+  return list(
+    d.workouts.filter(isShared).slice(0, limit),
+    (w) =>
+      `<div class="row"><div><strong>${e(nameOf(d, w.ownerId))}: ${e(w.kind)}</strong><div class="small">${e(asDay(w.date))}</div></div><strong>${e(w.minutes)} min</strong></div>`,
+    "No shared activity yet.",
+  );
+}
 const kgLabel = (kg) => Number(kg).toLocaleString("en-GB") + " kg";
 function personalProgress(d, my) {
   const goal = d.me.personalGoalMinutes;
@@ -354,16 +385,31 @@ export function today(d) {
       ["Small steps today", "Daily routines"],
       ["Log activity", "Log activity"],
     ]) +
+    setupGuide(d) +
     (d.pair
       ? goal(d)
-      : card(
-          "Two cities. One team.",
-          '<p class="subtext">Connect with your favourite person and share your small wins.</p><div class="actions">' +
-            go("profile", "Connect with your partner") +
-            "</div>",
-          "hero",
-        )) +
+      : d.me.setupComplete === false
+        ? ""
+        : card(
+            "Two cities. One team.",
+            '<p class="subtext">Connect with your favourite person and share your small wins.</p><div class="actions">' +
+              go("profile", "Connect with your partner") +
+              "</div>",
+            "hero",
+          )) +
     personalProgress(d, my) +
+    (date || meal
+      ? card(
+          "Next moment together",
+          (date
+            ? `<div class="next-date"><strong>${e(date.title)}</strong><span class="tag ${date.status === "accepted" ? "" : "pending"}">${e(sportStatus[date.status] ?? date.status)}</span><div class="date-times">${dateTimeLabels(d, date.date)}</div></div>`
+            : "") +
+            (meal
+              ? `<p><strong>${e(meal.title)}</strong><br><span class="small">${e(asDay(meal.date))} · Cooking date</span></p>`
+              : "") +
+            go("together", "Plan together"),
+        )
+      : "") +
     routineCard(d) +
     card("Log activity", workoutForm(d)) +
     (d.pair ? highFiveCard(d) : "") +
@@ -380,16 +426,11 @@ export function today(d) {
           `<div class="big">${Math.max(0, dayCount(reunion))} <small>days</small></div><p class="subtext">${e(asDay(reunion))} · Your next moment together.</p>`,
         )
       : "") +
-    (date || meal
+    (d.pair
       ? card(
-          "Next moment together",
-          (date
-            ? `<p><strong>${e(date.title)}</strong><br><span class="small">${e(asLocal(date.date))}</span></p>`
-            : "") +
-            (meal
-              ? `<p><strong>${e(meal.title)}</strong><br><span class="small">${e(asDay(meal.date))} · Cooking date</span></p>`
-              : "") +
-            go("together", "Plan together"),
+          "Recent shared activity",
+          sharedActivity(d, 3) +
+            `<div class="actions">${go("together", "View shared activity")}</div>`,
         )
       : "") +
     (d.pair
@@ -416,12 +457,14 @@ function weightTrend(weights) {
   const nums = values.map((w) => Number(w.kg)),
     lo = Math.min(...nums) - 1,
     hi = Math.max(...nums) + 1;
+  const days = values.map((w) => Date.parse(w.date + "T00:00:00Z"));
+  const first = days[0],
+    span = days.at(-1) - first;
   const points = nums.map((n, i) => [
-    12 + (i * 296) / (nums.length - 1),
+    span > 0 ? 12 + ((days[i] - first) * 296) / span : 160,
     90 - ((n - lo) / (hi - lo)) * 70,
   ]);
-  const line = points.map((p) => p.join(",")).join(" ");
-  return `<div class="weight-chart"><p class="note">Latest ${values.length} entries · Range ${lo.toFixed(1)}–${hi.toFixed(1)} kg</p><svg viewBox="0 0 320 100" role="img" aria-label="${e(values.map((w) => asDay(w.date) + ": " + w.kg + " kg").join(", "))}"><path d="M12 90H308" stroke="#dce1d7"/><polyline points="${line}" stroke="#416f50" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>${points.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" fill="#416f50"/>`).join("")}</svg></div>`;
+  return `<div class="weight-chart"><p class="note">Latest ${values.length} entries · Recorded range ${e(kgLabel(Math.min(...nums)))}–${e(kgLabel(Math.max(...nums)))}</p><svg viewBox="0 0 320 100" role="img" aria-label="${e(values.map((w) => w.date + ": " + w.kg + " kg").join(", "))}"><path d="M12 90H308" stroke="currentColor" opacity="0.25"/>${points.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" fill="#416f50"/>`).join("")}</svg><div class="chart-dates" aria-hidden="true"><span>${e(values[0].date)}</span>${span > 0 ? `<span>${e(values.at(-1).date)}</span>` : ""}</div></div>`;
 }
 const historyFilters = {
   all: "All entries",
@@ -552,11 +595,11 @@ function sportCards(d) {
       !complete &&
       !partnerComplete;
     const shift = canShift
-      ? `<details><summary>Reschedule</summary>${form("reschedule", `<input type="hidden" name="id" value="${e(x.id)}">` + field("New date and time", "date", "datetime-local", `required value="${localDateTime(x.date)}"`) + field("New duration in minutes", "minutes", "number", `required min="1" max="240" value="${x.minutes}"`) + submit("Propose change"))}<p class="note">The other person must confirm the new date.</p></details>`
+      ? `<details><summary>Reschedule</summary>${form("reschedule", `<input type="hidden" name="id" value="${e(x.id)}">` + scheduleField("New date and time", `value="${localDateTime(x.date)}"`) + field("New duration in minutes", "minutes", "number", `required min="1" max="240" value="${x.minutes}"`) + submit("Propose change"))}<p class="note">The other person must confirm the new date.</p></details>`
       : "";
     if (x.status === "accepted" && new Date(x.date) > new Date())
       actions += button("Calendar file", "date-calendar", "secondary", x.id);
-    return `<article><div class="row"><h3>${e(x.title)}</h3>${pill(sportStatus[x.status] ?? x.status, pending ? "pending" : "")}</div><p class="small">${e(asLocal(x.date))} · ${e(x.minutes)} min · By ${e(nameOf(d, x.creatorId))}</p>${complete || partnerComplete ? `<p class="note">${complete ? "You: done" : "You: pending"} · ${e(d.pair.partner.name)}: ${partnerComplete ? "done" : "pending"}</p>` : ""}${bothReady ? '<p class="tag">You are both ready!</p>' : ""}${x.status === "accepted" && !complete ? `<div class="timer" data-timer-id="${e(x.id)}" data-scheduled="${e(x.date)}" data-minutes="${Number(x.minutes)}"><div class="meter" data-timer-display>${String(x.minutes).padStart(2, "0")}:00</div><div class="actions">${button("Start / Pause", "timer-toggle", "secondary", x.id)}${button("Reset", "timer-reset", "secondary", x.id)}</div><p class="note">Your local timer. It starts manually and does not record activity time.</p></div>` : ""}<div class="actions">${actions}</div>${shift}</article>`;
+    return `<article><div class="row"><h3>${e(x.title)}</h3>${pill(sportStatus[x.status] ?? x.status, pending ? "pending" : "")}</div><div class="date-times">${dateTimeLabels(d, x.date)}</div><p class="small">${e(x.minutes)} min · By ${e(nameOf(d, x.creatorId))}</p>${complete || partnerComplete ? `<p class="note">${complete ? "You: done" : "You: pending"} · ${e(d.pair.partner.name)}: ${partnerComplete ? "done" : "pending"}</p>` : ""}${bothReady ? '<p class="tag">You are both ready!</p>' : ""}${x.status === "accepted" && !complete ? `<div class="timer" data-timer-id="${e(x.id)}" data-scheduled="${e(x.date)}" data-minutes="${Number(x.minutes)}"><div class="meter" data-timer-display>${String(x.minutes).padStart(2, "0")}:00</div><div class="actions">${button("Start / Pause", "timer-toggle", "secondary", x.id)}${button("Reset", "timer-reset", "secondary", x.id)}</div><p class="note">Your local timer. It starts manually and does not record activity time.</p></div>` : ""}<div class="actions">${actions}</div>${shift}</article>`;
   }
   return (
     list(active, sport, "No workout dates planned yet.") +
@@ -617,6 +660,7 @@ export function together(d) {
     ) +
     sectionLinks([
       ["Shared goals", "Goals"],
+      ["Shared activities", "Activity"],
       ["Plan a workout date", "Plans"],
       ["A little encouragement", "Support"],
     ]) +
@@ -637,15 +681,7 @@ export function together(d) {
       "Your activity · 8 weeks",
       `<p class="subtext">Shared activity minutes for your team.</p>${trend(d.activityTotals ?? d.workouts, { sharedOnly: true })}`,
     ) +
-    card(
-      "Shared activities",
-      list(
-        d.workouts.filter(isShared).slice(0, 20),
-        (w) =>
-          `<div class="row"><div><strong>${e(nameOf(d, w.ownerId))}: ${e(w.kind)}</strong><div class="small">${e(asDay(w.date))}</div></div><strong>${e(w.minutes)} min</strong></div>`,
-        "No shared activity yet.",
-      ),
-    ) +
+    card("Shared activities", sharedActivity(d, 20)) +
     card(
       "Shared goals",
       form(
@@ -683,12 +719,7 @@ export function together(d) {
             "text",
             'required maxlength="100" placeholder="Phone walk"',
           ) +
-            field(
-              "Date and time (your local time)",
-              "date",
-              "datetime-local",
-              "required",
-            ) +
+            scheduleField("Date and time") +
             field(
               "Duration in minutes",
               "minutes",
@@ -744,7 +775,14 @@ export function together(d) {
     )
   );
 }
-export function profile(d) {
+export function profile(d, display = {}) {
+  const zone = deviceTimeZone();
+  const zones = [
+    ...new Set([zone, "UTC", ...(Intl.supportedValuesOf?.("timeZone") ?? [])]),
+  ].sort();
+  const sharedRoutines = (d.routines ?? []).filter(
+    (entry) => entry.ownerId === d.me.id && entry.checked && entry.shared,
+  );
   return (
     heading(
       "Your settings",
@@ -753,7 +791,11 @@ export function profile(d) {
     ) +
     sectionLinks([
       ["Your profile", "Account"],
+      ["Planning time zone", "Time zone"],
       ["Your personal goal", "Goals"],
+      [d.pair ? "Your team" : "Connect with your partner", "Partner"],
+      ["Routine sharing", "Routines"],
+      ["Display preferences", "Display"],
       ["Privacy and account", "Privacy"],
     ]) +
     card(
@@ -768,7 +810,23 @@ export function profile(d) {
             `required maxlength="80" autocomplete="given-name" value="${e(d.me.name)}"`,
           ) + submit("Save name"),
         ) +
-        '<p class="note">Your connected partner can see your name.</p>',
+        '<p class="note">Your connected partner can see your name.</p>' +
+        (d.me.setupComplete !== false
+          ? `<div class="actions">${button("Show setup guide", "show-setup")}</div>`
+          : ""),
+    ) +
+    card(
+      "Planning time zone",
+      `<p class="subtext">Your device is currently set to ${e(zone)}. Workout dates always use the device time when you enter them. Set a planning time zone to help your partner see when a date takes place for you.</p>` +
+        form(
+          "time-zone",
+          `<label>Time zone (optional)<input name="timeZone" list="time-zones" autocomplete="off" maxlength="80" placeholder="Europe/Berlin" value="${e(d.me.timeZone ?? "")}"><span class="field-hint">Choose a suggested time zone or enter its IANA name.</span></label><datalist id="time-zones">${zones.map((item) => `<option value="${e(item)}"></option>`).join("")}</datalist><button type="button" class="secondary" data-action="use-device-time-zone">Use device time zone</button>` +
+            (d.pair
+              ? `<label class="check"><input type="checkbox" name="shared"${d.me.timeZoneShared ? " checked" : ""}><span>Share this time zone with ${e(d.pair.partner.name)}<br><span class="field-hint">Sharing applies to your current pairing and can be turned off here.</span></span></label>`
+              : `<p class="note">Your time zone is private until you choose to share it after connecting.</p>`) +
+            submit("Save time zone"),
+        ) +
+        `<p class="note">To remove your time zone, leave the field blank and turn off sharing.</p>`,
     ) +
     card(
       "Your personal goal",
@@ -822,6 +880,22 @@ export function profile(d) {
               ) + submit("Connect with partner"),
             ),
         )) +
+    card(
+      "Routine sharing",
+      `<p class="subtext">Daily routines start private. Manage each new check-in from Today.</p><div class="actions">${go("today", "Manage daily routines")}</div>` +
+        (d.pair
+          ? `<details><summary>Recently shared routines (${sharedRoutines.length})</summary>${list(sharedRoutines, (entry) => `<div class="row"><div><strong>${e(routineLabels[entry.kind])}</strong><div class="small">${e(entry.date)}</div></div><button type="button" class="secondary" data-action="routine-revoke" data-id="${e(entry.id)}" aria-label="Make ${e(routineLabels[entry.kind])} on ${e(entry.date)} private">Make private</button></div>`, "No recently shared routines.")}</details><div class="actions">${button("Make all routines private", "routine-revoke-all")}</div><p class="note">Making routines private removes shared visibility and may update connected days. Your check-ins stay saved.</p>`
+          : ""),
+    ) +
+    card(
+      "Display preferences",
+      `<p class="subtext">Adjust readability on this device. These choices do not affect your partner.</p>` +
+        form(
+          "display-preferences",
+          `<label class="check"><input type="checkbox" name="largeText"${display.largeText ? " checked" : ""}><span>Larger text</span></label><label class="check"><input type="checkbox" name="highContrast"${display.highContrast ? " checked" : ""}><span>Higher contrast</span></label>` +
+            submit("Save display preferences"),
+        ),
+    ) +
     card(
       "Privacy and account",
       `<p class="subtext">Download your personal account data or sign out on this device.</p><div class="actions">${button("Refresh", "refresh")}${button("Export my data", "export")}${button("Sign out", "logout", "danger")}</div>`,

@@ -60,6 +60,14 @@ export function habits({ query, one, run }) {
       checked: Boolean(row.checked),
       shared: Boolean(row.shared),
     }));
+  const revokeRoutineSharing = (uid, pairId, routineId) =>
+    run(
+      "UPDATE routine_entries SET pair_id=NULL WHERE user_id=? AND pair_id=? AND (? IS NULL OR id=?)",
+      uid,
+      pairId,
+      routineId,
+      routineId,
+    );
   const dayGoal = (pairId) =>
     one("SELECT days FROM pair_day_goals WHERE pair_id=?", pairId)?.days ??
     null;
@@ -125,6 +133,7 @@ export function habits({ query, one, run }) {
   return {
     setRoutine,
     routineRows,
+    revokeRoutineSharing,
     dayGoal,
     setDayGoal,
     personalGoals,

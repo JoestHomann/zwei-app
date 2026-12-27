@@ -1,6 +1,14 @@
 import { calendarEvent } from "./calendar.mjs";
 import { request, ApiError } from "./api.mjs";
-import { escape, highFiveText, localDay, safeTab } from "./domain.mjs";
+import {
+  escape,
+  highFiveText,
+  localDay,
+  safeTab,
+  deviceTimeZone,
+  localInstant,
+  scheduleTimes,
+} from "./domain.mjs";
 import {
   nutritionView,
   newNutritionState,
@@ -21,7 +29,27 @@ const main = document.querySelector("#main"),
   navNode = document.querySelector("#nav"),
   noticeNode = document.querySelector("#notice"),
   context = document.querySelector("#header-context");
-const view = { today, activity, together, profile };
+const view = { today, activity, together };
+const displayKey = "zwei-display-v1";
+let displayPreferences = { largeText: false, highContrast: false };
+try {
+  const saved = JSON.parse(localStorage.getItem(displayKey));
+  displayPreferences = {
+    largeText: saved?.largeText === true,
+    highContrast: saved?.highContrast === true,
+  };
+} catch {
+  // Display settings still work for this session if storage is unavailable.
+}
+function applyDisplayPreferences() {
+  document.documentElement.dataset.largeText = String(
+    displayPreferences.largeText,
+  );
+  document.documentElement.dataset.highContrast = String(
+    displayPreferences.highContrast,
+  );
+}
+applyDisplayPreferences();
 let invite = null;
 let data = null,
   mode = "login",
@@ -82,13 +110,36 @@ function render() {
   main.innerHTML =
     tab === "nutrition"
       ? nutritionView(nutrition)
-      : view[tab](data, historyOptions);
+      : tab === "profile"
+        ? profile(data, displayPreferences)
+        : view[tab](data, historyOptions);
   navNode.innerHTML = nav(tab);
+  main
+    .querySelectorAll("[data-schedule-preview]")
+    .forEach((el) => updateSchedulePreview(el.closest("form")));
   updateTimers();
   if (busy)
     main.querySelectorAll("button,input,textarea,select").forEach((el) => {
       el.disabled = true;
     });
+}
+function updateSchedulePreview(form) {
+  const preview = form?.querySelector("[data-schedule-preview]");
+  if (!preview) return;
+  const value = form.elements.date.value;
+  const original =
+    form.dataset.form === "reschedule"
+      ? data?.dates.find((date) => date.id === form.elements.id.value)?.date
+      : null;
+  const date = value ? localInstant(value, original) : null;
+  if (!date) {
+    preview.textContent = value
+      ? "This local time is unavailable. Choose another time."
+      : "";
+    return;
+  }
+  const times = scheduleTimes(date, data?.pair?.partner?.timeZone);
+  preview.textContent = `Your device: ${times.local}${times.partner ? ` · ${data.pair.partner.name}: ${times.partner}` : ""}`;
 }
 function renderWorkoutHistory() {
   const section = main.querySelector("[data-workout-history]");
@@ -477,6 +528,35 @@ main.addEventListener("submit", async (event) => {
         body: { name: v.name },
         success: "Display name saved.",
       });
+    case "time-zone":
+      return mutate("/profile/time-zone", {
+        body: {
+          timeZone: v.timeZone.trim() || null,
+          shared: v.shared === "on",
+        },
+        success: "Planning time zone saved.",
+      });
+    case "display-preferences": {
+      displayPreferences = {
+        largeText: v.largeText === "on",
+        highContrast: v.highContrast === "on",
+      };
+      applyDisplayPreferences();
+      let saved = true;
+      try {
+        localStorage.setItem(displayKey, JSON.stringify(displayPreferences));
+      } catch {
+        saved = false;
+      }
+      for (const control of el.querySelectorAll('input[type="checkbox"]'))
+        control.defaultChecked = control.checked;
+      notice(
+        saved
+          ? "Display preferences saved on this device."
+          : "Display preferences applied for this session.",
+      );
+      return;
+    }
     case "weight-goal":
       return mutate("/weight-goal", {
         body: { kg: v.kg ? Number(v.kg) : null },
@@ -536,28 +616,28 @@ main.addEventListener("submit", async (event) => {
     case "reschedule": {
       const event = data.dates.find((x) => x.id === v.id);
       if (!event) return;
-      const date = new Date(v.date);
-      if (Number.isNaN(date.getTime()))
-        return notice("Please select a valid date.", true);
+      const date = localInstant(v.date, event.date);
+      if (!date)
+        return notice("Please select a valid local date and time.", true);
       return mutate("/dates/" + encodeURIComponent(event.id), {
         body: {
           action: "reschedule",
           expectedDate: event.date,
           expectedRevision: event.scheduleRevision,
-          date: date.toISOString(),
+          date,
           minutes: Number(v.minutes),
         },
         success: "Updated date proposed.",
       });
     }
     case "sport-date": {
-      const date = new Date(v.date);
-      if (Number.isNaN(date.getTime()))
-        return notice("Please select a valid date.", true);
+      const date = localInstant(v.date);
+      if (!date)
+        return notice("Please select a valid local date and time.", true);
       return mutate("/dates", {
         body: {
           title: v.title,
-          date: date.toISOString(),
+          date,
           minutes: Number(v.minutes),
         },
         success: "Workout date proposed.",
@@ -636,6 +716,23 @@ main.addEventListener("click", async (event) => {
     return;
   }
   if (!data) return;
+  if (action === "finish-setup" || action === "show-setup")
+    return mutate("/profile/setup", {
+      body: { completed: action === "finish-setup" },
+      success:
+        action === "finish-setup"
+          ? "Setup saved. You can reopen the guide from Profile."
+          : "Setup guide reopened.",
+      onSuccess: () => {
+        if (action === "show-setup") location.hash = "#today";
+      },
+    });
+  if (action === "use-device-time-zone") {
+    const form = target.closest("form");
+    form.elements.timeZone.value = deviceTimeZone();
+    form.elements.timeZone.focus();
+    return;
+  }
   if (action === "high-five" && data.pair)
     return mutate("/encouragements", {
       body: { text: highFiveText },
@@ -673,6 +770,33 @@ main.addEventListener("click", async (event) => {
       timer.started = null;
     } else if (timer.remaining > 0) timer.started = Date.now();
     updateTimers();
+    return;
+  }
+  if (action === "routine-revoke" || action === "routine-revoke-all") {
+    if (
+      action === "routine-revoke-all" &&
+      !confirm(
+        "Make all your shared routines private? Your own routine completions will be kept.",
+      )
+    )
+      return;
+    await mutate("/routines/revoke", {
+      body: { id: action === "routine-revoke-all" ? null : id },
+      success:
+        action === "routine-revoke-all"
+          ? "All your routines are private."
+          : "Routine made private.",
+    });
+    const section = main.querySelector('[data-section="Routine sharing"]');
+    if (section && !noticeNode.classList.contains("error")) {
+      const history = section.querySelector("details");
+      if (action === "routine-revoke" && history) {
+        history.open = true;
+        (
+          history.querySelector("button") ?? history.querySelector("summary")
+        )?.focus({ preventScroll: true });
+      } else section.focus({ preventScroll: true });
+    }
     return;
   }
   if (action.startsWith("routine-")) {
@@ -832,6 +956,10 @@ main.addEventListener("click", async (event) => {
       busy = false;
     }
   }
+});
+main.addEventListener("input", (event) => {
+  if (event.target.matches('input[type="datetime-local"]'))
+    updateSchedulePreview(event.target.form);
 });
 main.addEventListener("change", (event) => {
   if (event.target.matches("[data-nutrition-ingredient]")) {

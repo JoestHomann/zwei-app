@@ -65,6 +65,100 @@ test("paired view defaults workout sharing off and never renders another weight"
   assert.match(together(paired), /Connected days this week/);
   assert.match(activity(paired), /Weight · only for you/);
 });
+test("optional setup, display controls and time-zone sharing are presented without exposing private activity", () => {
+  const paired = {
+    ...d,
+    me: {
+      ...d.me,
+      setupComplete: false,
+      timeZone: "Europe/Berlin",
+      timeZoneShared: false,
+    },
+    pair: {
+      id: "p",
+      partner: { id: "b", name: "Partner", timeZone: "Pacific/Auckland" },
+    },
+    workouts: [
+      {
+        ownerId: "a",
+        kind: "Private workout",
+        minutes: 11,
+        date: localDay(),
+        shared: false,
+      },
+      {
+        ownerId: "b",
+        kind: "Shared walk",
+        minutes: 25,
+        date: localDay(),
+        shared: true,
+      },
+    ],
+    dates: [
+      {
+        id: "date",
+        title: "Workout together",
+        creatorId: "b",
+        minutes: 25,
+        date: new Date(Date.now() + 86400000).toISOString(),
+        status: "proposed",
+      },
+    ],
+  };
+  const home = today(paired);
+  assert.match(home, /Make ZWEI yours/);
+  assert.match(home, /Skip for now/);
+  assert.match(home, /Recent shared activity/);
+  assert.match(home, /Shared walk/);
+  assert.doesNotMatch(home, /Private workout/);
+  assert.match(together(paired), /Your device/);
+  assert.match(together(paired), /<strong>Partner<\/strong>/);
+  assert.doesNotMatch(
+    today({ ...paired, me: { ...paired.me, setupComplete: true } }),
+    /Make ZWEI yours/,
+  );
+  const settings = profile(paired, { largeText: true, highContrast: true });
+  assert.match(settings, /name="timeZone"[^>]*value="Europe\/Berlin"/);
+  assert.match(settings, /name="shared"><span>Share this time zone/);
+  assert.match(settings, /name="largeText" checked/);
+  assert.match(settings, /name="highContrast" checked/);
+});
+test("routine privacy management names only the owner's shared entries", () => {
+  const paired = {
+    ...d,
+    pair: { id: "p", partner: { id: "b", name: "Partner" } },
+    routines: [
+      {
+        id: "mine",
+        ownerId: "a",
+        kind: "food",
+        date: "2026-12-01",
+        checked: true,
+        shared: true,
+      },
+      {
+        id: "private",
+        ownerId: "a",
+        kind: "rest",
+        date: "2026-12-02",
+        checked: true,
+        shared: false,
+      },
+      {
+        id: "other",
+        ownerId: "b",
+        kind: "movement",
+        date: "2026-12-03",
+        checked: true,
+        shared: true,
+      },
+    ],
+  };
+  const html = profile(paired);
+  assert.match(html, /Make Eat mindfully on 2026-12-01 private/);
+  assert.match(html, /data-action="routine-revoke-all"/);
+  assert.doesNotMatch(html, /data-id="(?:other|private)"/);
+});
 test("weekly goal displays actual percentages and a partner's explicitly shared target", () => {
   const date = localDay();
   const paired = {

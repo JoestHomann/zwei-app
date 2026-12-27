@@ -12,6 +12,7 @@ import {
   activityDay,
   instant,
   planDay,
+  timeZone,
 } from "./validation.mjs";
 import { sha, hashPassword, matching, now, id } from "./primitives.mjs";
 import { accounts } from "./accounts.mjs";
@@ -55,11 +56,20 @@ export function openStore(
     if (!pairId) fail(409, "Connect with a partner first");
     return pairId;
   };
-  const user = (value) =>
-    one(
-      "SELECT id,name,email,email_verified_at AS emailVerifiedAt FROM users WHERE id=?",
+  const user = (value) => {
+    const row = one(
+      `SELECT u.id,u.name,u.email,u.email_verified_at AS emailVerifiedAt,
+       p.time_zone AS timeZone,COALESCE(p.setup_complete,1) AS setupComplete,
+       p.time_zone_pair_id IS NOT NULL AS timeZoneShared
+       FROM users u LEFT JOIN profile_preferences p ON p.user_id=u.id WHERE u.id=?`,
       value,
     );
+    return {
+      ...row,
+      setupComplete: Boolean(row.setupComplete),
+      timeZoneShared: Boolean(row.timeZoneShared),
+    };
+  };
   const {
     register,
     login,
@@ -105,7 +115,7 @@ export function openStore(
     ).map((w) => ({ ...w, shared: Boolean(w.shared) }));
   const weightRows = (uid) =>
     query(
-      "SELECT id,kg,date FROM weights WHERE user_id=? ORDER BY date DESC,id LIMIT 500",
+      "SELECT id,grams/1000.0 AS kg,date FROM weights WHERE user_id=? ORDER BY date DESC,id LIMIT 500",
       uid,
     );
   const getDates = (pairId) =>
@@ -130,7 +140,9 @@ export function openStore(
     const pairId = getPair(uid);
     const partner = pairId
       ? one(
-          "SELECT u.id,u.name FROM users u JOIN members m ON m.user_id=u.id WHERE m.pair_id=? AND u.id<>?",
+          `SELECT u.id,u.name,CASE WHEN p.time_zone_pair_id=m.pair_id THEN p.time_zone END AS timeZone
+           FROM users u JOIN members m ON m.user_id=u.id
+           LEFT JOIN profile_preferences p ON p.user_id=u.id WHERE m.pair_id=? AND u.id<>?`,
           pairId,
           uid,
         )
@@ -201,6 +213,25 @@ export function openStore(
       let result = { ok: true };
       if (path === "/api/profile" && verb === "POST") {
         run("UPDATE users SET name=? WHERE id=?", text(b.name, 80), uid);
+      } else if (path === "/api/profile/time-zone" && verb === "POST") {
+        validate(Object.hasOwn(b, "timeZone") && typeof b.shared === "boolean");
+        const zone = b.timeZone === null ? null : timeZone(b.timeZone);
+        validate(!b.shared || zone !== null, "Select a time zone to share.");
+        run(
+          `INSERT INTO profile_preferences(user_id,time_zone,time_zone_pair_id) VALUES(?,?,?)
+           ON CONFLICT(user_id) DO UPDATE SET time_zone=excluded.time_zone,time_zone_pair_id=excluded.time_zone_pair_id`,
+          uid,
+          zone,
+          b.shared ? requirePair(pairId) : null,
+        );
+      } else if (path === "/api/profile/setup" && verb === "POST") {
+        validate(typeof b.completed === "boolean");
+        run(
+          `INSERT INTO profile_preferences(user_id,setup_complete) VALUES(?,?)
+           ON CONFLICT(user_id) DO UPDATE SET setup_complete=excluded.setup_complete`,
+          uid,
+          b.completed ? 1 : 0,
+        );
       } else if (path === "/api/account/delete" && verb === "POST") {
         validate(typeof b.password === "string" && b.password.length <= 128);
         const account = one("SELECT salt,hash FROM users WHERE id=?", uid);
@@ -298,6 +329,13 @@ export function openStore(
             ? null
             : Math.round(number(b.kg, 20, 500, false) * 1000);
         habitStore.setWeightGoal(uid, grams);
+      } else if (path === "/api/routines/revoke" && verb === "POST") {
+        validate(Object.hasOwn(b, "id"));
+        habitStore.revokeRoutineSharing(
+          uid,
+          requirePair(pairId),
+          b.id === null ? null : text(b.id, 80),
+        );
       } else if (path === "/api/routines" && verb === "POST") {
         validate(
           routineKinds.includes(b.kind) &&
@@ -379,7 +417,7 @@ export function openStore(
           "INSERT INTO weights VALUES(?,?,?,?)",
           id(),
           uid,
-          number(b.kg, 20, 500, false),
+          Math.round(number(b.kg, 20, 500, false) * 1000),
           activityDay(b.date),
         );
       } else if (path.startsWith("/api/weights/") && verb === "DELETE") {
@@ -591,7 +629,10 @@ export function openStore(
         "SELECT id,kind,minutes,date,pair_id IS NOT NULL AS shared FROM workouts WHERE user_id=?",
         uid,
       ).map((w) => ({ ...w, shared: Boolean(w.shared) })),
-      weights: query("SELECT id,kg,date FROM weights WHERE user_id=?", uid),
+      weights: query(
+        "SELECT id,grams/1000.0 AS kg,date FROM weights WHERE user_id=?",
+        uid,
+      ),
       checkins: query("SELECT mood,date FROM checkins WHERE user_id=?", uid),
       encouragements: query(
         "SELECT text,date FROM encouragements WHERE user_id=?",

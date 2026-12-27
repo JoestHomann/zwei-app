@@ -135,6 +135,84 @@ test("actual HTTP couple flows and privacy", async (t) => {
   const da = await a.dashboard(),
     db = await b.dashboard();
   assert.equal(da.pair.partner.id, db.me.id);
+  assert.equal(da.me.setupComplete, false);
+  assert.equal(da.me.timeZone, null);
+  assert.equal(
+    (await a.request("/api/profile/setup", { completed: true })).status,
+    200,
+  );
+  assert.equal((await a.dashboard()).me.setupComplete, true);
+  assert.equal(
+    (await a.request("/api/profile/setup", { completed: false })).status,
+    200,
+  );
+  assert.equal((await a.dashboard()).me.setupComplete, false);
+  assert.equal(
+    (await a.request("/api/profile/setup", { completed: "yes" })).status,
+    400,
+  );
+  assert.equal(
+    (
+      await c.request("/api/profile/time-zone", {
+        timeZone: "Europe/Berlin",
+        shared: true,
+      })
+    ).status,
+    409,
+  );
+  assert.equal(
+    (
+      await a.request("/api/profile/time-zone", {
+        timeZone: "Bad/Zone",
+        shared: false,
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await a.request("/api/profile/time-zone", {
+        timeZone: "Europe/Berlin",
+        shared: false,
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await a.dashboard()).me.timeZone, "Europe/Berlin");
+  assert.equal((await b.dashboard()).pair.partner.timeZone, null);
+  assert.equal(
+    (
+      await a.request("/api/profile/time-zone", {
+        timeZone: "Europe/Berlin",
+        shared: true,
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await b.dashboard()).pair.partner.timeZone, "Europe/Berlin");
+  assert.equal(
+    (
+      await a.request("/api/profile/time-zone", {
+        timeZone: null,
+        shared: false,
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await b.dashboard()).pair.partner.timeZone, null);
+  assert.equal(
+    (
+      await a.request("/api/profile/time-zone", {
+        timeZone: "Europe/Berlin",
+        shared: true,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    Object.hasOwn((await b.dashboard()).pair.partner, "setupComplete"),
+    false,
+  );
   assert.equal(da.pair.goalMinutes, null);
   assert.equal(da.pair.goalUpdatedAt, null);
   assert.equal(
@@ -298,6 +376,69 @@ test("actual HTTP couple flows and privacy", async (t) => {
     200,
   );
   assert.deepEqual((await b.dashboard()).pair.connectedDays, [date]);
+  const sharedRoutines = (await b.dashboard()).routines;
+  const aRoutine = sharedRoutines.find((entry) => entry.ownerId === da.me.id);
+  const bRoutine = sharedRoutines.find((entry) => entry.ownerId === db.me.id);
+  assert.equal(
+    (await b.request("/api/routines/revoke", { id: aRoutine.id })).status,
+    200,
+  );
+  assert.equal(
+    (await b.dashboard()).routines.find((entry) => entry.id === aRoutine.id)
+      .shared,
+    true,
+  );
+  assert.equal(
+    (await b.request("/api/routines/revoke", { id: bRoutine.id })).status,
+    200,
+  );
+  const privateRoutine = (await b.dashboard()).routines.find(
+    (entry) => entry.id === bRoutine.id,
+  );
+  assert.equal(privateRoutine.checked, true);
+  assert.equal(privateRoutine.shared, false);
+  assert.equal((await a.dashboard()).pair.connectedDays.length, 0);
+  assert.equal(
+    (
+      await b.request("/api/routines", {
+        kind: "movement",
+        date,
+        checked: true,
+        shared: true,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await a.request("/api/routines/revoke", { id: null })).status,
+    200,
+  );
+  const afterBulk = (await a.dashboard()).routines;
+  assert.equal(
+    afterBulk.find((entry) => entry.id === aRoutine.id).checked,
+    true,
+  );
+  assert.equal(
+    afterBulk.find((entry) => entry.id === aRoutine.id).shared,
+    false,
+  );
+  assert.equal(
+    afterBulk.find((entry) => entry.id === bRoutine.id).shared,
+    true,
+  );
+  // A's shared workout and B's shared routine still connect this day.
+  assert.deepEqual((await b.dashboard()).pair.connectedDays, [date]);
+  assert.equal(
+    (
+      await a.request("/api/routines", {
+        kind: "rest",
+        date,
+        checked: true,
+        shared: true,
+      })
+    ).status,
+    200,
+  );
   assert.equal((await b.dashboard()).me.personalGoalMinutes, null);
   assert.equal((await a.dashboard()).me.personalGoalMinutes, 90);
   assert.equal(
@@ -603,6 +744,8 @@ test("actual HTTP couple flows and privacy", async (t) => {
   );
   assert.equal((await a.dashboard()).encouragements.length, 2);
   const own = await a.request("/api/export");
+  assert.equal(own.data.me.timeZone, "Europe/Berlin");
+  assert.equal(own.data.me.timeZoneShared, true);
   assert.equal(own.data.weights.length, 1);
   assert.equal(own.data.workouts.length, 2);
   assert.equal(own.data.weightGoalKg, 84.5);
@@ -631,6 +774,8 @@ test("actual HTTP couple flows and privacy", async (t) => {
   assert.equal(unlinked.me.personalGoalMinutes, 90);
   assert.equal(unlinked.me.personalGoalShared, false);
   assert.equal(unlinked.me.weightGoalKg, 84.5);
+  assert.equal(unlinked.me.timeZone, "Europe/Berlin");
+  assert.equal(unlinked.me.timeZoneShared, false);
   assert.equal(
     (
       await a.request("/api/weights", { kg: 90, date }, "POST", {
@@ -649,6 +794,7 @@ test("actual HTTP couple flows and privacy", async (t) => {
   assert.equal((await c.dashboard()).pair.journey, null);
   assert.equal((await c.dashboard()).pair.connectedDays.length, 0);
   assert.equal((await c.dashboard()).pair.partner.sharedGoalMinutes, null);
+  assert.equal((await c.dashboard()).pair.partner.timeZone, null);
   assert.equal((await c.dashboard()).pair.goalMinutes, null);
   assert.equal((await c.dashboard()).encouragements.length, 0);
   await a.dashboard();

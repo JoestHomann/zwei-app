@@ -26,6 +26,20 @@ export const number = (value, min, max, integer = true) => {
   );
   return value;
 };
+export const timeZone = (value) => {
+  const zone = text(value, 80);
+  validate(
+    /^[A-Za-z][A-Za-z0-9_+/-]*$/.test(zone),
+    "Choose a valid time zone.",
+  );
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone,
+    }).resolvedOptions().timeZone;
+  } catch {
+    fail(400, "Choose a valid time zone.");
+  }
+};
 const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
 export function day(value) {
   validate(typeof value === "string" && dayPattern.test(value));
