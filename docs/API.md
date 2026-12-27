@@ -18,17 +18,19 @@ Alle Endpunkte sind same-origin unter `/api`. POST mit JSON (`Content-Type: appl
 - `POST /pair/invite`: `{}` → `{code,expiresAt,invite}`. Code zufällig, 24 Stunden, einmalig. Klartext nur bei Erstellung, in DB nur Digest.
 - `POST /pair/join`: `{code}`. Maximal zwei Konten je Paar, Transaktion. Kein Drittkonto.
 - `POST /pair/disconnect`: `{}`. Entfernt gemeinsame Paar-Domänen; eigene Trainings/Routinen werden privat und nicht automatisch erneut geteilt.
-- `POST /pair/goal`: `{goalMinutes,reunionDate,goalDays?}`. Optionales Wiedersehen als Datum `YYYY-MM-DD` oder `null`, Tagesziel `1..7` oder `null`. Die gemeinsamen Einstellungen können beide Mitglieder ändern, letzte bestätigte Speicherung gewinnt.
+- `POST /pair/goal`: `{goalMinutes,reunionDate,goalDays?}`. Wochenziel `1..10080` Minuten oder `null`; neue Paare starten ohne Minutenziel, bestehende behalten ihr bisheriges Ziel. Optionales Wiedersehen als Datum `YYYY-MM-DD` oder `null`, Tagesziel `1..7` oder `null`. Die gemeinsamen Einstellungen können beide Mitglieder ändern, letzte bestätigte Speicherung gewinnt. `pair.goalUpdatedAt` enthält den Zeitpunkt der letzten Speicherung (UTC-ISO oder `null` für ältere Daten).
 - `POST /journey`: `{startDay,targetMinutes}`. Start als ziviles Datum; `targetMinutes=null` entfernt den symbolischen Weg. Fortschritt sind alle explizit geteilten Aktivitätsminuten seit dem Startdatum; kein GPS.
 
 ## Persönliche Inhalte
-- `POST /personal-goal`: `{minutes}` (optional `null`, privat).
+- `POST /profile`: `{name}` aktualisiert den eigenen Anzeigenamen (1..80 Zeichen nach Trimmen). Eine verbundene Person sieht den Namen im Dashboard.
+- `POST /personal-goal`: `{minutes,shared?,expected?}`. `minutes=1..10080` oder `null`. `shared=true` gibt den Zielwert für die aktuelle Paarbindung frei. Ohne ausdrückliche Freigabe bleibt das Ziel privat. `expected:{minutes,shared}` ist optional und verhindert das Überschreiben einer zwischenzeitlich geänderten Einstellung (409). Entfernen des Ziels oder Trennung widerruft auch die Freigabe. `me.personalGoalMinutes` und `me.personalGoalShared` sind die eigenen Einstellungen; `pair.partner.sharedGoalMinutes` ist ausschließlich der ausdrücklich für dieses Paar freigegebene Zielwert oder `null`. Die privaten Trainingsminuten des Partners bleiben verborgen.
+- `POST /weight-goal`: `{kg}` setzt ein selbst gewähltes privates Ziel (20..500 kg, auf Gramm gerundet) oder entfernt es mit `kg=null`. Nur `me.weightGoalKg` und der eigene Datenexport enthalten diesen Wert. Es gibt keinen Standardwert und keine Freigabemöglichkeit.
 - `POST /workouts`: `{kind,minutes,date,shared}`. Trainingstitel, Minuten 1..1440, ziviles Datum und expliziter Boolean. Eigene alte Einträge `POST /workouts/:id` mit `{shared}` freigeben/widerrufen; `DELETE /workouts/:id` nur Eigentümer.
 - `POST /workouts/:id`: `{kind,minutes,date,expected:{kind,minutes,date,shared}}` bearbeitet eine eigene Aktivität mit denselben Validierungsregeln wie bei der Erstellung. `expected` enthält die ursprünglich geladenen Angaben inklusive Freigabestatus; eine zwischenzeitliche Änderung führt zu 409. Freigabestatus und ID bleiben bei der Bearbeitung erhalten. Persönliche und gemeinsame Summen berücksichtigen die geänderten Angaben unmittelbar.
 - `POST /weights`: `{kg,date}`, privat. `DELETE /weights/:id` nur Eigentümer. Keine automatische Gewichtsvorgabe.
 - `POST /routines`: `{kind,date,checked,shared}` mit `kind=movement|food|rest`. Teilen setzt `checked=true` und bestehende Bindung voraus. Abwählen oder Widerruf entfernt gemeinsame Sichtbarkeit.
 - `POST /checkins`: `{mood,date}`; bewusst geteiltes freiwilliges Signal.
-- `POST /encouragements`: `{text}`; sichtbarer in-App-Text, keine externe Push-Nachricht.
+- `POST /encouragements`: `{text}`; dauerhaftes, im aktuellen Paar sichtbares In-App-Signal. High Five verwendet `High Five! 🙌`. Pro Sender und aktueller Paarbindung maximal ein Signal je 30 Sekunden und zehn innerhalb von 24 Stunden, sonst 429 ohne zusätzlichen Eintrag. Keine externe Push-Nachricht.
 
 ## Sport-Dates
 - `POST /dates`: `{title,date,minutes}`, Termin als kanonischer UTC-ISO-String (`YYYY-MM-DDTHH:mm:ss.sssZ`). Minuten 1..240. Anlegen → `proposed`.

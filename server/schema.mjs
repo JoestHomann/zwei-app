@@ -45,4 +45,12 @@ CREATE INDEX IF NOT EXISTS meals_pair ON meals(pair_id,date);
     db.exec(
       "ALTER TABLE meal_state ADD COLUMN revision INTEGER NOT NULL DEFAULT 0",
     );
+  // Preserve existing pair goals; newly created pairs explicitly start without one.
+  const pairColumns = db.prepare("PRAGMA table_info(pairs)").all();
+  if (!pairColumns.some((column) => column.name === "goal_enabled"))
+    db.exec(
+      "ALTER TABLE pairs ADD COLUMN goal_enabled INTEGER NOT NULL DEFAULT 1 CHECK(goal_enabled IN (0,1))",
+    );
+  if (!pairColumns.some((column) => column.name === "goal_updated_at"))
+    db.exec("ALTER TABLE pairs ADD COLUMN goal_updated_at TEXT");
 }

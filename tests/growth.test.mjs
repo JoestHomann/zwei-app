@@ -118,3 +118,128 @@ test("habit and revision migrations preserve pre-existing data on reopening", ()
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("legacy personal and team goals survive migration without being shared", () => {
+  const dir = mkdtempSync(join(tmpdir(), "zwei-goal-migration-"));
+  const path = join(dir, "migration.sqlite");
+  let store = openStore(path);
+  let db;
+  try {
+    const register = (name) =>
+      store.authenticate(
+        store.register({
+          name,
+          email: `${name}@example.invalid`,
+          password: "test-password-123",
+        }),
+      );
+    const a = register("A");
+    const b = register("B");
+    const invite = store.mutate(a, a, "none", "/api/pair/invite", "POST", {});
+    store.mutate(b, b, "none", "/api/pair/join", "POST", { code: invite.code });
+    const pair = store.dashboard(a).pair.id;
+    store.mutate(a, a, pair, "/api/personal-goal", "POST", { minutes: 90 });
+    store.mutate(a, a, pair, "/api/pair/goal", "POST", {
+      goalMinutes: 210,
+      reunionDate: null,
+    });
+    store.close();
+    store = null;
+    db = new DatabaseSync(path);
+    db.exec(`
+      ALTER TABLE personal_goals DROP COLUMN pair_id;
+      ALTER TABLE personal_goals DROP COLUMN weight_goal_grams;
+      ALTER TABLE pairs DROP COLUMN goal_enabled;
+      ALTER TABLE pairs DROP COLUMN goal_updated_at;
+    `);
+    db.close();
+    db = null;
+    store = openStore(path);
+    const before = store.dashboard(a);
+    assert.equal(before.me.personalGoalMinutes, 90);
+    assert.equal(before.me.personalGoalShared, false);
+    assert.equal(before.me.weightGoalKg, null);
+    assert.equal(before.pair.goalMinutes, 210);
+    assert.equal(before.pair.goalUpdatedAt, null);
+    assert.equal(store.dashboard(b).pair.partner.sharedGoalMinutes, null);
+    store.mutate(a, a, pair, "/api/personal-goal", "POST", {
+      minutes: 90,
+      shared: true,
+    });
+    store.mutate(a, a, pair, "/api/weight-goal", "POST", { kg: 84.123 });
+    store.close();
+    store = null;
+    db = new DatabaseSync(path);
+    assert.equal(
+      db
+        .prepare("SELECT weight_goal_grams FROM personal_goals WHERE user_id=?")
+        .get(a).weight_goal_grams,
+      84123,
+    );
+    db.close();
+    db = null;
+    store = openStore(path);
+    assert.equal(store.dashboard(a).me.weightGoalKg, 84.123);
+    assert.equal(store.dashboard(b).pair.partner.sharedGoalMinutes, 90);
+  } finally {
+    db?.close();
+    store?.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("encouragement daily limit applies only to the current sender and pair", () => {
+  const dir = mkdtempSync(join(tmpdir(), "zwei-signal-limit-"));
+  const path = join(dir, "limit.sqlite");
+  const store = openStore(path);
+  let db;
+  try {
+    const register = (name) =>
+      store.authenticate(
+        store.register({
+          name,
+          email: `${name}@example.invalid`,
+          password: "test-password-123",
+        }),
+      );
+    const a = register("A");
+    const b = register("B");
+    const invite = store.mutate(a, a, "none", "/api/pair/invite", "POST", {});
+    store.mutate(b, b, "none", "/api/pair/join", "POST", { code: invite.code });
+    const pair = store.dashboard(a).pair.id;
+    db = new DatabaseSync(path);
+    const insert = db.prepare("INSERT INTO encouragements VALUES(?,?,?,?,?)");
+    for (let i = 0; i < 10; i++)
+      insert.run(
+        `signal-${i}`,
+        pair,
+        a,
+        "High Five! 🙌",
+        new Date(Date.now() - (i + 2) * 60000).toISOString(),
+      );
+    assert.throws(
+      () =>
+        store.mutate(a, a, pair, "/api/encouragements", "POST", {
+          text: "High Five! 🙌",
+        }),
+      { status: 429 },
+    );
+    assert.equal(store.dashboard(b).encouragements.length, 10);
+    store.mutate(b, b, pair, "/api/encouragements", "POST", {
+      text: "High Five! 🙌",
+    });
+    assert.equal(store.dashboard(a).encouragements.length, 11);
+    db.prepare("UPDATE encouragements SET date=? WHERE id=?").run(
+      new Date(Date.now() - 25 * 3600000).toISOString(),
+      "signal-9",
+    );
+    store.mutate(a, a, pair, "/api/encouragements", "POST", {
+      text: "High Five! 🙌",
+    });
+    assert.equal(store.dashboard(b).encouragements.length, 12);
+  } finally {
+    db?.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

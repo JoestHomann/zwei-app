@@ -1,11 +1,13 @@
 import {
   escape as e,
+  highFiveText,
   localDay,
   asDay,
   asLocal,
   weeklyMinutes,
   activityTrend,
   own,
+  goalPercentage,
   percent,
   connectedWeek,
   localDateTime,
@@ -128,6 +130,10 @@ function trend(workouts, options) {
     max = Math.max(1, ...values.map((v) => v.value));
   return `<div class="chart" role="img" aria-label="${e(values.map((v) => v.label + ": " + v.value + " Minuten").join(", "))}">${values.map((v) => `<div class="chart-col" style="height:${Math.max(2, Math.round((v.value / max) * 100))}%"></div>`).join("")}</div><div class="chart-labels" aria-hidden="true">${values.map((v, i) => `<span>${i % 2 === 0 || i === 7 ? e(v.label) : ""}</span>`).join("")}</div><details><summary>Wochenwerte anzeigen</summary>${list(values, (v) => `<div class="row"><span>${e(v.label)}</span><strong>${v.value} Min.</strong></div>`, "")}</details>`;
 }
+function progressBar(total, target, label) {
+  const fill = percent(total, target);
+  return `<div class="progress" role="progressbar" aria-label="${e(label)}" aria-valuenow="${fill}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="${e(`${total} von ${target} Min. (${goalPercentage(total, target)} %)`)}"><span style="width:${fill}%"></span></div>`;
+}
 function goal(d) {
   const total = weeklyMinutes(d.activityTotals ?? d.workouts, {
       sharedOnly: true,
@@ -135,9 +141,25 @@ function goal(d) {
     target = Number(d.pair?.goalMinutes) || 0;
   return card(
     "Unser Wochenziel",
-    `<div class="row"><span class="big">${total} <small>Min.</small></span>${pill(target ? target + " Min. Ziel" : "Kein Ziel")}</div><div class="progress" role="progressbar" aria-label="Gemeinsame Bewegungszeit" aria-valuenow="${percent(total, target)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${percent(total, target)}%"></span></div><p class="subtext">Nur bewusst geteilte Aktivitäten zählen. Jeder Schritt ist wertvoll.</p>`,
+    `<div class="row"><span class="big">${total} <small>Min.</small></span>${pill(target ? `${goalPercentage(total, target)} %` : "Kein Ziel")}</div>${target ? `<p class="subtext">Ziel: ${target} Min.</p>${progressBar(total, target, "Gemeinsame Bewegungszeit")}` : '<p class="subtext">Ihr könnt unter Zusammen freiwillig ein Wochenziel festlegen.</p>'}<p class="subtext">Nur bewusst geteilte Aktivitäten zählen. Jeder Schritt ist wertvoll.</p>`,
     "hero",
   );
+}
+const kgLabel = (kg) => Number(kg).toLocaleString("de-DE") + " kg";
+function personalProgress(d, my) {
+  const goal = d.me.personalGoalMinutes;
+  const partner = d.pair?.partner;
+  const weight = d.weights.at(0);
+  const weightCard = `<section class="card stat"><p class="eyebrow">Dein Gewicht</p><div class="value">${weight ? e(kgLabel(weight.kg)) : "–"}</div><div class="small">Nur für dich${d.me.weightGoalKg != null ? ` · Ziel ${e(kgLabel(d.me.weightGoalKg))}` : ""}</div></section>`;
+  const personal = `<section class="card stat"><p class="eyebrow">Deine Woche</p><div class="value">${my} min</div><div class="small">Deine ganze Aktivität${goal ? ` · Ziel ${e(goal)} Min. · ${goalPercentage(my, goal)} %` : ""}</div>${goal ? progressBar(my, goal, "Dein Wochenziel") : ""}</section>`;
+  if (!partner) return `<div class="grid">${personal}${weightCard}</div>`;
+  const shared = weeklyMinutes(d.activityTotals ?? d.workouts, {
+    ownerId: partner.id,
+    sharedOnly: true,
+  });
+  const sharedGoal = partner.sharedGoalMinutes;
+  const partnerCard = `<section class="card stat"><p class="eyebrow">${e(partner.name)}</p><div class="value">${shared} min</div><div class="small">Geteilte Bewegung${sharedGoal ? ` · Geteiltes Ziel ${e(sharedGoal)} Min. · ${goalPercentage(shared, sharedGoal)} %` : ""}</div>${sharedGoal ? progressBar(shared, sharedGoal, "Geteilte Minuten zum Wochenziel") : ""}</section>`;
+  return `<div class="grid">${personal}${partnerCard}</div>${weightCard}`;
 }
 const routineLabels = {
   movement: "Etwas Bewegung",
@@ -181,11 +203,22 @@ function connectedCard(d) {
     `<div class="row"><span class="big">${count} <small>von ${target ?? 7}</small></span>${pill(target ? "Euer Ziel" : "Kein Tagesziel")}</div><div class="week-dots" role="img" aria-label="${e(days.map((day, i) => ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i] + ": " + (day.connected ? "beide verbunden" : "noch offen")).join(", "))}">${days.map((day, i) => `<span><b class="${day.connected ? "connected" : ""}">${day.connected ? "✓" : "·"}</b>${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i]}</span>`).join("")}</div><p class="subtext">Ein Tag zählt, wenn beide eine Aktivität oder einen kleinen Schritt ausdrücklich teilen. Keine Gewichtsvergleiche, kein Muss.</p>${days.some((x) => x.day === localDay() && x.connected) ? '<p class="tag">Heute verbunden!</p>' : ""}`,
   );
 }
+function highFiveCard(d) {
+  const incoming = d.encouragements.find(
+    (signal) => signal.ownerId === d.pair.partner.id,
+  );
+  return card(
+    "Ein High Five für euch",
+    (incoming
+      ? `<p class="subtext">Letztes Zeichen von ${e(d.pair.partner.name)}</p><p><strong>${e(incoming.text)}</strong><br><span class="small">${e(asLocal(incoming.date))}</span></p>`
+      : `<p class="subtext">Zeig ${e(d.pair.partner.name)}, dass du an eure kleinen Erfolge denkst.</p>`) +
+      `<div class="actions">${button("High Five senden", "high-five", "primary full")}</div>`,
+  );
+}
 export function today(d) {
   const my = weeklyMinutes(d.activityTotals ?? d.workouts, {
       ownerId: d.me.id,
     }),
-    w = d.weights.at(0),
     reunion = d.pair?.reunionDate;
   const date = d.dates
     .filter(
@@ -214,14 +247,15 @@ export function today(d) {
             "</div>",
           "hero",
         )) +
-    `<div class="grid"><section class="card stat"><p class="eyebrow">Deine Woche</p><div class="value">${my} min</div><div class="small">Deine ganze Aktivität${d.me.personalGoalMinutes ? ` · Ziel ${e(d.me.personalGoalMinutes)} Min.` : ""}</div></section><section class="card stat"><p class="eyebrow">Dein Fortschritt</p><div class="value">${w ? e(Number(w.kg).toLocaleString("de-DE")) + " kg" : "–"}</div><div class="small">Nur für dich</div></section></div>` +
+    personalProgress(d, my) +
     card("Heute bewegt?", workoutForm(d)) +
     routineCard(d) +
+    (d.pair ? highFiveCard(d) : "") +
     (d.pair ? connectedCard(d) : "") +
     (d.pair?.journey
       ? card(
           "Euer Weg zum Wiedersehen",
-          `<div class="row"><strong>${d.pair.journey.totalMinutes} / ${d.pair.journey.targetMinutes} Min.</strong>${pill(percent(d.pair.journey.totalMinutes, d.pair.journey.targetMinutes) + " %")}</div><div class="progress" role="progressbar" aria-label="Symbolischer gemeinsamer Weg" aria-valuenow="${percent(d.pair.journey.totalMinutes, d.pair.journey.targetMinutes)}"><span style="width:${percent(d.pair.journey.totalMinutes, d.pair.journey.targetMinutes)}%"></span></div><p class="note">Nur bewusst geteilte Bewegungsminuten.</p>`,
+          `<div class="row"><strong>${d.pair.journey.totalMinutes} / ${d.pair.journey.targetMinutes} Min.</strong>${pill(goalPercentage(d.pair.journey.totalMinutes, d.pair.journey.targetMinutes) + " %")}</div>${progressBar(d.pair.journey.totalMinutes, d.pair.journey.targetMinutes, "Symbolischer gemeinsamer Weg")}<p class="note">Nur bewusst geteilte Bewegungsminuten.</p>`,
         )
       : "") +
     (reunion
@@ -335,6 +369,9 @@ export function activity(d, historyOptions = {}) {
     card(
       "Gewicht · nur für dich",
       `<p class="subtext">Optional und privat. Dein Partner sieht keine Werte.</p>` +
+        (d.me.weightGoalKg != null
+          ? `<p class="note">Dein persönliches Ziel: ${e(kgLabel(d.me.weightGoalKg))}</p>`
+          : "") +
         form(
           "weight",
           field(
@@ -350,7 +387,7 @@ export function activity(d, historyOptions = {}) {
         list(
           weights,
           (w) =>
-            `<div class="row"><div><strong>${e(Number(w.kg).toLocaleString("de-DE"))} kg</strong><div class="small">${e(asDay(w.date))}</div></div>${button("Löschen", "delete-weight", "danger icon-btn", w.id)}</div>`,
+            `<div class="row"><div><strong>${e(kgLabel(w.kg))}</strong><div class="small">${e(asDay(w.date))}</div></div>${button("Löschen", "delete-weight", "danger icon-btn", w.id)}</div>`,
           "Noch keine Gewichtsangaben.",
         ),
     )
@@ -434,7 +471,7 @@ function journeyCard(d) {
   const progress = j ? percent(j.totalMinutes, j.targetMinutes) : 0;
   return card(
     "Distanz überwinden",
-    `<p class="subtext">Ein symbolischer Weg zum Wiedersehen. Jede bewusst geteilte Bewegungsminute bringt euer Team weiter – ohne GPS oder geschätzte Kilometer.</p>${j ? `<div class="journey-road" aria-hidden="true"><span>●</span><div class="journey-line"><div style="width:${progress}%"></div><span class="journey-dot" style="left:${progress}%"></span></div><span>♥</span></div><div class="row"><strong>${j.totalMinutes} / ${j.targetMinutes} Min.</strong>${pill(progress + " %")}</div><p class="note">Seit ${e(asDay(j.startDay))}${d.pair.reunionDate ? " · Wiedersehen: " + e(asDay(d.pair.reunionDate)) : ""}</p>` : ""}${form("journey", field("Startdatum", "startDay", "date", `required value="${e(j?.startDay ?? localDay())}"`) + field("Gemeinsames Minutenziel (optional)", "targetMinutes", "number", `min="1" max="100000" value="${e(j?.targetMinutes ?? "")}"`) + submit(j ? "Weg aktualisieren" : "Weg starten"))}<p class="note">Keine Empfehlung für Trainingsdauer. Lasst das Ziel leer, wenn ihr keinen Weg verfolgen möchtet.</p>`,
+    `<p class="subtext">Ein symbolischer Weg zum Wiedersehen. Jede bewusst geteilte Bewegungsminute bringt euer Team weiter – ohne GPS oder geschätzte Kilometer.</p>${j ? `<div class="journey-road" aria-hidden="true"><span>●</span><div class="journey-line"><div style="width:${progress}%"></div><span class="journey-dot" style="left:${progress}%"></span></div><span>♥</span></div><div class="row"><strong>${j.totalMinutes} / ${j.targetMinutes} Min.</strong>${pill(goalPercentage(j.totalMinutes, j.targetMinutes) + " %")}</div><p class="note">Seit ${e(asDay(j.startDay))}${d.pair.reunionDate ? " · Wiedersehen: " + e(asDay(d.pair.reunionDate)) : ""}</p>` : ""}${form("journey", field("Startdatum", "startDay", "date", `required value="${e(j?.startDay ?? localDay())}"`) + field("Gemeinsames Minutenziel (optional)", "targetMinutes", "number", `min="1" max="100000" value="${e(j?.targetMinutes ?? "")}"`) + submit(j ? "Weg aktualisieren" : "Weg starten"))}<p class="note">Keine Empfehlung für Trainingsdauer. Lasst das Ziel leer, wenn ihr keinen Weg verfolgen möchtet.</p>`,
   );
 }
 export function together(d) {
@@ -449,6 +486,13 @@ export function together(d) {
         "hero",
       )
     );
+  const contributions = [d.me, d.pair.partner].map((person) => ({
+    name: nameOf(d, person.id),
+    minutes: weeklyMinutes(d.activityTotals ?? d.workouts, {
+      ownerId: person.id,
+      sharedOnly: true,
+    }),
+  }));
   return (
     heading(
       "Euer Team",
@@ -456,6 +500,16 @@ export function together(d) {
       `Du und ${d.pair.partner.name}: gemeinsam, auch wenn euch Kilometer trennen.`,
     ) +
     goal(d) +
+    card(
+      "Eure Beiträge diese Woche",
+      '<p class="subtext">Geteilte Bewegungsminuten für euer Team.</p>' +
+        list(
+          contributions,
+          (person) =>
+            `<div class="row"><span>${e(person.name)}</span><strong>${person.minutes} Min.</strong></div>`,
+          "",
+        ),
+    ) +
     connectedCard(d) +
     journeyCard(d) +
     card(
@@ -476,10 +530,10 @@ export function together(d) {
       form(
         "goal",
         field(
-          "Wochenziel in Minuten",
+          "Wochenziel in Minuten (optional)",
           "goalMinutes",
           "number",
-          `required min="1" max="10080" value="${Number(d.pair.goalMinutes) || 0}"`,
+          `min="1" max="10080" value="${e(d.pair.goalMinutes ?? "")}"`,
         ) +
           field(
             "Gemeinsame Tage als Wochenziel (optional)",
@@ -494,7 +548,8 @@ export function together(d) {
             `value="${e(d.pair.reunionDate ?? "")}"`,
           ) +
           submit("Ziele speichern"),
-      ),
+      ) +
+        `<p class="note">Beide können die gemeinsamen Ziele ändern.${d.pair.goalUpdatedAt ? ` Zuletzt gespeichert: ${e(asLocal(d.pair.goalUpdatedAt))}.` : ""} Lass das Wochenziel leer, wenn ihr ohne Minutenziel aktiv seid.</p>`,
     ) +
     card(
       "Ein Sport-Date planen",
@@ -547,7 +602,7 @@ export function together(d) {
       `<p class="subtext">Auch eine Nachricht kann viel bewegen.</p>` +
         form(
           "encouragement",
-          `<label>Signal wählen<select name="text"><option>Ich bin stolz auf dich!</option><option>Du schaffst das.</option><option>High Five! 🙌</option><option>Ich denke an dich.</option></select></label>` +
+          `<label>Signal wählen<select name="text"><option>Ich bin stolz auf dich!</option><option>Du schaffst das.</option><option>${e(highFiveText)}</option><option>Ich denke an dich.</option></select></label>` +
             submit("Ermutigung senden"),
         ) +
         list(
@@ -576,12 +631,22 @@ export function profile(d) {
       "Dein Konto. Deine Entscheidung, was du teilst.",
     ) +
     card(
-      d.me.name,
-      `<p class="subtext">${e(d.me.email)}</p><p class="note">Gewicht ist immer privat. Geteilte Sportaktivitäten bleiben ausdrücklich freiwillig.</p>`,
+      "Dein Profil",
+      `<p class="subtext">${e(d.me.email)}</p>` +
+        form(
+          "profile",
+          field(
+            "Anzeigename",
+            "name",
+            "text",
+            `required maxlength="80" autocomplete="given-name" value="${e(d.me.name)}"`,
+          ) + submit("Namen speichern"),
+        ) +
+        '<p class="note">Dein Name ist für deine verbundene Person sichtbar.</p>',
     ) +
     card(
       "Dein persönliches Ziel",
-      `<p class="subtext">Freiwillig und nur für dich sichtbar. Lass das Feld leer, wenn du kein Ziel möchtest.</p>` +
+      `<p class="subtext">Freiwillig und von dir gewählt. Lass das Feld leer, wenn du kein Ziel möchtest.</p>` +
         form(
           "personal-goal",
           field(
@@ -589,7 +654,24 @@ export function profile(d) {
             "minutes",
             "number",
             `min="1" max="10080" value="${e(d.me.personalGoalMinutes ?? "")}"`,
-          ) + submit("Persönliches Ziel speichern"),
+          ) +
+            (d.pair
+              ? `<label class="check"><input type="checkbox" name="shared"${d.me.personalGoalShared ? " checked" : ""}><span>Ziel mit ${e(d.pair.partner.name)} teilen<br><span class="field-hint">Nur der Zielwert wird freigegeben. Private Aktivitäten und Minuten bleiben privat.</span></span></label>`
+              : '<p class="note">Dein Wochenziel ist privat.</p>') +
+            submit("Persönliches Ziel speichern"),
+        ),
+    ) +
+    card(
+      "Dein privates Gewichtsziel",
+      '<p class="subtext">Optional und nur für dich sichtbar. Du kannst dein selbst gewähltes Ziel jederzeit ändern oder entfernen.</p>' +
+        form(
+          "weight-goal",
+          field(
+            "Gewichtsziel in kg (optional)",
+            "kg",
+            "number",
+            `min="20" max="500" step="0.001" value="${e(d.me.weightGoalKg ?? "")}"`,
+          ) + submit("Gewichtsziel speichern"),
         ),
     ) +
     (d.pair

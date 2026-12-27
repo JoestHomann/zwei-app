@@ -17,12 +17,23 @@ export function migrateHabits(db) {
   CREATE INDEX IF NOT EXISTS routine_pair ON routine_entries(pair_id,date);
   CREATE TABLE IF NOT EXISTS personal_goals (
     user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    minutes INTEGER CHECK(minutes BETWEEN 1 AND 10080)
+    minutes INTEGER CHECK(minutes BETWEEN 1 AND 10080),
+    pair_id TEXT REFERENCES pairs(id) ON DELETE SET NULL,
+    weight_goal_grams INTEGER CHECK(weight_goal_grams BETWEEN 20000 AND 500000)
   ) STRICT;
   CREATE TABLE IF NOT EXISTS pair_day_goals (
     pair_id TEXT PRIMARY KEY REFERENCES pairs(id) ON DELETE CASCADE,
     days INTEGER CHECK(days BETWEEN 1 AND 7)
   ) STRICT;`);
+  const personalColumns = db.prepare("PRAGMA table_info(personal_goals)").all();
+  if (!personalColumns.some((column) => column.name === "pair_id"))
+    db.exec(
+      "ALTER TABLE personal_goals ADD COLUMN pair_id TEXT REFERENCES pairs(id) ON DELETE SET NULL",
+    );
+  if (!personalColumns.some((column) => column.name === "weight_goal_grams"))
+    db.exec(
+      "ALTER TABLE personal_goals ADD COLUMN weight_goal_grams INTEGER CHECK(weight_goal_grams BETWEEN 20000 AND 500000)",
+    );
 }
 
 export function habits({ query, one, run }) {
@@ -58,14 +69,36 @@ export function habits({ query, one, run }) {
       pairId,
       days,
     );
-  const personalGoal = (uid) =>
-    one("SELECT minutes FROM personal_goals WHERE user_id=?", uid)?.minutes ??
-    null;
-  const setPersonalGoal = (uid, minutes) =>
+  const personalGoals = (uid) => {
+    const row = one(
+      "SELECT minutes,pair_id,weight_goal_grams FROM personal_goals WHERE user_id=?",
+      uid,
+    );
+    return {
+      personalGoalMinutes: row?.minutes ?? null,
+      personalGoalShared: Boolean(row?.pair_id && row.minutes),
+      weightGoalKg:
+        row?.weight_goal_grams == null ? null : row.weight_goal_grams / 1000,
+    };
+  };
+  const sharedPersonalGoal = (uid, pairId) =>
+    one(
+      "SELECT minutes FROM personal_goals WHERE user_id=? AND pair_id=?",
+      uid,
+      pairId,
+    )?.minutes ?? null;
+  const setPersonalGoal = (uid, minutes, pairId) =>
     run(
-      "INSERT INTO personal_goals VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET minutes=excluded.minutes",
+      "INSERT INTO personal_goals(user_id,minutes,pair_id) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET minutes=excluded.minutes,pair_id=excluded.pair_id",
       uid,
       minutes,
+      minutes == null ? null : pairId,
+    );
+  const setWeightGoal = (uid, grams) =>
+    run(
+      "INSERT INTO personal_goals(user_id,weight_goal_grams) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET weight_goal_grams=excluded.weight_goal_grams",
+      uid,
+      grams,
     );
   // Unique dates where both members made at least one explicitly shared contribution.
   // A routine counts as a connection, never as exercise minutes.
@@ -87,15 +120,17 @@ export function habits({ query, one, run }) {
       checked: Boolean(row.checked),
       shared: Boolean(row.shared),
     })),
-    personalGoalMinutes: personalGoal(uid),
+    ...personalGoals(uid),
   });
   return {
     setRoutine,
     routineRows,
     dayGoal,
     setDayGoal,
-    personalGoal,
+    personalGoals,
+    sharedPersonalGoal,
     setPersonalGoal,
+    setWeightGoal,
     connectedDays,
     ownExport,
   };

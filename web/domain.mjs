@@ -6,6 +6,7 @@ export const escape = (value) =>
         char
       ],
   );
+export const highFiveText = "High Five! 🙌";
 export const localDay = (date = new Date()) =>
   [
     date.getFullYear(),
@@ -60,8 +61,10 @@ export function activityTrend(workouts, options = {}) {
 }
 export const own = (data, items) =>
   items.filter((item) => item.ownerId === data.me.id);
+export const goalPercentage = (value, goal) =>
+  Math.max(0, goal > 0 ? Math.round((value / goal) * 100) : 0);
 export const percent = (value, goal) =>
-  Math.max(0, Math.min(100, goal > 0 ? Math.round((value / goal) * 100) : 0));
+  Math.min(100, goalPercentage(value, goal));
 export const safeTab = (hash) =>
   ["today", "activity", "together", "profile"].includes(hash.replace("#", ""))
     ? hash.replace("#", "")
