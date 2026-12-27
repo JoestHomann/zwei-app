@@ -32,16 +32,22 @@ const card = (title, body, cls = "") =>
   `<section class="card ${cls}" data-section="${e(title)}" tabindex="-1"><h2>${e(title)}</h2>${body}</section>`;
 export const sectionLinks = (links) =>
   `<div class="section-links" role="group" aria-label="On this page">${links.map(([id, label]) => `<button type="button" class="secondary" data-action="jump-section" data-id="${e(id)}">${e(label)} <span aria-hidden="true">↓</span></button>`).join("")}</div>`;
-const button = (text, action, cls = "secondary", id = "", pressed = null) =>
+export const button = (
+  text,
+  action,
+  cls = "secondary",
+  id = "",
+  pressed = null,
+) =>
   `<button type="button" class="${cls}" data-action="${action}" data-id="${e(id)}"${pressed === null ? "" : ` aria-pressed="${pressed}"`}>${e(text)}</button>`;
 // Orange is reserved for the main action of a screen; other forms use "solid".
-const submit = (text, cls = "solid") =>
+export const submit = (text, cls = "solid") =>
   `<button type="submit" class="${cls} full">${e(text)}</button>`;
 const metric = (value, unit = "min") =>
   `<span class="metric">${e(value)} <small>${e(unit)}</small></span>`;
-const field = (label, name, type = "text", extra = "") =>
+export const field = (label, name, type = "text", extra = "") =>
   `<label>${e(label)}<input name="${name}" type="${type}" ${extra}></label>`;
-const form = (name, body) =>
+export const form = (name, body) =>
   `<form class="form" data-form="${name}">${body}</form>`;
 const empty = (text) => `<p class="empty">${e(text)}</p>`;
 const list = (items, render, noItems) =>
@@ -319,28 +325,6 @@ function goal(d) {
     "hero",
   );
 }
-function setupGuide(d) {
-  if (d.me.setupComplete !== false) return "";
-  const steps = [
-    ["Account verified", true],
-    [
-      "Choose a planning time zone",
-      Boolean(d.me.timeZone),
-      "Planning time zone",
-    ],
-    [
-      "Set a personal goal",
-      d.me.personalGoalMinutes != null,
-      "Your personal goal",
-    ],
-    ["Connect with your partner", Boolean(d.pair), "Connect with your partner"],
-  ];
-  return card(
-    "Make ZWEI yours",
-    `<p class="subtext">Every step is optional and can be changed later.</p><ul class="list setup-list">${steps.map(([label, done, section]) => `<li><span class="setup-mark" aria-hidden="true">${done ? "✓" : "○"}</span><span class="setup-label">${e(label)}${done ? '<span class="small"> · Done</span>' : ""}</span>${done ? "" : `<button type="button" class="secondary" data-action="open-section" data-tab="profile" data-id="${e(section)}" aria-label="${e(label)}">Set up</button>`}</li>`).join("")}</ul><div class="actions">${button(steps.every(([, done]) => done) ? "Finish setup" : "Skip for now", "finish-setup", "secondary full")}</div>`,
-    "setup-card",
-  );
-}
 function dateTimeLabels(d, date) {
   const times = scheduleTimes(date, d.pair?.partner?.timeZone);
   return `<span class="date-time-label"><strong>Your device</strong> · ${e(times.local)}</span>${times.partner ? `<span class="date-time-label"><strong>${e(d.pair.partner.name)}</strong> · ${e(times.partner)}</span>` : ""}`;
@@ -448,18 +432,15 @@ export function today(d) {
         ? `You're a team today, even from two different cities.`
         : "Every shared journey starts with your own step.",
     ) +
-    setupGuide(d) +
     (d.pair
       ? goal(d)
-      : d.me.setupComplete === false
-        ? ""
-        : card(
-            "Two cities. One team.",
-            '<p class="subtext">Connect with your favourite person and share your small wins.</p><div class="actions">' +
-              go("profile", "Connect with your partner") +
-              "</div>",
-            "hero",
-          )) +
+      : card(
+          "Two cities. One team.",
+          '<p class="subtext">Connect with your favourite person and share your small wins.</p><div class="actions">' +
+            go("profile", "Connect with your partner") +
+            "</div>",
+          "hero",
+        )) +
     personalProgress(d, my) +
     (date || meal
       ? card(
@@ -830,11 +811,36 @@ export function versionStatus({ running = null, status = "unknown" } = {}) {
     `<div class="actions">${status === "available" ? button("Update now", "update-app", "solid") : button("Check for updates", "update-check")}</div>`
   );
 }
+export function connectPartner(d) {
+  return (
+    `<p class="subtext">Create a time-limited invitation code or enter the code from your favourite person.</p>` +
+    (d.invite
+      ? `<p class="code">${e(d.invite.code.replace(/(.{4})(?=.)/g, "$1 "))}</p><p class="small">Valid until ${e(asLocal(d.invite.expiresAt))}. The code works once.</p><div class="actions">${canShareText() ? button("Share code", "share-invite", "primary") : ""}${button("Copy code", "copy-invite")}</div>`
+      : "") +
+    `<div class="actions">${button(d.invite ? "Create a new code" : "Create invitation code", "invite", d.invite ? "secondary" : "primary")}</div><hr>` +
+    form(
+      "join",
+      field(
+        "Invitation code",
+        "code",
+        "text",
+        'required maxlength="100" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"',
+      ) + submit("Connect with partner"),
+    )
+  );
+}
+export function timeZoneField(value) {
+  const zones = [
+    ...new Set([
+      deviceTimeZone(),
+      "UTC",
+      ...(Intl.supportedValuesOf?.("timeZone") ?? []),
+    ]),
+  ].sort();
+  return `<label>Time zone (optional)<input name="timeZone" list="time-zones" autocomplete="off" maxlength="80" placeholder="Europe/Berlin" value="${e(value)}"><span class="field-hint">Choose a suggested time zone or enter its IANA name.</span></label><datalist id="time-zones">${zones.map((item) => `<option value="${e(item)}"></option>`).join("")}</datalist><button type="button" class="secondary" data-action="use-device-time-zone">Use device time zone</button>`;
+}
 export function profile(d, display = {}, update = {}) {
   const zone = deviceTimeZone();
-  const zones = [
-    ...new Set([zone, "UTC", ...(Intl.supportedValuesOf?.("timeZone") ?? [])]),
-  ].sort();
   const sharedRoutines = (d.routines ?? []).filter(
     (entry) => entry.ownerId === d.me.id && entry.checked && entry.shared,
   );
@@ -863,16 +869,14 @@ export function profile(d, display = {}, update = {}) {
           ) + submit("Save name"),
         ) +
         '<p class="note">Your connected partner can see your name.</p>' +
-        (d.me.setupComplete !== false
-          ? `<div class="actions">${button("Show setup guide", "show-setup")}</div>`
-          : ""),
+        `<div class="actions">${button("Open setup again", "show-setup")}</div>`,
     ) +
     card(
       "Planning time zone",
       `<p class="subtext">Your device is currently set to ${e(zone)}. Workout dates always use the device time when you enter them. Set a planning time zone to help your partner see when a date takes place for you.</p>` +
         form(
           "time-zone",
-          `<label>Time zone (optional)<input name="timeZone" list="time-zones" autocomplete="off" maxlength="80" placeholder="Europe/Berlin" value="${e(d.me.timeZone ?? "")}"><span class="field-hint">Choose a suggested time zone or enter its IANA name.</span></label><datalist id="time-zones">${zones.map((item) => `<option value="${e(item)}"></option>`).join("")}</datalist><button type="button" class="secondary" data-action="use-device-time-zone">Use device time zone</button>` +
+          timeZoneField(d.me.timeZone ?? "") +
             (d.pair
               ? `<label class="check"><input type="checkbox" name="shared"${d.me.timeZoneShared ? " checked" : ""}><span>Share this time zone with ${e(d.pair.partner.name)}<br><span class="field-hint">Sharing applies to your current pairing and can be turned off here.</span></span></label>`
               : `<p class="note">Your time zone is private until you choose to share it after connecting.</p>`) +
@@ -915,23 +919,7 @@ export function profile(d, display = {}, update = {}) {
           "Your team",
           `<p class="subtext">Connected with <strong>${e(d.pair.partner.name)}</strong>.</p><div class="actions">${button("Disconnect", "disconnect", "danger")}</div><p class="note">Your own account and private progress are preserved.</p>`,
         )
-      : card(
-          "Connect with your partner",
-          `<p class="subtext">Create a time-limited invitation code or enter the code from your favourite person.</p>` +
-            (d.invite
-              ? `<p class="code">${e(d.invite.code.replace(/(.{4})(?=.)/g, "$1 "))}</p><p class="small">Valid until ${e(asLocal(d.invite.expiresAt))}. The code works once.</p><div class="actions">${canShareText() ? button("Share code", "share-invite", "primary") : ""}${button("Copy code", "copy-invite")}</div>`
-              : "") +
-            `<div class="actions">${button(d.invite ? "Create a new code" : "Create invitation code", "invite", d.invite ? "secondary" : "primary")}</div><hr>` +
-            form(
-              "join",
-              field(
-                "Invitation code",
-                "code",
-                "text",
-                'required maxlength="100" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"',
-              ) + submit("Connect with partner"),
-            ),
-        )) +
+      : card("Connect with your partner", connectPartner(d))) +
     (sharedRoutines.length
       ? card(
           "Routine sharing",
