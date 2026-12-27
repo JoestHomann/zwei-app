@@ -26,13 +26,13 @@ The private beta is deployed at [zwei-app.de](https://zwei-app.de) on a Linux VP
 
 ## Interface design
 
-The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md), including the Athletic Orange design system, light and dark themes, accessible controls, consistent navigation, clear feedback, and section shortcuts.
+The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md), including the Athletic Orange design system, light and dark themes, accessible controls, consistent navigation, and clear feedback.
 
 ## Features
 
-- Five mobile tabs: Today, Activity, Nutrition, Together, and Profile.
+- Five mobile tabs: Today, Activity, Nutrition, Plan, and Profile.
 - Guided first-run setup for new accounts: weekly active minutes, current and goal weight, time zone and pairing. Every step is optional and can be revisited from Profile.
-- Device-specific larger text and higher contrast preferences, plus a recent shared activity feed on Today.
+- Device-specific larger text and higher contrast preferences, plus a feed of the day's shared posts on Today.
 - Optional estimate of a dish from a photo with your own ChatGPT Plus or Pro plan. See [Meal photos with ChatGPT](docs/CHATGPT.md).
 - Shared feed with activities, meals including photo and nutritional values, and reached weekly activity and exercise calorie goals. Each person decides what to share.
 - Meal calculator with basics, scanned products and package labels. Products are recognized by barcode, saved per account and searchable for German stores using Open Food Facts.
@@ -46,7 +46,7 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 - Workout dates with templates, proposals and renewed confirmation after changes, readiness signals, independent completion, local timer, and calendar file.
 - Time-zone-aware workout date previews with explicitly shared planning time zones, including daylight saving offsets.
 - Cooking dates with recipe or shopping notes and independent participation.
-- Shared check-ins and supportive messages, including a one-tap High Five in Together with sending limits.
+- Shared check-ins and supportive messages, including a one-tap High Five in Plan with sending limits.
 - Connection recovery that hides private data, reconnects automatically, restores unsaved entries and prevents duplicate saves.
 - Privacy controls for revoking activity sharing, keeping weight private, and exporting personal data. Password-confirmed account deletion.
 

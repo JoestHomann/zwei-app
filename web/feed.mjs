@@ -43,31 +43,55 @@ export const photoFrame = (id, title) =>
   id
     ? `<div class="post-photo"><img data-photo="${e(id)}" alt="Photo of ${e(title)}"></div>`
     : "";
-export function mealContent(post) {
-  return (
-    photoFrame(post.photoId, post.title) +
-    `<div class="row"><strong class="list-title">${e(post.title)}</strong>${post.energy == null ? "" : `<span class="metric">${formatNumber(Math.round(post.energy))} <small>kcal</small></span>`}</div>` +
-    macroFigures(post) +
-    (post.items.length
-      ? `<p class="small post-items">${post.items.map((item) => `${e(item.name)} ${formatNumber(item.grams)} g`).join(" · ")}</p>`
-      : "")
-  );
-}
+export const mealDetails = (post) =>
+  photoFrame(post.photoId, post.title) +
+  macroFigures(post) +
+  (post.items.length
+    ? `<p class="small post-items">${post.items.map((item) => `${e(item.name)} ${formatNumber(item.grams)} g`).join(" · ")}</p>`
+    : "");
+const mealContent = (post) =>
+  photoFrame(post.photoId, post.title) +
+  `<div class="row"><strong class="list-title">${e(post.title)}</strong>${post.energy == null ? "" : `<span class="metric">${formatNumber(Math.round(post.energy))} <small>kcal</small></span>`}</div>` +
+  mealDetails({ ...post, photoId: null });
 const content = {
   meal: mealContent,
   workout: (w) =>
     photoFrame(w.photoId, w.kind) +
-    `<div class="row"><div><strong class="list-title">${e(w.kind)}</strong>${w.meters ? `<div class="small">${formatKm(w.meters)} km</div>` : ""}</div><span class="metric">${e(w.minutes)} <small>min</small></span></div>`,
+    `<strong class="list-title">${e(w.kind)}</strong><div class="post-figures"><span class="big">${e(w.minutes)} <small>min</small></span>${w.meters ? `<span class="big">${formatKm(w.meters)} <small>km</small></span>` : ""}</div>`,
   goal: (result) =>
-    `<div class="row"><strong class="list-title">${goalNames[result.kind]}</strong><span class="tag success">✓ Reached</span></div>`,
+    `<p class="post-goal"><span class="goal-check" aria-hidden="true">✓</span>${goalNames[result.kind]} reached</p>`,
 };
 
+const dayIn = (timeZone, at) => {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(at));
+  } catch {
+    return null;
+  }
+};
+// The day a post belongs to for the person reading it. Across time zones, something
+// the partner logs on their own current day can carry another civil date than here.
+function readerDay(d, entry, at, today) {
+  const zone = entry.ownerId === d.me.id ? null : d.pair?.partner?.timeZone;
+  if (zone && at && dayIn(zone, at) === entry.date)
+    return localDay(new Date(at));
+  return entry.date > today ? today : entry.date;
+}
 // Everything both people have explicitly shared, newest first.
-export function feedItems(d) {
-  const shared = (items = [], type, at) =>
+export function feedItems(d, now = new Date()) {
+  const today = localDay(now);
+  const shared = (items = [], type, key) =>
     items
       .filter((entry) => entry.shared === true || entry.shared === 1)
-      .map((entry) => ({ type, entry, date: entry.date, at: entry[at] ?? "" }));
+      .map((entry) => {
+        const at = entry[key] ?? "";
+        return { type, entry, date: readerDay(d, entry, at, today), at };
+      });
   return [
     // A goal is reached by an activity saved at the same moment, so it comes first.
     ...shared(d.goalResults, "goal", "reachedAt"),
@@ -75,17 +99,30 @@ export function feedItems(d) {
     ...shared(d.workouts, "workout", "createdAt"),
   ].sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at));
 }
-export function feed(d, limit) {
-  const items = feedItems(d).slice(0, limit);
-  if (!items.length)
-    return '<p class="empty">Nothing shared yet. Activities, meals and reached goals appear here once one of you shares them.</p>';
-  return `<ul class="list feed">${items
+const posts = (d, items) =>
+  `<ul class="feed">${items
     .map(({ type, entry, date, at }) => {
       const mine = entry.ownerId === d.me.id;
       const name = mine ? d.me.name : (d.pair?.partner?.name ?? "Partner");
       return `<li><article class="post"><div class="post-head">${avatar(name, mine ? "" : "partner")}<div><strong>${mine ? "You" : e(name)}</strong><div class="small">${e(postTime(date, at))}</div></div></div>${content[type](entry)}</article></li>`;
     })
     .join("")}</ul>`;
+// Today's posts. Older ones stay available without competing with the current day.
+export function feed(d, earlierLimit = 30) {
+  const items = feedItems(d);
+  const today = localDay();
+  const current = items.filter((item) => item.date === today);
+  const earlier = items
+    .filter((item) => item.date !== today)
+    .slice(0, earlierLimit);
+  return (
+    (current.length
+      ? posts(d, current)
+      : `<section class="feed-empty"><h2>Nothing shared yet today</h2><p class="subtext">Activities, meals and reached goals appear here once one of you shares them.</p><div class="actions"><a href="#activity" class="btn secondary">Record an activity</a><a href="#nutrition" class="btn secondary">Add a meal</a></div></section>`) +
+    (earlier.length
+      ? `<details class="earlier-posts"><summary>Earlier posts (${earlier.length})</summary>${posts(d, earlier)}</details>`
+      : "")
+  );
 }
 
 // This week's state of the goals a partner has chosen to report.
