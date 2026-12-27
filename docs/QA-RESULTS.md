@@ -26,7 +26,7 @@ Physical iPhone/Android installation, real mobile Safari, operation behind a pro
 
 ## MVP completion checks
 
-- New-account setup can be dismissed and reopened from Profile. Optional choices remain available after dismissal.
+- New-account setup can be skipped and reopened from Profile. Optional choices remain available after dismissal.
 - Time-zone sharing is private by default, is scoped to the current pair, and is revoked on disconnect. The scheduling preview and saved workout date display Europe/Berlin and Pacific/Honolulu times with UTC offsets. Rescheduling updates both displays, and existing instants are preserved during repeated daylight saving hours.
 - Larger text and higher contrast preferences persist on the device after reload. All five signed-in views were checked at a 320 CSS pixel mobile viewport with the larger text setting enabled and no horizontal overflow.
 - Today shows only explicitly shared recent activity. The private weight history migration preserves measurement values, dates and identifiers at gram precision.

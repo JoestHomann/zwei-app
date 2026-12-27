@@ -23,7 +23,7 @@ Errors keep the current screen and the entered values whenever the server has an
 
 Today shows progress, the next plan and recent shared activity. Logging belongs to Activity, and check-ins, High Fives and connected days belong to Together.
 
-Account setup is dismissible and can be reopened. Users can increase text size and contrast from Profile. Date planning clearly identifies the device time zone and displays the partner's corresponding time only when they have chosen to share it. The private weight chart places recorded measurements at their actual dates, adds a smoothed trend line with a seven-day half-life, and includes a textual history.
+A new account starts with a full-screen setup, one question per screen: weekly active minutes, current and goal weight, time zone and partner. Each step saves when it is confirmed and can be passed with Not now, and Skip setup leaves the flow at any point. If the app is closed midway, setup continues at the first step without a value. The same settings stay editable in Profile, which can also reopen setup. Users can increase text size and contrast from Profile. Date planning clearly identifies the device time zone and displays the partner's corresponding time only when they have chosen to share it. The private weight chart places recorded measurements at their actual dates, adds a smoothed trend line with a seven-day half-life, and includes a textual history.
 
 ## Design system: Athletic Orange
 

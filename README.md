@@ -31,7 +31,7 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 ## Features
 
 - Five mobile tabs: Today, Activity, Nutrition, Together, and Profile.
-- Optional first-run setup guide, with account, personal goal and pairing steps that can be revisited from Profile.
+- Guided first-run setup for new accounts: weekly active minutes, current and goal weight, time zone and pairing. Every step is optional and can be revisited from Profile.
 - Device-specific larger text and higher contrast preferences, plus a recent shared activity feed on Today.
 - Private ingredient calculator with cooked/dry food presets, manual package-label energy values, and a supermarket finder for ALDI, Lidl and REWE using Open Food Facts.
 - Personal workout journal with editing and filters for the current week and shared/private entries. Optional private weight records.

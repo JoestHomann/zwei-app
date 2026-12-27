@@ -14,6 +14,7 @@ const ASSETS = [
   "/update.mjs",
   "/views.mjs",
   "/nutrition.mjs",
+  "/setup.mjs",
   "/calendar.mjs",
   "/manifest.webmanifest",
   "/fonts/barlow-condensed-latin-700-normal.woff2",

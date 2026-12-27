@@ -36,6 +36,7 @@ import {
   workoutHistory,
   versionStatus,
 } from "./views.mjs";
+import { firstOpenStep, setup, setupSteps } from "./setup.mjs";
 
 const main = document.querySelector("#main"),
   navNode = document.querySelector("#nav"),
@@ -95,7 +96,8 @@ const historyOptions = { filter: "all", editingId: null };
 let nutrition = newNutritionState();
 // In-memory state of a view hidden by a connection problem, bound to its account and pair.
 let suspended = null;
-let pendingSection = null;
+// Current step of the first-run setup. Null starts at the first step without a value.
+let setupStep = null;
 // Unknown until the server has answered; only affects the sign-up form.
 let registration = null;
 let pendingDrafts = [];
@@ -109,6 +111,7 @@ const clearView = () => {
   historyOptions.filter = "all";
   historyOptions.editingId = null;
   nutrition = newNutritionState();
+  setupStep = null;
   suspended = null;
   pendingDrafts = [];
 };
@@ -127,6 +130,7 @@ function suspend({ keepDrafts = true } = {}) {
         timers: new Map(timers),
         history: { ...historyOptions },
         nutrition,
+        setupStep,
         invite,
       }
     : suspended;
@@ -150,6 +154,7 @@ function resume(next) {
   for (const [id, timer] of kept.timers) timers.set(id, timer);
   Object.assign(historyOptions, kept.history);
   nutrition = kept.nutrition;
+  setupStep = kept.setupStep;
   invite = kept.invite;
   return restoreDrafts(kept.drafts, next);
 }
@@ -251,7 +256,8 @@ document
 function render() {
   renderUpdate();
   const tab = safeTab(location.hash);
-  navNode.hidden = !data || locked || recovery;
+  const settingUp = data?.me.setupComplete === false;
+  navNode.hidden = !data || locked || recovery || settingUp;
   context.textContent = data?.pair ? "Your team" : "Fit together";
   if (recovery) {
     main.innerHTML = connectionProblem({
@@ -264,8 +270,10 @@ function render() {
     main.innerHTML = auth(mode, locked, registration);
     return;
   }
-  main.innerHTML =
-    tab === "nutrition"
+  if (settingUp) setupStep ??= firstOpenStep(data);
+  main.innerHTML = settingUp
+    ? setup(data, setupStep)
+    : tab === "nutrition"
       ? nutritionView(nutrition)
       : tab === "profile"
         ? profile(data, displayPreferences, updates.state)
@@ -485,7 +493,13 @@ async function refresh({ quiet = false } = {}) {
 }
 async function mutate(
   path,
-  { method = "POST", body = {}, success = "Saved.", onSuccess } = {},
+  {
+    method = "POST",
+    body = {},
+    success = "Saved.",
+    quiet = false,
+    onSuccess,
+  } = {},
 ) {
   if (!data || busy || locked || recovery) return;
   const binding = data;
@@ -515,7 +529,7 @@ async function mutate(
     }
     await load({ renderView: false });
     onSuccess?.();
-    notice(success);
+    notice(quiet ? "" : success);
   } catch (err) {
     if (saved && !locked && err.status !== 401) {
       suspend({ keepDrafts: false });
@@ -566,6 +580,21 @@ async function loadRegistration() {
   render();
   applyDrafts(main, typed);
   if (focused) main.querySelector(`[name="${focused}"]`)?.focus();
+}
+function showSetupStep() {
+  main.querySelector("#setup-title")?.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
+// Saves one setup step. The next step appears only once the server has confirmed it.
+async function saveSetupStep(path, body) {
+  const step = setupStep;
+  if (path)
+    await mutate(path, { body, quiet: true, onSuccess: () => setupStep++ });
+  else {
+    setupStep++;
+    render();
+  }
+  if (data && setupStep !== step) showSetupStep();
 }
 function showSection(id) {
   const section = Array.from(main.querySelectorAll("[data-section]")).find(
@@ -678,7 +707,7 @@ main.addEventListener("submit", async (event) => {
       if (type === "login" && !result.verificationRequired) {
         await load({ explicit: true, remember: remember === "on" });
         location.hash = "#today";
-        notice("Welcome back.");
+        notice(data?.me.setupComplete === false ? "" : "Welcome back.");
       } else {
         clearView();
         locked = true;
@@ -748,6 +777,39 @@ main.addEventListener("submit", async (event) => {
         success: "Activity updated.",
         onSuccess: () => (historyOptions.editingId = null),
       });
+    }
+    case "setup-goal": {
+      const minutes = v.minutes ? Number(v.minutes) : null;
+      const current = data.me.personalGoalMinutes ?? null;
+      return saveSetupStep(minutes === current ? null : "/personal-goal", {
+        minutes,
+        shared: Boolean(data.me.personalGoalShared),
+        expected: {
+          minutes: current,
+          shared: Boolean(data.me.personalGoalShared),
+        },
+      });
+    }
+    case "setup-weight": {
+      const kg = v.kg ? Number(v.kg) : null;
+      const goalKg = v.goalKg ? Number(v.goalKg) : null;
+      const unchanged =
+        kg === null && goalKg === (data.me.weightGoalKg ?? null);
+      return saveSetupStep(unchanged ? null : "/setup/weight", {
+        kg,
+        goalKg,
+        date: localDay(),
+      });
+    }
+    case "setup-time-zone": {
+      const timeZone = v.timeZone.trim() || null;
+      return saveSetupStep(
+        timeZone === data.me.timeZone ? null : "/profile/time-zone",
+        {
+          timeZone,
+          shared: Boolean(timeZone && data.me.timeZoneShared),
+        },
+      );
     }
     case "weight":
       return mutate("/weights", {
@@ -891,11 +953,6 @@ main.addEventListener("click", async (event) => {
   if (!target || busy) return;
   const action = target.dataset.action,
     id = target.dataset.id;
-  if (action === "open-section") {
-    pendingSection = id;
-    location.hash = "#" + target.dataset.tab;
-    return;
-  }
   if (action === "jump-section") {
     showSection(id);
     return;
@@ -961,17 +1018,34 @@ main.addEventListener("click", async (event) => {
     return;
   }
   if (!data) return;
-  if (action === "finish-setup" || action === "show-setup")
-    return mutate("/profile/setup", {
-      body: { completed: action === "finish-setup" },
-      success:
-        action === "finish-setup"
-          ? "Setup saved. You can reopen the guide from Profile."
-          : "Setup guide reopened.",
+  if (action === "setup-next" || action === "setup-back") {
+    setupStep = Math.min(
+      setupSteps - 1,
+      Math.max(0, setupStep + (action === "setup-next" ? 1 : -1)),
+    );
+    notice("");
+    render();
+    showSetupStep();
+    return;
+  }
+  if (action === "finish-setup" || action === "show-setup") {
+    const finished = action === "finish-setup";
+    await mutate("/profile/setup", {
+      body: { completed: finished },
+      success: "You're all set. You can open setup again from Profile.",
+      quiet: !finished,
       onSuccess: () => {
-        if (action === "show-setup") location.hash = "#today";
+        setupStep = finished ? null : 0;
+        history.replaceState(null, "", "#today");
       },
     });
+    if (!data || data.me.setupComplete !== finished) return;
+    if (finished) {
+      main.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    } else showSetupStep();
+    return;
+  }
   if (action === "set-minutes" || action === "set-grams") {
     const form = target.closest("form");
     form.elements[action.slice(4)].value = id;
@@ -1070,7 +1144,7 @@ main.addEventListener("click", async (event) => {
         notice("Invitation code copied.");
       } else {
         const result = await shareText(
-          `Join me on ZWEI. Open ${location.origin}, sign in and enter this invitation code in Profile: ${invite.code}`,
+          `Join me on ZWEI. Open ${location.origin}, create your account or sign in, and enter this invitation code during setup or in Profile: ${invite.code}`,
         );
         notice(result === "shared" ? "Invitation shared." : "");
       }
@@ -1238,8 +1312,6 @@ window.addEventListener("hashchange", () => {
   render();
   main.focus({ preventScroll: true });
   window.scrollTo(0, 0);
-  if (pendingSection) showSection(pendingSection);
-  pendingSection = null;
 });
 window.addEventListener("offline", () => {
   if (data) {
