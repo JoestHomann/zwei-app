@@ -41,20 +41,13 @@ Five tabs. Use English throughout the application, source code, and documentatio
 - Disconnect: informative confirmation, then immediate server-side access revocation for both. Personal data retained by owner. No ability to delete partner's personal logs.
 
 ### Design system
-Preserve the visual identity from the demo, not its implementation.
+The Athletic Orange design system replaces the original green and lime identity. Colour tokens, usage rules and themes are defined in [UI and UX guidelines](UI-UX.md#design-system-athletic-orange).
 
 | Token | Value / use |
 |---|---|
-| ink | #172B23 text and hero |
-| green | #124B38 primary action |
-| lime | #D9F36C hero CTA and celebratory accent |
-| paper | #F5F7F2 page |
-| muted | #5E7268 secondary text, verify contrast |
-| card | #FFFFFF, border #DCE4DA |
-| warm accent | #F5B88E second partner / sport-date cards |
 | spacing | 4 / 8 / 12 / 16 / 24 / 32 px-equivalent |
-| radius | 12 control, 20 card, 28 hero |
-| typography | system sans-serif; body 16, labels 14+, title 32–42 responsive |
+| radius | 8 control, 12 card |
+| typography | Barlow Condensed 700 for headings and measurements, system sans-serif for everything else; body 16, labels 14+, title 40–52 responsive |
 | touch / accessibility | aim 44x44 or larger, visible focus, screen-reader labels, no color-only meaning |
 
 Layout starts at 320px width and adapts up, supports larger text and safe areas. On narrow screens the two cards can stack instead of truncating. No fixed pixel viewport assumptions. Make a few reusable Card/Button/Input/Progress components based on actual screen needs. Use system icon family consistently; do not mix emoji with icon labels unless intentional.

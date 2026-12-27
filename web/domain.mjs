@@ -130,3 +130,24 @@ export function dateState({ date, minutes = 0, status }, now = Date.now()) {
   if (now < start) return "upcoming";
   return now < (status === "accepted" ? end + 864e5 : end) ? "current" : "past";
 }
+
+// Exponential smoothing with a seven-day half-life, so irregular gaps between
+// entries are weighted by elapsed time. Returns the entries from oldest to newest.
+export function smoothedWeights(weights) {
+  let trend = null,
+    previous = null;
+  return weights
+    .map((w) => ({ date: w.date, kg: Number(w.kg) }))
+    .filter((w) => Number.isFinite(w.kg))
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((w) => {
+      const day = Date.parse(w.date + "T00:00:00Z") / 86400000;
+      const elapsed = previous === null ? 0 : Math.max(1, day - previous);
+      trend =
+        trend === null
+          ? w.kg
+          : trend + (w.kg - trend) * (1 - 0.5 ** (elapsed / 7));
+      previous = day;
+      return { ...w, trend };
+    });
+}
