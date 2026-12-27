@@ -9,6 +9,7 @@
 !scripts/backup.mjs
 !scripts/verify-deployment.mjs
 !scripts/verify-smtp.mjs
+!scripts/chatgpt.mjs
 **/*.test.mjs
 **/.env*
 **/node_modules

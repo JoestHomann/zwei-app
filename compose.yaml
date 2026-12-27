@@ -10,6 +10,7 @@ services:
       ZWEI_DB: /data/zwei.sqlite
       ZWEI_ORIGIN: https://${ZWEI_DOMAIN:?Set ZWEI_DOMAIN in .env.production}
       ZWEI_TRUST_PROXY: "1"
+      ZWEI_CHATGPT_FILE: /data/chatgpt.json
     volumes:
       - app_data:/data
     read_only: true

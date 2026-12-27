@@ -8,6 +8,8 @@ import { openStore, HttpError } from "./store.mjs";
 import { versionedFiles, versionPlaceholder, webVersion } from "./release.mjs";
 import { createProductSource } from "./nutrition.mjs";
 import { createTileSource } from "./tiles.mjs";
+import { createChatGpt } from "./chatgpt.mjs";
+import { createMealPhoto, maxPhotoLength } from "./meal-photo.mjs";
 import {
   accountMessage,
   createSmtpMailer,
@@ -31,14 +33,14 @@ const types = {
 const fail = (status, message) => {
   throw new HttpError(status, message);
 };
-async function readJson(req) {
+async function readJson(req, limit = 16384) {
   if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] ?? ""))
     fail(415, "Expected JSON");
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 16384) fail(413, "Request too large");
+    if (size > limit) fail(413, "Request too large");
     chunks.push(chunk);
   }
   let body;
@@ -86,6 +88,9 @@ export function createApp({
   trustProxy = false,
   mapFetch,
   productFetch,
+  chatgptFile = null,
+  chatgptModel = null,
+  chatgptFetch,
   webRoot = webDefault,
 }) {
   if (
@@ -107,7 +112,20 @@ export function createApp({
     fetcher: mapFetch,
   });
   const products = createProductSource({ fetcher: productFetch });
+  const chatgpt = chatgptFile
+    ? createChatGpt({
+        path: chatgptFile,
+        model: chatgptModel,
+        fetcher: chatgptFetch,
+      })
+    : null;
+  const estimateMeal = chatgpt && createMealPhoto({ chatgpt });
   const store = openStore(dbPath, { production, registrationCode });
+  // Absent when the server has no place for connections.
+  const withChatGpt = (dashboard) =>
+    chatgpt
+      ? { ...dashboard, chatgpt: chatgpt.status(dashboard.me.email) }
+      : dashboard;
   let pendingMail = 0;
   function deliver(delivery) {
     if (!delivery) return;
@@ -241,7 +259,7 @@ export function createApp({
         if (req.headers["x-zwei-actor"] && req.headers["x-zwei-actor"] !== uid)
           fail(409, "Account changed. Please sign in again.");
         if (path === "/api/dashboard" && verb === "GET")
-          return json(res, 200, store.dashboard(uid));
+          return json(res, 200, withChatGpt(store.dashboard(uid)));
         if (path === "/api/nutrition/products" && verb === "GET") {
           const query = new URL(req.url, "http://localhost").searchParams;
           const found = await products.search(
@@ -282,10 +300,28 @@ export function createApp({
           );
           return json(res, 200, store.exportOwn(uid));
         }
+        if (chatgpt && path === "/api/nutrition/photo" && verb === "POST") {
+          const b = await readJson(req, maxPhotoLength + 1000);
+          const { me } = store.dashboard(store.authenticate(token));
+          if (req.headers["x-zwei-actor"] !== me.id)
+            fail(409, "Account changed. Please sign in again.");
+          const estimate = await estimateMeal(me.email, b);
+          store.authenticate(token);
+          return json(res, 200, estimate);
+        }
+        if (chatgpt && path === "/api/chatgpt/disconnect" && verb === "POST") {
+          await readJson(req);
+          const { me } = store.dashboard(store.authenticate(token));
+          if (req.headers["x-zwei-actor"] !== me.id)
+            fail(409, "Account changed. Please sign in again.");
+          return json(res, 200, await chatgpt.disconnect(me.email));
+        }
         if (verb === "POST" || verb === "DELETE") {
           const b = verb === "POST" ? await readJson(req) : {};
           // Revalidate after awaiting body: another tab may have revoked this session.
           const currentUid = store.authenticate(token);
+          const deleted =
+            path === "/api/account/delete" && store.dashboard(currentUid).me;
           const result = store.mutate(
             currentUid,
             req.headers["x-zwei-actor"],
@@ -294,7 +330,10 @@ export function createApp({
             verb,
             b,
           );
-          if (path === "/api/account/delete") setSession(res, null, production);
+          if (deleted) {
+            setSession(res, null, production);
+            chatgpt?.disconnect(deleted.email).catch(() => {});
+          }
           return json(res, 200, result);
         }
         fail(404, "Endpoint not found");
@@ -354,6 +393,8 @@ if (
     sendMail: createSmtpMailer(process.env),
     registrationCode: process.env.ZWEI_REGISTRATION_CODE,
     trustProxy: process.env.ZWEI_TRUST_PROXY === "1",
+    chatgptFile: process.env.ZWEI_CHATGPT_FILE || null,
+    chatgptModel: process.env.ZWEI_CHATGPT_MODEL || null,
   });
   const shutdown = () => {
     server.close();

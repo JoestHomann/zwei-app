@@ -1433,16 +1433,16 @@ details.card {
   border: 3px solid var(--accent);
   border-radius: var(--radius-control);
 }
-.scanner-photo {
+.file-button {
   position: relative;
 }
-.scanner-photo input {
+.file-button input {
   position: absolute;
   inset: 0;
   height: 100%;
   opacity: 0;
 }
-.scanner-photo:focus-within {
+.file-button:focus-within {
   outline: 3px solid var(--accent-text);
   outline-offset: 2px;
 }
@@ -1554,4 +1554,20 @@ details.card {
 }
 .sign-out {
   margin-top: 24px;
+}
+.estimate {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 16px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+}
+.estimate legend {
+  padding: 0;
+  font-weight: 650;
+}
+.full + .file-button {
+  margin-top: 8px;
 }

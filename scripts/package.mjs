@@ -17,6 +17,7 @@ const dir = mkdtempSync(join(tmpdir(), "zwei-release-"));
 const out = join(dir, "ZWEI");
 const allowed = [
   "README.md",
+  "LICENSE",
   "package.json",
   "package-lock.json",
   ".gitignore",
