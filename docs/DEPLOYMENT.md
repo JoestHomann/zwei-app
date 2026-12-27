@@ -1,7 +1,8 @@
-# Installation und privates Hosting
+# Installation and private hosting
 
-## Lokal ausprobieren
-Node.js 24 oder neuer installieren. In Windows PowerShell bei Skriptbeschränkung stattdessen `npm.cmd` verwenden. Im Verzeichnis mit `package.json`:
+## Try it locally
+
+Install Node.js 24 or newer. On Windows PowerShell, use `npm.cmd` if script execution is restricted. In the directory containing `package.json`:
 
 ```sh
 npm ci
@@ -9,29 +10,30 @@ npm run check
 npm run dev
 ```
 
-Öffne http://127.0.0.1:4173/__qa-mobile.html (oder den konfigurierten Port). Das synthetische Testpostfach unter http://127.0.0.1:4173/__qa-mail.html zeigt lokale Bestätigungs- und Wiederherstellungsmails. Es versendet keine E-Mails und ist ausschließlich im lokalen QA-Server mit disponibler Datenbank verfügbar. Erstelle zwei separate Testkonten, z. B. in normalen und privaten Browserfenstern. Auf einem Gerät kann eine private Sitzung nicht wie eine dauerhaft separate zweite PWA installiert werden; echte Partner verwenden jeweils ihr eigenes Konto und Gerät.
+Open http://127.0.0.1:4173/__qa-mobile.html (or the configured port). The synthetic test inbox at http://127.0.0.1:4173/__qa-mail.html displays local verification and recovery emails. It sends no external emails and is available only in the local QA server with a disposable database. Create two separate test accounts, for example in normal and private browser windows. Each real partner uses their own account and device.
 
-## Von Stuttgart und einer anderen Stadt gemeinsam nutzen
-Dafür muss derselbe Server für beide erreichbar sein. Eine lokale Entwickleradresse über das Heim-WLAN genügt nicht. Empfohlen: ein privater eigener Host mit festem HTTPS-Namen, geschlossenem Anmeldezugang und privatem persistentem Datenverzeichnis. Niemals Port 3000/uneingeschränktes HTTP mit Gesundheitsdaten im Internet freigeben. Ein Reverse Proxy mit TLS soll die öffentliche HTTPS-Origin an den lokalen Node-Prozess leiten. Beispiel für einen bestehenden privaten Linux-Host (die Domain muss euch gehören; Platzhalter ersetzen):
+## Connect from different cities
+
+Both partners need access to the same server. Use a private host with a stable HTTPS domain, controlled account registration, and a private persistent data directory. Keep port 3000 private and use HTTPS for health data. A TLS reverse proxy should forward the public HTTPS origin to the local Node process. Example for an existing private Linux host (use your own domain and replace the placeholders):
 
 ```sh
 export NODE_ENV=production
 export HOST=127.0.0.1
 export PORT=3000
 export ZWEI_ORIGIN=https://zwei.example.net
-export ZWEI_DB=/privater/persistenter/pfad/zwei.sqlite
-# Aus einem privaten Geheimnisspeicher laden, mindestens 16 Zeichen:
-export ZWEI_REGISTRATION_CODE='<zufälliger-langer-privater-Code>'
+export ZWEI_DB=/private/persistent/path/zwei.sqlite
+# Load from a private secret store; at least 16 characters.
+export ZWEI_REGISTRATION_CODE='<long-random-private-code>'
 export ZWEI_SMTP_HOST=smtp.example.net
 export ZWEI_SMTP_PORT=587
-export ZWEI_SMTP_USER='<smtp-benutzer>'
-export ZWEI_SMTP_PASSWORD='<aus-geheimnisspeicher>'
+export ZWEI_SMTP_USER='<smtp-user>'
+export ZWEI_SMTP_PASSWORD='<from-secret-store>'
 export ZWEI_MAIL_FROM='zwei@example.net'
 npm ci --omit=dev
 npm start
 ```
 
-Beispiel Caddy-Konfiguration (nicht live getestet):
+Example Caddy configuration (live testing pending):
 
 ```caddyfile
 zwei.example.net {
@@ -39,28 +41,30 @@ zwei.example.net {
 }
 ```
 
-Nach Erstellung und E-Mail-Bestätigung eurer zwei Konten `ZWEI_REGISTRATION_CODE` entfernen, Server neu starten und damit Registrierungen schließen. Die SMTP-Konfiguration bleibt für Bestätigungen und Passwortwiederherstellung aktiv. Weitere Konfiguration siehe README und API-Vertrag. Nicht in mehreren Prozessen auf dieselbe Datei schreiben. Der Server wurde nicht öffentlich bereitgestellt, es ist kein Hosting-Abo gebucht.
+After creating and confirming your two accounts, remove `ZWEI_REGISTRATION_CODE` and restart the server to close registration. Keep SMTP configured for email verification and password recovery. See the README and API contract for further settings. Use a single process per database file. Public deployment and a hosting subscription have yet to be provisioned.
 
-## E-Mail-Versand und bestehende Konten
+## Email delivery and existing accounts
 
-- Der SMTP-Dienst muss die konfigurierte Absenderadresse zum Versand zulassen. Port 587 erfordert STARTTLS; Port 465 verwendet TLS direkt. Zertifikatsprüfung ist aktiv. SMTP-Zugangsdaten ausschließlich im Geheimnisspeicher des Hosts verwalten.
-- `ZWEI_ORIGIN` ist die tatsächliche öffentliche HTTPS-Adresse und erzeugt alle Kontolinks. Nach dem Einrichten des Dienstes mit einem eigenen Testkonto sowohl Bestätigung als auch Passwortwiederherstellung und Zustellung der Änderungsbenachrichtigung testen.
-- Beim ersten Start nach diesem Update werden bestehende Konten als noch unbestätigt übernommen und ihre alten Sitzungen beendet. Alle persönlichen Daten und Paarbindungen bleiben erhalten. Die nächste Anmeldung mit dem bisherigen Passwort veranlasst die E-Mail-Bestätigung. Automatische Passwortwiederherstellung setzt eine zuvor bestätigte Adresse voraus. Sichere ein Backup vor dem ersten Start.
-- Ein fehlgeschlagener SMTP-Versand erzeugt eine generische Servermeldung ohne Adresse und Token. Bei Zustellproblemen SMTP-Konfiguration und Maildienst prüfen. Ein erneuter Versuch ist innerhalb der Sendelimits möglich; unerledigte Links verfallen automatisch.
+- The SMTP service must authorize the configured sender address. Port 587 requires STARTTLS and port 465 uses TLS directly. Certificate verification is enabled. Keep SMTP credentials exclusively in the host's secret store.
+- `ZWEI_ORIGIN` is the actual public HTTPS address used to generate all account links. After setting up the service, use your own test account to verify email confirmation, password recovery, and delivery of the password change notification.
+- On the first startup after the email verification update, existing accounts are migrated as unverified, and old sessions are terminated. All personal data and pairings are preserved. The next sign-in with the existing password initiates email verification. Automatic password recovery requires a previously verified address. Create a backup before the first startup.
+- An SMTP delivery failure produces a generic server message without the address or token. If delivery fails, check the SMTP configuration and mail service. Users may retry within the sending limits. Unused links expire automatically.
 
-## Auf dem Smartphone installieren
-- iPhone: HTTPS-URL in Safari öffnen, Teilen → Zum Home-Bildschirm. Danach über das Symbol starten.
-- Android: HTTPS-URL in Chrome öffnen, Menü → App installieren bzw. Zum Startbildschirm hinzufügen.
-- Mit je eigenem Konto anmelden, im Profil Code erzeugen und dem Partner manuell mitteilen. Die Einladung ist keine automatische Nachricht.
+## Install on a smartphone
 
-Die Installation über den Home-Bildschirm ist keine App-Store-Veröffentlichung und kein signiertes IPA oder APK. Physische Geräte müssen separat abgenommen werden, insbesondere Safari-Eingabefelder, sichere Sitzungen, Home-Bildschirm-Verhalten, Tastatur, Safe Areas, Netzwerkunterbrechung und Uhrzeit.
+- iPhone: open the HTTPS URL in Safari, tap Share → Add to Home Screen, and then launch from the icon.
+- Android: open the HTTPS URL in Chrome, then Menu → Install app or Add to Home Screen.
+- Sign in with independent accounts, generate an invitation code in Profile, and share it manually with your partner.
+
+Home-screen installation is a PWA installation. Separate physical-device acceptance testing is needed, especially for mobile Safari inputs, secure sessions, home-screen behavior, keyboard, safe areas, network outages, and local time.
 
 ## Backups
-Datenbankverzeichnis auf regelmäßig gesichertem, verschlüsseltem Speicher und nur für den Serverbenutzer zugänglich halten. Zielverzeichnis vorher sicher anlegen. Nicht einzelne SQLite-WAL-Dateien manuell kopieren. Der mitgelieferte Backup-Befehl erstellt konsistenten, separaten SQLite-Snapshot und verweigert Überschreiben:
+
+Keep the database directory on regularly backed up, encrypted storage accessible only to the server user. Create the target directory securely beforehand. Use the supplied backup command to create a consistent, separate SQLite snapshot with no overwrite:
 
 ```sh
-npm run backup -- backup /pfad/zur/live.sqlite /privates/backup-2026-12-27.sqlite
-npm run backup -- verify /privates/backup-2026-12-27.sqlite
+npm run backup -- backup /path/to/live.sqlite /private/backup-2026-12-27.sqlite
+npm run backup -- verify /private/backup-2026-12-27.sqlite
 ```
 
-Restore: zuerst isolierten Testserver mit einer **Kopie** des Snapshots starten, Integrität und Kontozugriff prüfen. Für echten Restore Server stoppen, ursprüngliche Datenbank und eventuell vorhandene Seitendateien sicher weglegen, getesteten Snapshot in neues Datenverzeichnis übernehmen und Server bewusst neu starten. Backups verschlüsseln, Zugriff beschränken, alte Kopien gemäß einer vereinbarten Aufbewahrungsfrist löschen. Keine Sicherung als öffentliche ZIP verteilen.
+Restore by first starting an isolated test server with a **copy** of the snapshot and verifying its integrity and account access. For a live restore, stop the server, safely retain the original database and any sidecar files, move the tested snapshot into a new data directory, and restart deliberately. Encrypt backups, restrict access, and delete old copies according to an agreed retention policy. Backup archives are private.

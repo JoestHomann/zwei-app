@@ -1,22 +1,37 @@
-# ZWEI – Architektur und Weiterentwicklung
+# ZWEI — Architecture and evolution
 
-## Leitprinzipien
-Zwei selbstständige Konten, eine freiwillige Verbindung. Ein gemeinsames Ziel soll motivieren, nicht zu Gewichtsvergleichen, Druck oder Ranglisten führen. Private Gesundheitsdaten gehören ausschließlich der Person, die sie erfasst. Eine neue Verbindung darf niemals Zugriff auf die Daten der alten Verbindung erhalten.
+## Principles
 
-## Release-Architektur
-Dieser Release ist eine responsive, installierbare **Progressive Web App (PWA)**, die auf iOS und Android über den Browser zum Home-Bildschirm hinzugefügt werden kann. Frontend und API nutzen die gleiche Origin. Node.js 24 stellt HTTP und SQLite bereit; Nodemailer übernimmt den konfigurierten SMTP-Transport. Die Oberfläche nutzt modulare JavaScript-, CSS- und HTML-Dateien; API-Client, Ansichten, Datum/Statistik und Kalendererzeugung sind getrennt. Serverseitig sind Validierung, kryptografische Grundfunktionen, Konten, Initialmigrationen, Routinen und symbolischer Weg separate Module. Der Store koordiniert Transaktionen und die gemeinsame Dashboard-Projektion. Siehe `API.md`. Es gibt keinen echten gemeinsamen Offline-Modus, keine Browser- Speicherung von Gesundheitsdaten und keine Hintergrund-Push-Nachrichten. Eine native App mit Expo und servergestützter SecureStore-Anmeldung bleibt eine mögliche weitere Iteration.
+Two independent accounts with a voluntary pairing. Shared goals encourage activity and support. Private health data belongs exclusively to the person who records it. A new pair must never gain access to data from a previous pairing.
 
-## Kontozugriff
-Konten werden erst nach Bestätigung des E-Mail-Links mit dem bestehenden Passwort zur Anmeldung freigegeben. Passwortwiederherstellung ist ausschließlich für zuvor bestätigte Adressen verfügbar. Das Account-Modul erzeugt zweckgebundene einmalige Token und speichert ihre Hashes; die Versandfunktion baut Links aus der konfigurierten Origin. Beim Öffnen entfernt der Browser das Fragment aus der Adresszeile und hält den Token bis zur Bestätigung im Arbeitsspeicher. Eine erfolgreiche Passwortänderung widerruft in einer Transaktion alle bisherigen Sitzungen und Kontolinks; ein erneuter Login ist erforderlich. Das lokale QA-Postfach enthält ausschließlich Testnachrichten im Arbeitsspeicher. Entwurf orientiert an den [OWASP-Empfehlungen zur Passwortwiederherstellung](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html) und [E-Mail-Verifizierung](https://cheatsheetseries.owasp.org/cheatsheets/Email_Validation_and_Verification_Cheat_Sheet.html); Transportoptionen siehe [Nodemailer SMTP](https://nodemailer.com/smtp).
+## Release architecture
 
-## Erweiterungsrichtlinien
-- Neue Domänen wie Routinen, neue sportliche Formate, Erinnerungen und Geräteintegration jeweils als nachvollziehbare vertikale Erweiterung mit Backend-Validierung, UI, Tests und Dokumentation.
-- API-Verträge explizit dokumentieren. Neue Felder abwärtskompatibel hinzufügen; Änderungen an der DB über getestete Migrationen und Backups.
-- Für gesundheitsbezogene Daten keine automatische Freigabe und keine Wettbewerbsmetriken. Inhalte beim Anzeigen als Text verarbeiten, nicht als HTML.
-- Jeder Schreibzugriff erfordert eine verifizierte Sitzung und überprüft das erwartete Konto und ggf. die erwartete Paarbindung. Niemals einen vom Client übermittelten fremden Benutzer als Anmeldeidentität übernehmen.
-- Mehrgerätebetrieb: Konflikte minimieren, relevante Versionsprüfung hinzufügen, parallele Schreibvorgänge testen. Wiederholte Anfragen nicht automatisch als Erfolg behandeln.
-- SQLite ist bewusst für kleine private Nutzung gedacht: ein Serverprozess, lokales persistentes Volume. Vor Skalierung auf mehrere Instanzen auf PostgreSQL migrieren, mit echten Transaktions- und Migrationsprüfungen. Kein gemeinsam gemountetes SQLite-Netzlaufwerk.
-- Vor größerem Rollout: unabhängige Sicherheitsprüfung einschließlich Kontowiederherstellung, Test der tatsächlichen E-Mail-Zustellung, Datenschutzkonzept, Lösch- und Retentionregeln, getestete Datensicherung, tatsächliche physische iOS-/Android-Abnahme, Monitoring ohne sensible Ereignisdaten.
+This release is a responsive, installable **Progressive Web App (PWA)** that users can add to their iOS or Android home screens through the browser. The frontend and API use the same origin. Node.js 24 provides HTTP and SQLite, and Nodemailer provides configurable SMTP transport. The interface uses modular JavaScript, CSS, and HTML files, with separate API client, views, date/statistics logic, and calendar generation. The server separates validation, cryptographic primitives, accounts, initial migrations, routines, and the symbolic journey. The store coordinates transactions and shared dashboard projections. See `API.md`. Full shared offline synchronization and background push notifications are future extensions. Health data is never stored in browser storage. A native Expo app with server-backed SecureStore authentication remains a possible future iteration.
 
-## Designreferenz und Produktforschung
-`PRODUCT-REFERENCE.md` ist das ursprüngliche Produkt-Briefing (Wunschumfang, nicht Zusicherung implementierter Funktionen). Inspiration: Paired (kurze tägliche Gespräche), Fitandem (unterschiedliche Routinen, ein Team), Finch (ermutigende kleine Gesten) und OneStreak (gemeinsame Motivation). ZWEI verbindet diese Ideen mit Sport- und Koch-Dates, unabhängiger Teilnahme sowie privaten persönlichen Fortschritten. Referenzen: https://www.paired.com/frequently-asked-questions ; https://fitandem.com/workout-partner-app/ ; https://fitandem.com/shared-fitness-streaks/ ; https://help.finchcare.com/hc/en-us/articles/37780369483533-Sending-Good-Vibes ; https://www.onestreak.fit/ . Kein Code oder Design einer dieser Apps wurde kopiert.
+## Account access
+
+Accounts are enabled for sign-in after the email link is confirmed with the existing password. Password recovery is available only for previously verified addresses. The account module generates purpose-bound single-use tokens and stores their hashes. The delivery function builds links using the configured origin. When a link is opened, the browser removes the fragment from the address bar and keeps the token in memory until confirmation. A successful password change atomically revokes all previous sessions and account links and requires a new sign-in. The local QA inbox contains synthetic messages in memory only. The design follows the [OWASP password recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html) and [email verification guidance](https://cheatsheetseries.owasp.org/cheatsheets/Email_Validation_and_Verification_Cheat_Sheet.html). Transport options are documented by [Nodemailer SMTP](https://nodemailer.com/smtp).
+
+## Extension guidelines
+
+- Implement new domains such as routines, workout formats, reminders, and device integration as coherent vertical changes with backend validation, UI, tests, and documentation.
+- Document API contracts explicitly. Add new fields with backward compatibility and make database changes through tested migrations and backups.
+- Keep health data sharing voluntary and avoid competitive metrics. Render content as text.
+- Authenticated writes require a verified session and validate the expected account and, where applicable, the current pair. Derive the authenticated identity exclusively from the session.
+- For multi-device use, minimize conflicts, add appropriate version checks, and test concurrent writes. Repeated requests require explicit success handling.
+- SQLite is designed for small private deployments with one server process and a persistent local volume. Before scaling to multiple instances, migrate to PostgreSQL with transaction and migration tests. Use a local disk for SQLite.
+- Before a larger rollout, complete an independent security review including account recovery, test actual email delivery, define privacy, deletion, and retention policies, test backups, perform physical iOS and Android acceptance testing, and add monitoring that excludes sensitive event data.
+
+## Design reference and product research
+
+`PRODUCT-REFERENCE.md` is the original product brief and describes the desired scope rather than a guarantee of implemented features. Inspiration comes from Paired (short daily conversations), Fitandem (different routines, one team), Finch (small encouraging gestures), and OneStreak (shared motivation). ZWEI combines these ideas with workout and cooking dates, independent participation, and private personal progress.
+
+References:
+
+- [Paired](https://www.paired.com/frequently-asked-questions)
+- [Fitandem workout partners](https://fitandem.com/workout-partner-app/)
+- [Fitandem shared fitness streaks](https://fitandem.com/shared-fitness-streaks/)
+- [Finch good vibes](https://help.finchcare.com/hc/en-us/articles/37780369483533-Sending-Good-Vibes)
+- [OneStreak](https://www.onestreak.fit/)
+
+ZWEI uses its own code and design.

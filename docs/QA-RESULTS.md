@@ -1,27 +1,31 @@
-# QA – ZWEI v0.1.0 (27.12.2026)
+# QA — ZWEI v0.1.0 (27 December 2026)
 
-Bei der letzten Abnahme ist der ursprüngliche lokal getestete Expo-/Express-Stand aus dem temporären Arbeitsverzeichnis verschwunden. Er konnte aus dem verfügbaren Backup nicht wiederhergestellt werden. Diese Architektur wurde daraufhin neu als mobile PWA mit Node/SQLite aufgebaut. Frühere Testergebnisse gelten **nicht** für diesen neu aufgebauten Quellstand. Folgende Ergebnisse beziehen sich auf die mit diesem Paket ausgelieferte Implementierung.
+During the previous acceptance test, the original locally tested Expo/Express implementation disappeared from its temporary working directory. The available backup could not recover it. The architecture was rebuilt as a mobile PWA using Node and SQLite. The results below apply to the implementation shipped in that release archive.
 
-## Live-Abnahme im Chromium-Browser
-Echte Anwendung, tatsächliche HTTP-Schnittstelle, temporäre Datenbank, zwei separate synthetische Konten. Smartphone-Breiten 320, 390 und 430 CSS-Pixel. Keine persönlichen Gesundheitsdaten.
+## Live Chromium browser acceptance test
 
-- Anmeldung, Kontowechsel, zeitlich begrenzte Einladung und Partnerverbindung.
-- Konto A: 18 Minuten privat und 88,5 kg privat. Konto B: 37 Minuten geteilt, anschließend 13 privat. A sieht 18, B sieht 50 persönliche Minuten und **beide sehen 37 gemeinsame Minuten**; B sieht A's Gewicht nicht.
-- 8-Wochen-Grafik mit exakt 37 Minuten in aktueller Woche und zugänglicher Textalternative.
-- Sport-Date erstellt, angenommen, Bereitschaft und die unabhängigen Abschlüsse beider Konten. Lokaler Countdown Start/Pause/Reset. Keine automatische Bewegungsgutschrift.
-- Koch-Date mit gemeinsamer Einkaufsnotiz. A und B markieren getrennt „Gekocht“, beide Zustände sichtbar. Ermutigung wird im anderen Konto angezeigt.
-- Live-Ansichten bei 320/390/430 px; Status-Label bei 320 px als Regression korrigiert.
-- Zweite vollständige Live-Runde: private Routine, ausdrückliche Freigabe zweier verschiedener Routinen; gemeinsames Ziel zeigt 1 von 3 plus „Heute verbunden!“, Widerruf → sofort 0 von 3. Persönliches 100-Minuten-Ziel nur im eigenen Konto.
-- Vorlage Telefon-Spaziergang, Vorschlag 18:00/20 Min., Annahme, Änderung auf 19:30/30 Min., erneute Bestätigung durch andere Person, Countdown 30:00. Kalendereintrag in tatsächlichem Browser als ICS heruntergeladen; UTC 18:30–19:00, keine Teilnehmenden. Eigener JSON-Export tatsächlich heruntergeladen und auf private Eigendaten geprüft.
-- Passwortfalsche Kontolöschung im Browser abgewiesen, korrekte Löschung erfolgreich; überlebendes Konto ist unverändert und die frühere Routine privat.
+Real application and HTTP API, temporary database, two separate synthetic accounts, and mobile widths of 320, 390, and 430 CSS pixels. No personal health data was used.
 
-## Automatisierte Tests
-`npm run check` führt Syntaxprüfung sowie Node-Test-Runner aus. Backend echte HTTP-Tests mit frisch erzeugten DBs; Authentifizierung, Sitzung, Paarbindung, private/geteilte Daten, Export, Freigabe und Widerruf, Konto löschen, Produktionsrichtlinien, Fremd-Origin und fehlerhafte Eingaben. Zusätzlich Zeit-/Fortschrittslogik und Backup-Snapshot-Test. 15 automatisierte Tests bestanden (mehrere umfangreiche HTTP-Szenarien in den Tests), inklusive Wachstumstest mit >500 Einträgen, Migrations- und Backup-Test. Formatierung und Syntaxprüfung bestanden.
+- Sign-in, account switching, time-limited invitation, and pairing.
+- Account A: 18 private activity minutes and 88.5 kg private. Account B: 37 shared minutes, then 13 private minutes. A sees 18 personal minutes, B sees 50 personal minutes, and **both see 37 shared minutes**. B cannot see A's weight.
+- Eight-week chart with exactly 37 minutes in the current week and an accessible text alternative.
+- Workout date creation, acceptance, readiness, and independent completion by both accounts. Local countdown start/pause/reset. No automatic activity credit.
+- Cooking date with a shared shopping note. A and B independently mark their participation as cooked, and both statuses are visible. An encouragement appears in the other account.
+- Live views at 320/390/430 px. Status badge issue at 320 px fixed as a regression.
+- Second full live test: private routine, explicit sharing of two different routines; joint goal shows 1 of 3 and a connected-today status. Revoking sharing immediately reduces it to 0 of 3. The personal 100-minute goal appears only in the owner's account.
+- Phone walk template, proposed at 18:00 for 20 min., acceptance, change to 19:30 for 30 min., renewed confirmation by the other person, countdown 30:00. Calendar entry downloaded as an ICS file in the actual browser with UTC 18:30–19:00 and no participants. Own JSON export downloaded and checked for private own data.
+- Account deletion with an incorrect password rejected in the browser; correct deletion succeeded. The surviving account was unchanged and the former shared routine became private.
 
-## Nicht geprüft
-Physische iPhone-/Android-Installation, echter mobiler Safari, Betrieb hinter produktivem TLS-Reverse-Proxy, öffentlicher Fernzugriff, Langzeitbetrieb unter hoher Last. Keine App-Store-Binärdatei. Native Expo-Bundle-Tests des verloren gegangenen Stands werden nicht als Tests dieser PWA gezählt.
+## Automated tests
 
-## Abnahme aus dem tatsächlichen Release-Archiv
-- Frische Extraktion einer generierten ZIP in separates Verzeichnis. CRC, SHA256-Manifest (alle 39 Dateien) und kein Datenbank-/Geheimnisinhalt bestätigt. `npm ci`: eine Entwicklungsabhängigkeit installiert. `npm run check`: formatierter Code, Syntax in 24 JS-Dateien, alle 15 Tests erfolgreich.
-- Aus dem entpackten Release (nicht dem Entwicklungscheckout) per lokaler Testvorschau gestartet. Zwei neue synthetische Konten, Einladung und Paarbindung erfolgreich. Symbolischer Weg zum Wiedersehen mit Ziel 100 Min.; 32 explizit geteilte Minuten → 32/100 bei beiden Konten. Koch-Date eingerichtet und beide getrennten Teilnahmen bestätigt. 320px-Layout mit sichtbarer Erfolgsmeldung bei weit gescrolltem Formular. **PASS**.
-- Nach diesem Test wurde ausschließlich Dokumentation ergänzt bzw. präzisiert; Anwendungscode unverändert.
+`npm run check` runs syntax checks and the Node test runner. Real HTTP integration tests with newly created databases cover authentication, sessions, pairing, private/shared data, export, sharing and revocation, account deletion, production policies, foreign origins, and invalid input. Additional tests cover time/progress logic and backup snapshots. All 15 automated tests passed (including several extensive HTTP scenarios), with a growth test for over 500 entries and migration and backup tests. Formatting and syntax checks passed.
+
+## Pending verification
+
+Physical iPhone/Android installation, real mobile Safari, operation behind a production TLS reverse proxy, public remote access, and sustained high-load operation. An app store binary is outside this release. Native Expo bundle tests of the lost implementation are outside the QA results for this PWA.
+
+## Acceptance test from the release archive
+
+- Fresh extraction of a generated ZIP into a separate directory. CRC, SHA-256 manifest (all 39 files), and absence of database or secret content confirmed. `npm ci` installed one development dependency. `npm run check` confirmed formatting and syntax in 24 JavaScript files, with all 15 tests passing.
+- Started the local test preview from the extracted release archive. Two new synthetic accounts, invitation, and pairing succeeded. Symbolic journey to reunion with a 100-minute goal: 32 explicitly shared minutes → 32/100 in both accounts. Cooking date created and both independent participation states confirmed. 320 px layout with a visible success message after scrolling far down the form. **PASS**.
+- After this test, only documentation was added or clarified. Application code was unchanged.
