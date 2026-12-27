@@ -19,6 +19,7 @@ const view = { today, activity, together, profile };
 let invite = null;
 let data = null,
   mode = "login",
+  authToken = null,
   locked = false,
   recovery = false,
   busy = false,
@@ -125,7 +126,31 @@ function lock() {
   recovery = false;
   saveSession(lockKey, "yes");
   mode = "login";
+  authToken = null;
   render();
+}
+function openAccountLink() {
+  const match = /^#(verify|reset)=(.*)$/.exec(location.hash);
+  if (!match) return false;
+  history.replaceState(
+    null,
+    "",
+    location.pathname + location.search + "#today",
+  );
+  clearView();
+  locked = true;
+  recovery = false;
+  saveSession(lockKey, "yes");
+  authToken = /^[0-9a-f]{64}$/.test(match[2]) ? match[2] : null;
+  mode = authToken ? match[1] : match[1] === "verify" ? "login" : "recover";
+  notice(
+    authToken
+      ? ""
+      : "Dieser Kontolink ist ungültig. Bitte fordere einen neuen an.",
+    !authToken,
+  );
+  render();
+  return true;
 }
 function normalize(d) {
   if (!d?.me || typeof d.me.id !== "string")
@@ -286,19 +311,46 @@ main.addEventListener("submit", async (event) => {
   if (busy) return;
   const v = fields(el);
   const type = el.dataset.form;
-  if (type === "login" || type === "register") {
+  if (
+    ["login", "register", "recover", "verify-email", "reset-password"].includes(
+      type,
+    )
+  ) {
     busy = true;
     notice("");
     el.querySelectorAll("button,input").forEach((x) => {
       x.disabled = true;
     });
     try {
-      await request("/" + type, { method: "POST", body: v });
-      await load({ explicit: true });
-      location.hash = "#today";
-      notice(
-        type === "register" ? "Willkommen bei ZWEI!" : "Willkommen zurück.",
-      );
+      if (type === "reset-password" && v.password !== v.passwordConfirmation)
+        throw new ApiError("Die Passwörter stimmen nicht überein.", 400);
+      const linkForm = type === "verify-email" || type === "reset-password";
+      if (linkForm && !authToken)
+        throw new ApiError("Bitte öffne deinen Kontolink erneut.", 400);
+      const result = await request("/" + type, {
+        method: "POST",
+        body: linkForm ? { ...v, token: authToken } : v,
+      });
+      if (type === "login" && !result.verificationRequired) {
+        await load({ explicit: true });
+        location.hash = "#today";
+        notice("Willkommen zurück.");
+      } else {
+        clearView();
+        locked = true;
+        recovery = false;
+        saveSession(lockKey, "yes");
+        authToken = null;
+        if (type === "recover") mode = "recover-sent";
+        else if (type === "verify-email" || type === "reset-password") {
+          mode = "login";
+          notice(
+            type === "verify-email"
+              ? "E-Mail bestätigt. Du kannst dich jetzt anmelden."
+              : "Passwort geändert. Melde dich mit deinem neuen Passwort an.",
+          );
+        } else mode = "check-email";
+      }
     } catch (err) {
       notice(err.message, true);
     } finally {
@@ -449,8 +501,9 @@ main.addEventListener("click", async (event) => {
   if (!target || busy) return;
   const action = target.dataset.action,
     id = target.dataset.id;
-  if (action === "login-mode" || action === "signup-mode") {
+  if (["login-mode", "signup-mode", "recover-mode"].includes(action)) {
     mode = action.split("-")[0];
+    authToken = null;
     notice("");
     render();
     return;
@@ -686,6 +739,7 @@ main.addEventListener("change", (event) => {
   renderWorkoutHistory()?.querySelector("[data-workout-filter]")?.focus();
 });
 window.addEventListener("hashchange", () => {
+  if (openAccountLink()) return;
   historyOptions.editingId = null;
   render();
   main.focus({ preventScroll: true });
@@ -729,7 +783,9 @@ document.addEventListener("visibilitychange", () => {
 setInterval(() => {
   if (data && !busy && !document.hidden && !hasFormDraft()) refresh();
 }, 45000);
-if (readSession(lockKey) === "yes") {
+if (openAccountLink()) {
+  // The token stays in memory only, and the previous account view is locked.
+} else if (readSession(lockKey) === "yes") {
   locked = true;
   render();
 } else if (storedActor()) refresh();

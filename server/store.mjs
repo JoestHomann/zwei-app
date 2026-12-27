@@ -56,8 +56,19 @@ export function openStore(
     return pairId;
   };
   const user = (value) =>
-    one("SELECT id,name,email FROM users WHERE id=?", value);
-  const { register, login, authenticate, logout } = accounts({
+    one(
+      "SELECT id,name,email,email_verified_at AS emailVerifiedAt FROM users WHERE id=?",
+      value,
+    );
+  const {
+    register,
+    login,
+    verifyEmail,
+    requestRecovery,
+    resetPassword,
+    authenticate,
+    logout,
+  } = accounts({
     one,
     run,
     transaction,
@@ -607,6 +618,9 @@ export function openStore(
   return {
     register,
     login,
+    verifyEmail,
+    requestRecovery,
+    resetPassword,
     authenticate,
     logout,
     dashboard,

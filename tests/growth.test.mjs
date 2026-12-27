@@ -5,6 +5,16 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { openStore } from "../server/store.mjs";
+function registerVerified(store, name) {
+  const account = {
+    name,
+    email: `${name}@example.invalid`,
+    password: "test-password-123",
+  };
+  const delivery = store.register(account);
+  store.verifyEmail({ token: delivery.token, password: account.password });
+  return store.authenticate(store.login(account).token);
+}
 
 test("aggregation is complete even after bounded histories exceed 500 entries", () => {
   const dir = mkdtempSync(join(tmpdir(), "zwei-growth-"));
@@ -12,20 +22,8 @@ test("aggregation is complete even after bounded histories exceed 500 entries", 
   const store = openStore(path);
   let db;
   try {
-    const a = store.authenticate(
-      store.register({
-        name: "A",
-        email: "a@example.invalid",
-        password: "test-password-123",
-      }),
-    );
-    const b = store.authenticate(
-      store.register({
-        name: "B",
-        email: "b@example.invalid",
-        password: "test-password-123",
-      }),
-    );
+    const a = registerVerified(store, "A");
+    const b = registerVerified(store, "B");
     const invite = store.mutate(a, a, "none", "/api/pair/invite", "POST", {});
     store.mutate(b, b, "none", "/api/pair/join", "POST", { code: invite.code });
     const pair = store.dashboard(a).pair.id,
@@ -78,13 +76,7 @@ test("habit and revision migrations preserve pre-existing data on reopening", ()
   let store = openStore(path);
   let db;
   try {
-    const a = store.authenticate(
-      store.register({
-        name: "A",
-        email: "a@example.invalid",
-        password: "test-password-123",
-      }),
-    );
+    const a = registerVerified(store, "A");
     const date = new Date().toISOString().slice(0, 10);
     store.mutate(a, a, "none", "/api/workouts", "POST", {
       kind: "Walk",
@@ -125,16 +117,8 @@ test("legacy personal and team goals survive migration without being shared", ()
   let store = openStore(path);
   let db;
   try {
-    const register = (name) =>
-      store.authenticate(
-        store.register({
-          name,
-          email: `${name}@example.invalid`,
-          password: "test-password-123",
-        }),
-      );
-    const a = register("A");
-    const b = register("B");
+    const a = registerVerified(store, "A");
+    const b = registerVerified(store, "B");
     const invite = store.mutate(a, a, "none", "/api/pair/invite", "POST", {});
     store.mutate(b, b, "none", "/api/pair/join", "POST", { code: invite.code });
     const pair = store.dashboard(a).pair.id;
@@ -194,16 +178,8 @@ test("encouragement daily limit applies only to the current sender and pair", ()
   const store = openStore(path);
   let db;
   try {
-    const register = (name) =>
-      store.authenticate(
-        store.register({
-          name,
-          email: `${name}@example.invalid`,
-          password: "test-password-123",
-        }),
-      );
-    const a = register("A");
-    const b = register("B");
+    const a = registerVerified(store, "A");
+    const b = registerVerified(store, "B");
     const invite = store.mutate(a, a, "none", "/api/pair/invite", "POST", {});
     store.mutate(b, b, "none", "/api/pair/join", "POST", { code: invite.code });
     const pair = store.dashboard(a).pair.id;
