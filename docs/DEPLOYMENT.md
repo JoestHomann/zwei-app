@@ -117,7 +117,7 @@ Run the smoke test with synthetic data before entering actual personal informati
 1. Install ZWEI and verify each email. Check the icon, app name, standalone layout, portrait and landscape safe areas, and keyboard when editing forms.
 2. Sign in with independent accounts, enable remembered sign-in on your own devices, close the web apps and relaunch from the icons. Verify that sign-out and a password reset require a new sign-in.
 3. Connect the pair and use two different networks. Share a workout and routine, refresh the other phone, and verify shared totals. Add a private workout, weight and nutrition calculation; confirm they are private. Test unsharing and changing a workout date.
-4. Switch to airplane mode. Private information should be hidden when the connection is lost. Reconnect and verify loading the authenticated view again. Check larger text and contrast and make sure all navigation and inputs remain usable.
+4. Switch to airplane mode. Private information should be hidden when the connection is lost. Enter an activity before disconnecting, then reconnect and verify that the authenticated view and the unsaved entry return. Share an invitation code and a data export through the share sheet. Check larger text and contrast and make sure all navigation and inputs remain usable.
 5. Verify real SMTP delivery and recovery, restore a backup into an isolated test instance, and close registration before the private beta begins.
 
 The initial public deployment passed the production endpoint, PWA metadata, SMTP connection and authentication, and SQLite backup integrity checks. Physical iPhone acceptance testing, actual message delivery through the two accounts, and an isolated restore test remain pending.
