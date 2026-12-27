@@ -39,6 +39,7 @@ const backend = createApp({
   dbPath: join(dir, "synthetic.sqlite"),
   origin,
   chatgptFile: previewFile,
+  pushFile: join(dir, "push.json"),
   sendMail(message) {
     messages.unshift(message);
     if (messages.length > 100) messages.pop();

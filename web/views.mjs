@@ -427,7 +427,7 @@ function connectedDays(d) {
 }
 // Today shows what happened and lets partners answer each other. Recording belongs to
 // Activity, and goals and dates to Plan.
-export function today(d, { now = new Date() } = {}) {
+export function today(d, { now = new Date(), pushHint = false } = {}) {
   const date = now.toLocaleDateString("en-GB", {
     weekday: "long",
     day: "numeric",
@@ -435,7 +435,11 @@ export function today(d, { now = new Date() } = {}) {
   });
   return (
     `<div class="heading"><p class="eyebrow">${e(date)}</p><h1>Today</h1>${reunionLine(d, now)}</div>` +
-    (d.pair ? composer(d) + weekReview(d, now) : "") +
+    (d.pair ? composer(d) : "") +
+    (d.pair && pushHint
+      ? `<section class="hint" data-section="Notifications"><p>Get a notification when ${e(d.pair.partner.name)} shares something or suggests a date?</p><div class="actions">${button("Turn on", "push-on", "solid")}${button("Not now", "push-hint-hide")}</div></section>`
+      : "") +
+    (d.pair ? weekReview(d, now) : "") +
     feed(d, now) +
     (d.pair
       ? ""
@@ -924,7 +928,31 @@ export const versionSummary = ({ status }) =>
 const setting = (label, value, body, cls = "") =>
   `<details class="setting ${cls}" name="profile-setting"><summary><span>${e(label)}</span><span class="setting-value">${value}</span></summary><div class="setting-body">${body}</div></details>`;
 
-export function profile(d, display = {}, update = {}) {
+const pushText = {
+  unsupported:
+    "This browser cannot receive notifications. On an iPhone, add ZWEI to your Home Screen first and open it from there. This needs iOS 16.4 or later.",
+  blocked:
+    "Notifications are blocked for ZWEI. Allow them in the settings of your device, then open ZWEI again.",
+  off: "Notifications are off on this device.",
+  on: "Notifications are on for this device. They end when you sign out.",
+};
+function pushSettings(d, state) {
+  const partner = e(d.pair?.partner.name ?? "your partner");
+  const choice = (name, label) =>
+    `<label class="check"><input type="checkbox" name="${name}"${d.push[name] ? " checked" : ""}><span>${label}</span></label>`;
+  return setting(
+    "Notifications",
+    state === "on" ? "On" : "Off",
+    `<p class="subtext">${pushText[state]}</p>${state === "off" ? `<div class="actions">${button("Turn on", "push-on", "solid")}</div>` : state === "on" ? `<div class="actions">${button("Turn off on this device", "push-off")}</div>` : ""}<h3 class="push-heading">Tell me about</h3>${form(
+      "push-preferences",
+      choice("posts", `Activities, meals and goals ${partner} shares`) +
+        choice("messages", "Messages, check-ins and reactions") +
+        choice("plans", "Workout and cooking dates") +
+        submit("Save choices"),
+    )}<p class="note">Notifications can appear on your lock screen. They say what happened, but never show a message or a health value.</p>`,
+  );
+}
+export function profile(d, display = {}, update = {}, pushState = null) {
   const zone = deviceTimeZone();
   const mine = own(d, d.workouts);
   const partner = d.pair?.partner;
@@ -1005,6 +1033,7 @@ export function profile(d, display = {}, update = {}) {
         : []),
     ]) +
     rowGroup("App", [
+      ...(d.push && pushState ? [pushSettings(d, pushState)] : []),
       setting(
         "Display",
         displaySummary(display),

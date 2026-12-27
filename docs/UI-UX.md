@@ -49,6 +49,7 @@ Links to the former Together tab open Plan.
 - Entries of one kind form a list with one line of facts each. Details and actions open below the line. Entries that need an answer show their buttons without being opened.
 - Sending something from Today opens in place below a compact row of actions, so the feed stays the main content.
 - Posts in Today run edge to edge on a phone, because they mix photos, activities and goals.
+- ZWEI asks for notifications only after a tap on Turn on. The hint on Today can be dismissed for good; the setting stays in Profile.
 
 These rules follow Apple's guidance on [layout](https://developer.apple.com/design/human-interface-guidelines/layout) (group with negative space or separators, disclose progressively) and Nielsen Norman Group's finding that [cards](https://www.nngroup.com/articles/cards-component/) suit mixed content but are harder to scan than lists for similar items.
 

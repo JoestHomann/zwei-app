@@ -127,7 +127,7 @@ export function mealPostStore({ query, one, run, createOnce, photos }) {
         .map(({ ownerId, ...post }) => post),
     add(uid, pairId, body) {
       const photo = parsePhoto(body.photo);
-      createOnce(
+      return createOnce(
         "meal_posts",
         body.id,
         {
@@ -183,15 +183,14 @@ export function mealPostStore({ query, one, run, createOnce, photos }) {
         goal(protein, 1000),
       ),
     share(uid, postId, pairId) {
-      if (
-        !run(
-          "UPDATE meal_posts SET pair_id=? WHERE id=? AND user_id=?",
-          pairId,
-          postId,
-          uid,
-        ).changes
-      )
-        fail(404, "Meal not found");
+      const current = one(
+        "SELECT pair_id FROM meal_posts WHERE id=? AND user_id=?",
+        postId,
+        uid,
+      );
+      if (!current) fail(404, "Meal not found");
+      run("UPDATE meal_posts SET pair_id=? WHERE id=?", pairId, postId);
+      return current.pair_id !== pairId;
     },
     remove(uid, postId) {
       const post = one(

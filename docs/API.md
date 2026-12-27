@@ -60,6 +60,10 @@ Verification and recovery tokens use 256 bits of randomness and SQLite stores on
 - `POST /encouragements`: `{text}`; durable message visible to the current pair and shown in Today. The High Five uses `High Five! 🙌`. The same text can be sent once per 30 seconds, and each sender can send ten messages in 24 hours. Further requests return 429 without creating an entry.
 - `POST /reactions`: `{postType,postId,kind,on}` with `postType=workout|meal|goal|checkin|message` and `kind=highfive|heart` turns a reaction to a post of the partner on or off. `{postType,postId,kind:"reply",text}` adds a reply of up to 280 characters, also to an own post, up to 200 per day. The ID of a goal post is `ownerId:kind:week`. A post that is not shared with the current pair returns 404. Making a post private or deleting it removes its answers. The dashboard lists the latest 1000 as `reactions`.
 - `DELETE /reactions/:id`: removes an own reply.
+- `push` in the dashboard: `{publicKey,posts,messages,plans}` with the public key for subscriptions and the kinds of notifications the person wants. Absent when notifications are not configured.
+- `POST /push/subscribe`: `{endpoint,keys:{p256dh,auth}}` registers this device for the current session. Only the push services of Apple, Google, Mozilla and Microsoft are accepted, with up to five devices per account. The registration ends with the session.
+- `POST /push/unsubscribe`: `{endpoint}` removes an own device.
+- `POST /push/preferences`: `{posts,messages,plans}` as booleans, for all devices of the account.
 
 ### Safe retries
 

@@ -9,6 +9,7 @@ import { versionedFiles, versionPlaceholder, webVersion } from "./release.mjs";
 import { createProductSource } from "./nutrition.mjs";
 import { createTileSource } from "./tiles.mjs";
 import { createChatGpt } from "./chatgpt.mjs";
+import { createPush, pushKeys } from "./push.mjs";
 import { createMealPhoto } from "./meal-photo.mjs";
 import { acceptsPhoto, maxPhotoLength } from "./photos.mjs";
 import {
@@ -123,6 +124,8 @@ export function createApp({
   chatgptFile = null,
   chatgptModel = null,
   chatgptFetch,
+  pushFile = null,
+  pushFetch,
   webRoot = webDefault,
 }) {
   if (
@@ -152,12 +155,32 @@ export function createApp({
       })
     : null;
   const estimateMeal = chatgpt && createMealPhoto({ chatgpt });
-  const store = openStore(dbPath, { production, registrationCode });
-  // Absent when the server has no place for connections.
-  const withChatGpt = (dashboard) =>
-    chatgpt
-      ? { ...dashboard, chatgpt: chatgpt.status(dashboard.me.email) }
-      : dashboard;
+  const push = pushFile
+    ? createPush({
+        keys: pushKeys(pushFile),
+        subject: trustedOrigin,
+        fetcher: pushFetch,
+      })
+    : null;
+  const store = openStore(dbPath, {
+    production,
+    registrationCode,
+    // Delivery happens after the response and never affects the change itself.
+    onNews: push && ((news) => void push.send(store.push, news)),
+  });
+  // Optional services are absent when the server has no place for their keys.
+  const withServices = (dashboard) => ({
+    ...dashboard,
+    ...(chatgpt ? { chatgpt: chatgpt.status(dashboard.me.email) } : {}),
+    ...(push
+      ? {
+          push: {
+            publicKey: push.publicKey,
+            ...store.push.preferences(dashboard.me.id),
+          },
+        }
+      : {}),
+  });
   let pendingMail = 0;
   function deliver(delivery) {
     if (!delivery) return;
@@ -291,7 +314,7 @@ export function createApp({
         if (req.headers["x-zwei-actor"] && req.headers["x-zwei-actor"] !== uid)
           fail(409, "Account changed. Please sign in again.");
         if (path === "/api/dashboard" && verb === "GET")
-          return json(res, 200, withChatGpt(store.dashboard(uid)));
+          return json(res, 200, withServices(store.dashboard(uid)));
         if (path === "/api/nutrition/products" && verb === "GET") {
           const query = new URL(req.url, "http://localhost").searchParams;
           const found = await products.search(
@@ -357,6 +380,20 @@ export function createApp({
           if (req.headers["x-zwei-actor"] !== me.id)
             fail(409, "Account changed. Please sign in again.");
           return json(res, 200, await chatgpt.disconnect(me.email));
+        }
+        const device = /^\/api\/push\/(subscribe|unsubscribe)$/.exec(path)?.[1];
+        if (push && device && verb === "POST") {
+          const b = await readJson(req);
+          const currentUid = store.authenticate(token);
+          store.ensureContext(
+            currentUid,
+            req.headers["x-zwei-actor"],
+            req.headers["x-zwei-pair"],
+          );
+          if (device === "subscribe")
+            store.push.subscribe(currentUid, token, b);
+          else store.push.unsubscribe(currentUid, b.endpoint);
+          return json(res, 200, { ok: true });
         }
         if (verb === "POST" || verb === "DELETE") {
           // Up to 100 ingredients in addition to the photo.
@@ -443,6 +480,7 @@ if (
     trustProxy: process.env.ZWEI_TRUST_PROXY === "1",
     chatgptFile: process.env.ZWEI_CHATGPT_FILE || null,
     chatgptModel: process.env.ZWEI_CHATGPT_MODEL || null,
+    pushFile: process.env.ZWEI_PUSH_FILE || null,
   });
   const shutdown = () => {
     server.close();

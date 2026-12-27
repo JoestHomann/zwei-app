@@ -47,6 +47,7 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 - Time-zone-aware workout date previews with explicitly shared planning time zones, including daylight saving offsets.
 - Cooking dates with an optional time, recipe or shopping notes and independent participation. A shared meal can become a cooking date.
 - Shared check-ins and supportive messages, including a one-tap High Five on Today with sending limits.
+- Optional notifications when the partner shares something, sends a message or suggests a date. They never show private content.
 - Connection recovery that hides private data, reconnects automatically, restores unsaved entries and prevents duplicate saves.
 - Privacy controls for revoking activity sharing, keeping weight private, and exporting personal data. Password-confirmed account deletion.
 
@@ -66,6 +67,7 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 | `ZWEI_MAIL_FROM`                       | Single sender address authorized by the email service                                                                                                                                   |
 | `ZWEI_CHATGPT_FILE`                    | Optional private file for ChatGPT connections. Photo estimates are off when absent.                                                                                                     |
 | `ZWEI_CHATGPT_MODEL`                   | Optional model for photo estimates. By default the first one OpenAI lists for the account.                                                                                              |
+| `ZWEI_PUSH_FILE`                       | Optional private file for the notification key, created on first start. Notifications are off when absent.                                                                              |
 | `ZWEI_TRUST_PROXY`                     | Optional, set to `1` only behind a trusted reverse proxy that overwrites `X-Zwei-Client-IP` and keeps the Node port private. The supplied Compose configuration handles this.           |
 
 The public origin must use TLS. Keep the internal Node port private and accessible only to the reverse proxy or host. Production requires an explicit persistent database path and configured SMTP delivery. See [Deployment](docs/DEPLOYMENT.md).
@@ -88,6 +90,6 @@ docs/         Architecture, API contract, operations, product reference, QA resu
 
 ## Status and limitations
 
-Private beta. The app does not provide medical advice, an app store release, or certification. Push notifications, HealthKit/Health Connect synchronization, and fully offline synchronization are future extensions. Production use requires physical-device testing, reachable HTTPS hosting, a configured and tested SMTP service, a protected database, access controls, and an independent security review.
+Private beta. The app does not provide medical advice, an app store release, or certification. HealthKit/Health Connect synchronization and fully offline synchronization are future extensions. Production use requires physical-device testing, reachable HTTPS hosting, a configured and tested SMTP service, a protected database, access controls, and an independent security review.
 
 The QA results for the original delivered release are recorded in [QA results](docs/QA-RESULTS.md).

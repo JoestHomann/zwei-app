@@ -11,6 +11,7 @@ services:
       ZWEI_ORIGIN: https://${ZWEI_DOMAIN:?Set ZWEI_DOMAIN in .env.production}
       ZWEI_TRUST_PROXY: "1"
       ZWEI_CHATGPT_FILE: /data/chatgpt.json
+      ZWEI_PUSH_FILE: /data/push.json
     volumes:
       - app_data:/data
     read_only: true

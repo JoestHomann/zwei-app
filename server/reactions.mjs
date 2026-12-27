@@ -43,6 +43,7 @@ export function reactionStore({ query, one, run, createOnce }) {
         "SELECT post_type AS postType,kind,text,created_at AS createdAt FROM reactions WHERE user_id=? ORDER BY created_at",
         uid,
       ),
+    // Returns whether there is something new for the partner.
     add(uid, pairId, body) {
       validate(Object.hasOwn(owners, body.postType));
       const postId = text(body.postId, 120);
@@ -55,7 +56,7 @@ export function reactionStore({ query, one, run, createOnce }) {
         post_id: postId,
       };
       if (body.kind === "reply") {
-        createOnce(
+        return createOnce(
           "reactions",
           body.id,
           { ...post, kind: "reply", text: text(body.text, 280) },
@@ -70,27 +71,26 @@ export function reactionStore({ query, one, run, createOnce }) {
             return { created_at: now() };
           },
         );
-        return owner;
       }
       validate(
         ["highfive", "heart"].includes(body.kind) &&
           typeof body.on === "boolean" &&
           owner !== uid,
       );
-      run(
+      const known = run(
         "DELETE FROM reactions WHERE user_id=? AND post_type=? AND post_id=? AND kind=?",
         uid,
         body.postType,
         postId,
         body.kind,
-      );
+      ).changes;
       if (body.on)
         createOnce("reactions", undefined, {
           ...post,
           kind: body.kind,
           created_at: now(),
         });
-      return owner;
+      return body.on && !known;
     },
     remove(uid, reactionId) {
       if (
