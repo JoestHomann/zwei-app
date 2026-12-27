@@ -7,7 +7,7 @@ export class ApiError extends Error {
 }
 export async function request(
   path,
-  { method = "GET", body, binding, signal, timeout = 15000 } = {},
+  { method = "GET", body, binding, signal, timeout = 15000, blob = false } = {},
 ) {
   const headers = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -28,6 +28,7 @@ export async function request(
       signal: controller.signal,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
+    if (blob && response.ok) return await response.blob();
     let result = {};
     const raw = await response.text();
     if (raw) {

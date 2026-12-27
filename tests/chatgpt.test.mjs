@@ -25,7 +25,8 @@ const answer = (body, status = 200) =>
   new Response(JSON.stringify(body), { status });
 const events = (...list) =>
   new Response(list.map((x) => `data: ${JSON.stringify(x)}\n\n`).join(""));
-const meal = '{"items":[{"name":"Rice, cooked","grams":180.4,"energy":130}]}';
+const meal =
+  '{"items":[{"name":"Rice, cooked","grams":180.4,"energy":130,"protein":2.68,"carbs":28.2}]}';
 const completed = () =>
   events(
     { type: "response.output_text.delta", delta: meal.slice(0, 20) },
@@ -157,7 +158,14 @@ test("plan limits, missing schema support and broken streams are handled", async
 
 test("estimates are checked, rounded and limited", async () => {
   assert.deepEqual(parseEstimate("```json\n" + meal + "\n```"), [
-    { name: "Rice, cooked", grams: 180, per100: 130 },
+    {
+      name: "Rice, cooked",
+      grams: 180,
+      per100: 130,
+      protein: 2.7,
+      carbs: 28.2,
+      fat: null,
+    },
   ]);
   assert.deepEqual(
     parseEstimate('{"items":[{"name":"x","grams":-1,"energy":5},{"grams":1}]}'),
@@ -185,15 +193,23 @@ test("reviewed ingredients use the corrected values and skip excluded ones", () 
     "grams-1": "10",
     "energy-1": "884",
   };
-  assert.deepEqual(reviewedIngredients(values, 2), [
-    { name: "Rice", grams: 150, per100: 130 },
+  const items = [{ protein: 2.7, carbs: 28.2, fat: 0.3 }, {}];
+  assert.deepEqual(reviewedIngredients(values, items), [
+    {
+      name: "Rice",
+      grams: 150,
+      per100: 130,
+      protein: 2.7,
+      carbs: 28.2,
+      fat: 0.3,
+    },
   ]);
   assert.throws(
-    () => reviewedIngredients({ ...values, "energy-0": "" }, 2),
+    () => reviewedIngredients({ ...values, "energy-0": "" }, items),
     RangeError,
   );
   const view = (state, chatgpt) =>
-    nutritionView({ ...newNutritionState(), ...state }, [], chatgpt);
+    nutritionView({ ...newNutritionState(), ...state }, [], { chatgpt });
   assert.doesNotMatch(view({}, null), /ChatGPT/);
   assert.match(view({}, { connected: false }), /Set up in Profile/);
   assert.match(view({}, { connected: true }), /data-meal-photo/);

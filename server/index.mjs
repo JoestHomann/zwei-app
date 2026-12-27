@@ -9,7 +9,8 @@ import { versionedFiles, versionPlaceholder, webVersion } from "./release.mjs";
 import { createProductSource } from "./nutrition.mjs";
 import { createTileSource } from "./tiles.mjs";
 import { createChatGpt } from "./chatgpt.mjs";
-import { createMealPhoto, maxPhotoLength } from "./meal-photo.mjs";
+import { createMealPhoto } from "./meal-photo.mjs";
+import { maxPhotoLength } from "./photos.mjs";
 import {
   accountMessage,
   createSmtpMailer,
@@ -162,7 +163,7 @@ export function createApp({
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader(
       "Content-Security-Policy",
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     );
     if (production)
       res.setHeader("Strict-Transport-Security", "max-age=31536000");
@@ -278,6 +279,16 @@ export function createApp({
         const route = /^\/api\/workouts\/([\w-]{1,80})\/route$/.exec(path);
         if (route && verb === "GET")
           return json(res, 200, store.workoutRoute(uid, route[1]));
+        const photo = /^\/api\/photos\/([\w-]{1,80})$/.exec(path);
+        if (photo && verb === "GET") {
+          const image = store.photo(uid, photo[1]);
+          res.writeHead(200, {
+            "Content-Type": "image/jpeg",
+            "Cache-Control": "no-store",
+            "Content-Length": image.length,
+          });
+          return res.end(image);
+        }
         const tile = /^\/api\/map\/(\d+)\/(\d+)\/(\d+)$/.exec(path);
         if (tile && verb === "GET") {
           const image = await mapTile(...tile.slice(1));
@@ -317,7 +328,10 @@ export function createApp({
           return json(res, 200, await chatgpt.disconnect(me.email));
         }
         if (verb === "POST" || verb === "DELETE") {
-          const b = verb === "POST" ? await readJson(req) : {};
+          // Up to 100 ingredients in addition to the photo.
+          const limit =
+            path === "/api/meal-posts" ? maxPhotoLength + 60000 : undefined;
+          const b = verb === "POST" ? await readJson(req, limit) : {};
           // Revalidate after awaiting body: another tab may have revoked this session.
           const currentUid = store.authenticate(token);
           const deleted =
@@ -368,7 +382,8 @@ export function createApp({
       });
     }
   });
-  server.requestTimeout = 15000;
+  // Leaves time to upload a photo on a slow mobile connection.
+  server.requestTimeout = 60000;
   server.headersTimeout = 10000;
   server.on("close", () => store.close());
   return server;

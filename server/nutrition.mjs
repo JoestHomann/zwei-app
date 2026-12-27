@@ -89,7 +89,9 @@ export function normalizeProduct(product) {
       : null,
     energy: amount(nutriments["energy-kcal_100g"], 900),
     protein: amount(nutriments.proteins_100g, 100),
+    carbs: amount(nutriments.carbohydrates_100g, 100),
     sugar: amount(nutriments.sugars_100g, 100),
+    fat: amount(nutriments.fat_100g, 100),
     saturated: amount(nutriments["saturated-fat_100g"], 100),
     salt: amount(nutriments.salt_100g, 100),
   };

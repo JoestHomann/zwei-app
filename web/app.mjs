@@ -17,6 +17,7 @@ import {
 import {
   escape,
   highFiveText,
+  own,
   localDay,
   safeTab,
   deviceTimeZone,
@@ -25,11 +26,13 @@ import {
 } from "./domain.mjs";
 import {
   nutritionView,
+  newMealPost,
   newNutritionState,
   chosenIngredient,
   ingredientCalories,
   reviewedIngredients,
   mealCalories,
+  mealNutrition,
   kcal,
 } from "./nutrition.mjs";
 import {
@@ -108,6 +111,9 @@ const historyOptions = {
 };
 // Loaded routes of the signed-in account, in memory only.
 const routes = new Map();
+// Loaded photos as object URLs, in memory only and discarded with the private view.
+let photos = new Map();
+let photoObserver = null;
 const recorder = createRecorder({
   root: document.querySelector("#recorder"),
   app: document.querySelector("#app"),
@@ -214,15 +220,74 @@ async function scanProduct() {
   else render();
 }
 // Shrinks a photo on the device. Drawing it again also removes its location data.
-async function photoData(file) {
+async function photoData(file, size = 1280, quality = 0.8) {
   const image = await createImageBitmap(file);
-  const scale = Math.min(1, 1280 / Math.max(image.width, image.height));
+  const scale = Math.min(1, size / Math.max(image.width, image.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(image.width * scale);
   canvas.height = Math.round(image.height * scale);
   canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
   image.close();
-  return canvas.toDataURL("image/jpeg", 0.8);
+  return canvas.toDataURL("image/jpeg", quality);
+}
+// Smaller than for an estimate, because saved photos stay in the database.
+const postPhoto = (file) => photoData(file, 1080, 0.75);
+const unreadablePhoto = "This photo could not be opened. Try another one.";
+async function choosePostPhoto(file) {
+  const state = nutrition;
+  try {
+    const photo = await postPhoto(file);
+    if (nutrition !== state || busy) return;
+    state.post.photo = photo;
+    notice("");
+    render();
+    main
+      .querySelector('[data-form="nutrition-post"]')
+      ?.scrollIntoView({ block: "nearest" });
+  } catch {
+    notice(unreadablePhoto, true);
+  }
+}
+async function loadPhoto(img) {
+  const id = img.dataset.photo,
+    cache = photos;
+  if (!cache.has(id))
+    cache.set(
+      id,
+      request("/photos/" + encodeURIComponent(id), {
+        binding: data,
+        blob: true,
+      }).then((blob) => URL.createObjectURL(blob)),
+    );
+  try {
+    img.src = await cache.get(id);
+  } catch {
+    cache.delete(id);
+    if (img.isConnected)
+      img.parentElement.textContent = "The photo could not be loaded.";
+  }
+}
+function showPhotos() {
+  photoObserver?.disconnect();
+  photoObserver = new IntersectionObserver(
+    (entries, observer) => {
+      for (const { isIntersecting, target } of entries) {
+        if (!isIntersecting) continue;
+        observer.unobserve(target);
+        loadPhoto(target);
+      }
+    },
+    { rootMargin: "400px" },
+  );
+  main
+    .querySelectorAll("img[data-photo]")
+    .forEach((img) => photoObserver.observe(img));
+}
+function forgetPhotos() {
+  photoObserver?.disconnect();
+  for (const url of photos.values())
+    url.then(URL.revokeObjectURL).catch(() => {});
+  photos = new Map();
 }
 async function estimateFromPhoto(file) {
   const state = nutrition,
@@ -234,7 +299,7 @@ async function estimateFromPhoto(file) {
     failed = false;
   try {
     const image = await photoData(file).catch(() => {
-      throw new Error("This photo could not be opened. Try another one.");
+      throw new Error(unreadablePhoto);
     });
     const { items } = await request("/nutrition/photo", {
       method: "POST",
@@ -242,8 +307,11 @@ async function estimateFromPhoto(file) {
       binding,
       timeout: 170000,
     });
-    if (items.length) state.estimate = items;
-    else message = "No food was recognized in this photo.";
+    if (items.length) {
+      state.estimate = items;
+      // Offered when saving the meal. It can be removed there.
+      state.post.photo = await postPhoto(file);
+    } else message = "No food was recognized in this photo.";
   } catch (error) {
     message = error.message;
     failed = true;
@@ -296,6 +364,7 @@ const clearView = () => {
   historyOptions.editingId = null;
   historyOptions.openRoutes = new Set();
   routes.clear();
+  forgetPhotos();
   nutrition = newNutritionState();
   setupStep = null;
   suspended = null;
@@ -408,13 +477,15 @@ function renderUpdate() {
   setSummary(version, versionSummary(updates.state));
   if (focused) version.querySelector("button").focus({ preventScroll: true });
 }
+const hasMeal = ({ rows, post }) =>
+  rows.length > 0 || Boolean(post.photo || post.title);
 const hasUnsavedWork = () =>
   currentDrafts().length > 0 ||
   Boolean(suspended?.drafts.length) ||
   [...timers.values(), ...(suspended?.timers.values() ?? [])].some(
     (timer) => timer.started,
   ) ||
-  (suspended?.nutrition ?? nutrition).rows.length > 0;
+  hasMeal(suspended?.nutrition ?? nutrition);
 async function applyUpdate() {
   if (updating) return;
   updates.remind();
@@ -465,7 +536,11 @@ function render() {
   main.innerHTML = settingUp
     ? setup(data, setupStep)
     : tab === "nutrition"
-      ? nutritionView(nutrition, data.foods, data.chatgpt)
+      ? nutritionView(nutrition, data.foods, {
+          chatgpt: data.chatgpt,
+          partner: data.pair?.partner,
+          posts: own(data, data.mealPosts),
+        })
       : tab === "profile"
         ? profile(data, displayPreferences, updates.state)
         : view[tab](data, historyOptions);
@@ -476,6 +551,7 @@ function render() {
     .forEach((el) => updateSchedulePreview(el.closest("form")));
   updateTimers();
   showRoutes();
+  showPhotos();
   if (busy)
     main.querySelectorAll("button,input,textarea,select").forEach((el) => {
       el.disabled = true;
@@ -611,6 +687,8 @@ function normalize(d) {
     workouts: Array.isArray(d.workouts) ? d.workouts : [],
     weights: Array.isArray(d.weights) ? d.weights : [],
     foods: Array.isArray(d.foods) ? d.foods : [],
+    mealPosts: Array.isArray(d.mealPosts) ? d.mealPosts : [],
+    goalResults: Array.isArray(d.goalResults) ? d.goalResults : [],
     routines: Array.isArray(d.routines) ? d.routines : [],
     dates: Array.isArray(d.dates) ? d.dates : [],
     meals: Array.isArray(d.meals) ? d.meals : [],
@@ -678,6 +756,11 @@ async function load({
     )
       timers.delete(id);
   data = { ...next, ...(invite ? { invite } : {}) };
+  // The meal is stored, even if the response to saving it was lost.
+  if (data.mealPosts.some((post) => post.id === nutrition.post.id)) {
+    nutrition.rows = [];
+    nutrition.post = newMealPost();
+  }
   if (
     !next.workouts.some(
       (w) => w.id === historyOptions.editingId && w.ownerId === next.me.id,
@@ -720,6 +803,7 @@ async function mutate(
     success = "Saved.",
     quiet = false,
     onSuccess,
+    timeout,
   } = {},
 ) {
   if (!data || busy || locked || recovery) return;
@@ -736,7 +820,7 @@ async function mutate(
   let saved = false;
   let keepForms = false;
   try {
-    const result = await request(path, { method, body, binding });
+    const result = await request(path, { method, body, binding, timeout });
     saved = true;
     if (path === "/pair/invite")
       invite = result.invite ?? {
@@ -860,7 +944,7 @@ main.addEventListener("submit", async (event) => {
   }
   if (type === "nutrition-estimate" && data) {
     try {
-      const rows = reviewedIngredients(v, nutrition.estimate.length);
+      const rows = reviewedIngredients(v, nutrition.estimate);
       if (nutrition.rows.length + rows.length > 100)
         throw new RangeError("The calculation supports up to 100 ingredients.");
       nutrition.rows.push(...rows);
@@ -877,6 +961,34 @@ main.addEventListener("submit", async (event) => {
     nutrition.store = v.store;
     return findProducts(v.query);
   }
+  if (type === "nutrition-post" && data) {
+    const { rows, post } = nutrition;
+    const optional = (value) => (value ? Number(value) : null);
+    const shared = event.submitter?.value === "share";
+    await mutate("/meal-posts", {
+      body: {
+        id: submissionId(el),
+        title: v.title,
+        date: localDay(),
+        shared,
+        photo: post.photo,
+        ...(rows.length
+          ? mealNutrition(rows)
+          : {
+              energy: optional(v.energy),
+              protein: optional(v.protein),
+              carbs: optional(v.carbs),
+              fat: optional(v.fat),
+            }),
+        items: rows.map(({ name, grams }) => ({ name, grams })),
+      },
+      timeout: 60000,
+      success: shared
+        ? `Shared with ${data.pair.partner.name}.`
+        : "Meal saved for you.",
+    });
+    return;
+  }
   if (type === "nutrition-food" && data) {
     const optional = (value) => (value === "" ? null : Number(value));
     const saved = await saveFood(
@@ -887,7 +999,9 @@ main.addEventListener("submit", async (event) => {
         brand: v.brand,
         energy: Number(v.energy),
         protein: optional(v.protein),
+        carbs: optional(v.carbs),
         sugar: optional(v.sugar),
+        fat: optional(v.fat),
         saturated: optional(v.saturated),
         salt: optional(v.salt),
       },
@@ -968,6 +1082,7 @@ main.addEventListener("submit", async (event) => {
           kind: v.kind,
           minutes: Number(v.minutes),
           date: v.date,
+          kcal: v.kcal ? Number(v.kcal) : null,
           shared: v.shared === "on",
         },
         success: "Activity saved!",
@@ -982,7 +1097,9 @@ main.addEventListener("submit", async (event) => {
           kind: v.kind,
           minutes: Number(v.minutes),
           date: v.date,
+          kcal: v.kcal ? Number(v.kcal) : null,
           expected: {
+            kcal: workout.kcalEstimated ? null : workout.kcal,
             kind: workout.kind,
             minutes: workout.minutes,
             date: workout.date,
@@ -998,6 +1115,7 @@ main.addEventListener("submit", async (event) => {
       const current = data.me.personalGoalMinutes ?? null;
       return saveSetupStep(minutes === current ? null : "/personal-goal", {
         minutes,
+        date: localDay(),
         shared: Boolean(data.me.personalGoalShared),
         expected: {
           minutes: current,
@@ -1103,13 +1221,24 @@ main.addEventListener("submit", async (event) => {
       return mutate("/personal-goal", {
         body: {
           minutes: v.minutes ? Number(v.minutes) : null,
+          date: localDay(),
           shared: v.shared === "on",
+          resultShared: v.resultShared === "on",
           expected: {
             minutes: data.me.personalGoalMinutes ?? null,
             shared: Boolean(data.me.personalGoalShared),
           },
         },
         success: v.minutes ? "Personal goal saved." : "Personal goal removed.",
+      });
+    case "exercise-goal":
+      return mutate("/exercise-goal", {
+        body: {
+          kcal: v.kcal ? Number(v.kcal) : null,
+          date: localDay(),
+          shared: v.shared === "on",
+        },
+        success: v.kcal ? "Calorie goal saved." : "Calorie goal removed.",
       });
     case "checkin":
       return mutate("/checkins", {
@@ -1186,6 +1315,23 @@ main.addEventListener("click", async (event) => {
       render();
       main.querySelector(`.tabs [data-id="${id}"]`)?.focus();
       return;
+    }
+    if (action === "nutrition-photo-remove") nutrition.post.photo = null;
+    if (action === "nutrition-share" || action === "nutrition-private") {
+      const shared = action === "nutrition-share";
+      return mutate("/meal-posts/" + encodeURIComponent(id), {
+        body: { shared },
+        success: shared
+          ? `Shared with ${data.pair.partner.name}.`
+          : "Only you can see this meal now.",
+      });
+    }
+    if (action === "nutrition-delete") {
+      if (!confirm("Delete this meal and its photo?")) return;
+      return mutate("/meal-posts/" + encodeURIComponent(id), {
+        method: "DELETE",
+        success: "Meal deleted.",
+      });
     }
     if (action === "nutrition-scan") return scanProduct();
     if (action === "nutrition-use") return useFood(id);
@@ -1529,13 +1675,16 @@ main.addEventListener("click", async (event) => {
   }
 });
 main.addEventListener("input", (event) => {
+  // Adding ingredients or a photo renders the page again and must keep these values.
+  const { name, value, form } = event.target;
+  if (form?.dataset.form === "nutrition-post" && name) {
+    if (name === "title") nutrition.post.title = value;
+    else nutrition.post.values[name] = value;
+  }
   const estimate = event.target.closest('[data-form="nutrition-estimate"]');
   if (estimate && nutrition.estimate) {
     try {
-      const rows = reviewedIngredients(
-        fields(estimate),
-        nutrition.estimate.length,
-      );
+      const rows = reviewedIngredients(fields(estimate), nutrition.estimate);
       estimate.querySelector("[data-total]").textContent =
         `${kcal(mealCalories(rows))} kcal`;
     } catch {
@@ -1563,6 +1712,11 @@ main.addEventListener("change", (event) => {
   if (event.target.matches("[data-meal-photo]")) {
     const [file] = event.target.files;
     if (file && !busy && data) estimateFromPhoto(file);
+    return;
+  }
+  if (event.target.matches("[data-post-photo]")) {
+    const [file] = event.target.files;
+    if (file && !busy && data) choosePostPhoto(file);
     return;
   }
   if (!event.target.matches("[data-workout-filter]") || busy || !data) return;

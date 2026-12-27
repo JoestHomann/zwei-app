@@ -19,6 +19,10 @@ export const asLocal = (iso) => {
     ? ""
     : d.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 };
+export const asTime = (iso) =>
+  new Date(iso).toLocaleTimeString("en-GB", { timeStyle: "short" });
+export const formatNumber = (value) =>
+  new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 }).format(value);
 export const asDay = (iso) => {
   const d = new Date(String(iso).slice(0, 10) + "T12:00:00");
   return Number.isNaN(d.getTime())
@@ -59,6 +63,12 @@ export function activityTrend(workouts, options = {}) {
     };
   });
 }
+export const inWeek = (day, date = new Date()) => {
+  const start = weekStart(date);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 7);
+  return day >= localDay(start) && day < localDay(end);
+};
 export const own = (data, items) =>
   items.filter((item) => item.ownerId === data.me.id);
 export const goalPercentage = (value, goal) =>
