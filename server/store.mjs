@@ -18,6 +18,7 @@ import {
 import { sha, hashPassword, matching, now, id } from "./primitives.mjs";
 import { accounts } from "./accounts.mjs";
 import { migrateBase } from "./schema.mjs";
+import { migrateTracks, parseTrack } from "./tracks.mjs";
 export { HttpError } from "./validation.mjs";
 
 export function openStore(
@@ -31,6 +32,7 @@ export function openStore(
   const run = (sql, ...args) => db.prepare(sql).run(...args);
   migrateHabits(db);
   migrateJourney(db);
+  migrateTracks(db);
   const journey = journeyStore({ one, run });
   const habitStore = habits({ query, one, run });
   const transaction = (action) => {
@@ -114,14 +116,15 @@ export function openStore(
   // An invite's plaintext is returned at creation only; no recoverable secret is stored.
   const workoutRows = (uid, pairId) => {
     const fields =
-      "id,user_id AS ownerId,kind,minutes,date,pair_id IS NOT NULL AS shared";
+      "id,user_id AS ownerId,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters";
+    const source = "workouts LEFT JOIN workout_tracks ON workout_id=id";
     const ownRows = query(
-      `SELECT ${fields} FROM workouts WHERE user_id=? ORDER BY date DESC,id LIMIT 500`,
+      `SELECT ${fields},route IS NOT NULL AS hasRoute FROM ${source} WHERE user_id=? ORDER BY date DESC,id LIMIT 500`,
       uid,
     );
     const partnerRows = pairId
       ? query(
-          `SELECT ${fields} FROM workouts WHERE pair_id=? AND user_id<>? ORDER BY date DESC,id LIMIT 500`,
+          `SELECT ${fields} FROM ${source} WHERE pair_id=? AND user_id<>? ORDER BY date DESC,id LIMIT 500`,
           pairId,
           uid,
         )
@@ -409,13 +412,22 @@ export function openStore(
         });
       } else if (path === "/api/workouts" && verb === "POST") {
         validate(typeof b.shared === "boolean");
-        createOnce("workouts", b.id, {
+        const track = parseTrack(b.track);
+        const workoutId = createOnce("workouts", b.id, {
           user_id: uid,
           pair_id: b.shared ? requirePair(pairId) : null,
           kind: text(b.kind, 80),
           minutes: number(b.minutes, 1, 1440),
           date: activityDay(b.date),
         });
+        if (workoutId && track)
+          run(
+            "INSERT INTO workout_tracks(workout_id,seconds,meters,route) VALUES(?,?,?,?)",
+            workoutId,
+            track.seconds,
+            track.meters,
+            track.route,
+          );
       } else if (path.startsWith("/api/workouts/") && verb === "POST") {
         const workoutId = path.split("/").at(-1);
         const current = one(
@@ -685,14 +697,30 @@ export function openStore(
       return result;
     });
   }
+  // Routes can reveal where someone lives, so only the owner can read them.
+  function workoutRoute(uid, workoutId) {
+    const row = one(
+      "SELECT route FROM workout_tracks JOIN workouts ON id=workout_id WHERE id=? AND user_id=? AND route IS NOT NULL",
+      workoutId,
+      uid,
+    );
+    if (!row) fail(404, "Entry not found");
+    return { route: JSON.parse(row.route) };
+  }
   function exportOwn(uid) {
     return {
       me: user(uid),
       ...habitStore.ownExport(uid),
       workouts: query(
-        "SELECT id,kind,minutes,date,pair_id IS NOT NULL AS shared FROM workouts WHERE user_id=?",
+        "SELECT id,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,route FROM workouts LEFT JOIN workout_tracks ON workout_id=id WHERE user_id=?",
         uid,
-      ).map((w) => ({ ...w, shared: Boolean(w.shared) })),
+      ).map(({ seconds, meters, route, ...w }) => ({
+        ...w,
+        shared: Boolean(w.shared),
+        ...(seconds === null
+          ? {}
+          : { seconds, meters, route: JSON.parse(route ?? "[]") }),
+      })),
       weights: query(
         "SELECT id,grams/1000.0 AS kg,date FROM weights WHERE user_id=?",
         uid,
@@ -731,6 +759,7 @@ export function openStore(
     dashboard,
     mutate,
     exportOwn,
+    workoutRoute,
     ensureContext,
     close: () => db.close(),
   };
