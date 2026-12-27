@@ -62,7 +62,7 @@ test("paired view defaults workout sharing off and never renders another weight"
     },
     weights: [{ kg: 88, date: "2026-12-27" }],
   };
-  assert.match(today(paired), /type="checkbox" name="shared">/);
+  assert.match(activity(paired), /type="checkbox" name="shared">/);
   assert.doesNotMatch(together(paired), /88 kg/);
   assert.match(together(paired), /Connected days this week/);
   assert.match(activity(paired), /Weight · only for you/);
@@ -160,6 +160,7 @@ test("routine privacy management names only the owner's shared entries", () => {
   assert.match(html, /Make Eat mindfully on 2026-12-01 private/);
   assert.match(html, /data-action="routine-revoke-all"/);
   assert.doesNotMatch(html, /data-id="(?:other|private)"/);
+  assert.doesNotMatch(profile({ ...paired, routines: [] }), /Routine sharing/);
 });
 test("weekly goal displays actual percentages and a partner's explicitly shared target", () => {
   const date = localDay();
@@ -205,8 +206,8 @@ test("weekly goal displays actual percentages and a partner's explicitly shared 
   assert.match(profile(paired), /name="kg"[^>]+value="84\.5"/);
   assert.doesNotMatch(together(paired), /84[,.]5 kg/);
 });
-test("Today offers High Five only when paired and displays the latest incoming signal safely", () => {
-  assert.doesNotMatch(today(d), /data-action="high-five"/);
+test("Together offers High Five only when paired and displays the latest incoming signal safely", () => {
+  assert.doesNotMatch(together(d), /data-action="high-five"/);
   const paired = {
     ...d,
     pair: { id: "p", partner: { id: "b", name: "B" } },
@@ -220,10 +221,15 @@ test("Today offers High Five only when paired and displays the latest incoming s
       },
     ],
   };
-  const home = today(paired);
-  assert.match(home, /data-action="high-five"/);
-  assert.match(home, /&lt;High Five&gt;/);
-  assert.doesNotMatch(home, /Own greeting|Older greeting|<High Five>/);
+  const html = together(paired);
+  assert.match(html, /data-action="high-five"/);
+  const card = html
+    .split("A High Five for you both")
+    .at(-1)
+    .split("</section>")[0];
+  assert.match(card, /&lt;High Five&gt;/);
+  assert.doesNotMatch(card, /Own greeting|Older greeting/);
+  assert.doesNotMatch(html, /<High Five>/);
 });
 test("workout history filters and prefills only the account owner's editable entries", () => {
   const date = localDay();
@@ -304,18 +310,18 @@ test("registration reflects the server state instead of failing after submission
   );
   assert.match(auth("signup"), /Access code \(if required\)/);
 });
-test("Today shows both check-ins and keeps the current choice selected", () => {
-  const home = today({
+test("Together shows both check-ins and keeps the current choice selected", () => {
+  const page = together({
     ...team,
     checkins: [
       { ownerId: "a", mood: "together", date: localDay() },
       { ownerId: "b", mood: "support", date: localDay() },
     ],
   });
-  assert.match(home, /<strong>Sam<\/strong>: I need some support today/);
-  assert.match(home, /<option value="together" selected>/);
-  assert.match(home, /Update check-in/);
-  const stale = today({
+  assert.match(page, /<strong>Sam<\/strong>: I need some support today/);
+  assert.match(page, /<option value="together" selected>/);
+  assert.match(page, /Update check-in/);
+  const stale = together({
     ...team,
     checkins: [{ ownerId: "b", mood: "support", date: dayFromNow(-5) }],
   });
@@ -348,13 +354,17 @@ test("a partner's proposal can be answered from Today until it expires", () => {
   assert.match(plans, /Past dates \(1\)/);
   assert.doesNotMatch(plans, /data-action="date-accept"/);
 });
-test("the reunion countdown distinguishes today and past dates", () => {
-  const countdown = (n) =>
-    today({ ...team, pair: { ...team.pair, reunionDate: dayFromNow(n) } });
-  assert.match(countdown(1), />1 <small>day</);
-  assert.match(countdown(0), /Today!/);
-  assert.match(countdown(-3), /Set the next reunion/);
-  assert.doesNotMatch(countdown(-3), /0 <small>days/);
+test("Today stays focused on progress and plans", () => {
+  const home = today({
+    ...team,
+    pair: { ...team.pair, reunionDate: dayFromNow(3) },
+  });
+  assert.doesNotMatch(
+    home,
+    /Small steps today|data-form="workout"|How are you feeling|data-action="high-five"|Connected days|Until your reunion/,
+  );
+  assert.match(home, /Our weekly goal/);
+  assert.match(home, /Recent shared activity/);
 });
 test("cooking dates list upcoming plans before past ones", () => {
   const meal = (title, date) => ({ id: title, creatorId: "a", title, date });
@@ -377,7 +387,7 @@ test("a new activity starts with the most recently used type", () => {
     { ownerId: "a", kind: "Running", minutes: 5, date: dayFromNow(-2) },
   ];
   assert.match(
-    today({ ...team, workouts: history }),
+    activity({ ...team, workouts: history }),
     /<option selected>Cycling/,
   );
 });

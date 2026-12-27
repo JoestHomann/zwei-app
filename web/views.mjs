@@ -360,41 +360,13 @@ const routineLabels = {
   food: "Eat mindfully",
   rest: "Take time to rest",
 };
-function routineCard(d) {
-  const date = localDay(),
-    entries = d.routines ?? [];
-  const ownEntries = entries.filter(
-    (x) => x.ownerId === d.me.id && x.date === date,
-  );
-  const other = d.pair
-    ? entries.filter(
-        (x) =>
-          x.ownerId !== d.me.id && x.date === date && x.checked && x.shared,
-      )
-    : [];
-  return card(
-    "Small steps today",
-    `<p class="subtext">Choose what feels right today. Your partner can see the steps you explicitly share.</p><ul class="list">${Object.entries(
-      routineLabels,
-    )
-      .map(([kind, label]) => {
-        const value = ownEntries.find((x) => x.kind === kind);
-        const checked = Boolean(value?.checked),
-          shared = Boolean(value?.shared);
-        return `<li><div class="row"><button type="button" class="routine-toggle ${checked ? "selected" : "secondary"}" aria-pressed="${checked}" data-action="routine-toggle" data-id="${kind}"><span class="routine-mark" aria-hidden="true">${checked ? "✓" : "○"}</span>${e(label)}</button>${checked && d.pair ? button(shared ? "Make private" : "Share", shared ? "routine-unshare" : "routine-share", "secondary", kind) : ""}</div>${checked ? `<p class="note">${shared ? "Shared" : "Private"}</p>` : ""}</li>`;
-      })
-      .join(
-        "",
-      )}</ul>${other.length ? `<p class="note">${e(d.pair.partner.name)} shared: ${e(other.map((r) => routineLabels[r.kind]).join(", "))}.</p>` : ""}`,
-  );
-}
 function connectedCard(d) {
   const days = connectedWeek(d.pair?.connectedDays ?? []),
     count = days.filter((x) => x.connected).length,
     target = d.pair?.goalDays;
   return card(
     "Connected days this week",
-    `<div class="row"><span class="big">${count} <small>of ${target ?? 7}</small></span>${pill(target ? "Your goal" : "No day goal")}</div><div class="week-dots" role="img" aria-label="${e(days.map((day, i) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i] + ": " + (day.connected ? "both connected" : "not yet")).join(", "))}">${days.map((day, i) => `<span><b class="${day.connected ? "connected" : ""}">${day.connected ? "✓" : "·"}</b>${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i]}</span>`).join("")}</div><p class="subtext">A day counts when both of you explicitly share an activity or a small step. Participation is voluntary.</p>${days.some((x) => x.day === localDay() && x.connected) ? '<p class="tag success">Connected today!</p>' : ""}`,
+    `<div class="row"><span class="big">${count} <small>of ${target ?? 7}</small></span>${pill(target ? "Your goal" : "No day goal")}</div><div class="week-dots" role="img" aria-label="${e(days.map((day, i) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i] + ": " + (day.connected ? "both connected" : "not yet")).join(", "))}">${days.map((day, i) => `<span><b class="${day.connected ? "connected" : ""}">${day.connected ? "✓" : "·"}</b>${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i]}</span>`).join("")}</div><p class="subtext">A day counts when both of you explicitly share an activity. Participation is voluntary.</p>${days.some((x) => x.day === localDay() && x.connected) ? '<p class="tag success">Connected today!</p>' : ""}`,
   );
 }
 function highFiveCard(d) {
@@ -407,20 +379,6 @@ function highFiveCard(d) {
       ? `<p class="subtext">Latest message from ${e(d.pair.partner.name)}</p><p><strong>${e(incoming.text)}</strong><br><span class="small">${e(asLocal(incoming.date))}</span></p>`
       : `<p class="subtext">Let ${e(d.pair.partner.name)} know you're thinking of your shared wins.</p>`) +
       `<div class="actions">${button("Send High Five", "high-five", "solid full")}</div>`,
-  );
-}
-function reunionCard(reunion) {
-  const days = dayCount(reunion);
-  if (days < 0)
-    return card(
-      "Until your reunion",
-      `<p class="subtext">Your last reunion date was ${e(asDay(reunion))}. Set the next one to start a new countdown.</p><div class="actions"><button type="button" class="secondary full" data-action="open-section" data-tab="together" data-id="Shared goals">Set the next reunion</button></div>`,
-    );
-  return card(
-    "Until your reunion",
-    days === 0
-      ? '<div class="big">Today!</div><p class="subtext">Enjoy your time together.</p>'
-      : `<div class="big">${days} <small>${days === 1 ? "day" : "days"}</small></div><p class="subtext">${e(asDay(reunion))} · Your next moment together.</p>`,
   );
 }
 function checkinCard(d) {
@@ -454,9 +412,8 @@ function checkinCard(d) {
 }
 export function today(d) {
   const my = weeklyMinutes(d.activityTotals ?? d.workouts, {
-      ownerId: d.me.id,
-    }),
-    reunion = d.pair?.reunionDate;
+    ownerId: d.me.id,
+  });
   const date = d.dates
     .filter(
       (x) =>
@@ -474,10 +431,6 @@ export function today(d) {
         ? `You're a team today, even from two different cities.`
         : "Every shared journey starts with your own step.",
     ) +
-    sectionLinks([
-      ["Small steps today", "Daily routines"],
-      ["Log activity", "Log activity"],
-    ]) +
     setupGuide(d) +
     (d.pair
       ? goal(d)
@@ -503,18 +456,12 @@ export function today(d) {
             go("together", "Plan together"),
         )
       : "") +
-    routineCard(d) +
-    card("Log activity", workoutForm(d)) +
-    (d.pair ? checkinCard(d) : "") +
-    (d.pair ? highFiveCard(d) : "") +
-    (d.pair ? connectedCard(d) : "") +
     (d.pair?.journey
       ? card(
           "Your journey to the reunion",
           `<div class="row">${metric(d.pair.journey.totalMinutes, `of ${d.pair.journey.targetMinutes} min`)}${pill(goalPercentage(d.pair.journey.totalMinutes, d.pair.journey.targetMinutes) + " %")}</div>${progressBar(d.pair.journey.totalMinutes, d.pair.journey.targetMinutes, "Shared symbolic journey")}<p class="note">Only explicitly shared activity minutes count.</p>`,
         )
       : "") +
-    (reunion ? reunionCard(reunion) : "") +
     (d.pair
       ? card(
           "Recent shared activity",
@@ -744,6 +691,8 @@ export function together(d) {
       ["A little encouragement", "Support"],
     ]) +
     goal(d) +
+    checkinCard(d) +
+    highFiveCard(d) +
     connectedCard(d) +
     journeyCard(d) +
     card(
@@ -870,7 +819,7 @@ export function profile(d, display = {}, update = {}) {
       ["Planning time zone", "Time zone"],
       ["Your personal goal", "Goals"],
       [d.pair ? "Your team" : "Connect with your partner", "Partner"],
-      ["Routine sharing", "Routines"],
+      ...(sharedRoutines.length ? [["Routine sharing", "Routines"]] : []),
       ["Display preferences", "Display"],
       ["Privacy and account", "Privacy"],
       ["App version", "App version"],
@@ -957,13 +906,13 @@ export function profile(d, display = {}, update = {}) {
               ) + submit("Connect with partner"),
             ),
         )) +
-    card(
-      "Routine sharing",
-      `<p class="subtext">Daily routines start private. Manage each new check-in from Today.</p><div class="actions">${go("today", "Manage daily routines")}</div>` +
-        (d.pair
-          ? `<details><summary>Recently shared routines (${sharedRoutines.length})</summary>${list(sharedRoutines, (entry) => `<div class="row"><div><strong>${e(routineLabels[entry.kind])}</strong><div class="small">${e(entry.date)}</div></div><button type="button" class="secondary" data-action="routine-revoke" data-id="${e(entry.id)}" aria-label="Make ${e(routineLabels[entry.kind])} on ${e(entry.date)} private">Make private</button></div>`, "No recently shared routines.")}</details><div class="actions">${button("Make all routines private", "routine-revoke-all")}</div><p class="note">Making routines private removes shared visibility and may update connected days. Your check-ins stay saved.</p>`
-          : ""),
-    ) +
+    (sharedRoutines.length
+      ? card(
+          "Routine sharing",
+          `<p class="subtext">Your partner can still see the routines you shared earlier.</p>` +
+            `<details><summary>Recently shared routines (${sharedRoutines.length})</summary>${list(sharedRoutines, (entry) => `<div class="row"><div><strong>${e(routineLabels[entry.kind])}</strong><div class="small">${e(entry.date)}</div></div><button type="button" class="secondary" data-action="routine-revoke" data-id="${e(entry.id)}" aria-label="Make ${e(routineLabels[entry.kind])} on ${e(entry.date)} private">Make private</button></div>`, "No recently shared routines.")}</details><div class="actions">${button("Make all routines private", "routine-revoke-all")}</div><p class="note">Making routines private removes shared visibility and may update connected days. Your check-ins stay saved.</p>`,
+        )
+      : "") +
     card(
       "Display preferences",
       `<p class="subtext">Adjust readability on this device. These choices do not affect your partner.</p>` +
