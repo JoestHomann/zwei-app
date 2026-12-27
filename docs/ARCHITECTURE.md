@@ -16,7 +16,17 @@ The remembered sign-in option stores only the opaque expected account identifier
 
 ## Meal photos
 
-Photo estimates use the ChatGPT plan of the signed-in account ([setup](CHATGPT.md)). `scripts/chatgpt.mjs` signs in on a computer and hands the connection to the server. Tokens are kept in a private file next to the database rather than in it, so that backups and exports never contain them, and they are never sent to the browser. `server/chatgpt.mjs` refreshes them and calls OpenAI; `server/meal-photo.mjs` holds the question and checks the answer. The photo is reduced on the device, passed on once and not stored. Estimates are only added after review.
+Photo estimates use the ChatGPT plan of the signed-in account ([setup](CHATGPT.md)). `scripts/chatgpt.mjs` signs in on a computer and hands the connection to the server. Tokens are kept in a private file next to the database rather than in it, so that backups and exports never contain them, and they are never sent to the browser. `server/chatgpt.mjs` refreshes them and calls OpenAI; `server/meal-photo.mjs` holds the question and checks the answer. The photo is reduced on the device and passed on once. Estimates are only added after review.
+
+## Shared feed
+
+The feed combines three kinds of explicitly shared entries: activities, eaten meals (`server/meal-posts.mjs`) and reached goals (`server/goals.mjs`). It is assembled on the device from the dashboard (`web/feed.mjs`). Every entry stores the pair it is shared with, so disconnecting hides it and a later pairing never sees it.
+
+Photos are stored in the database (`server/photos.mjs`), so that one backup covers everything and deleting an account removes them. They are reduced to 1080 px on the device, which also drops location data. A photo has no sharing state of its own: it is readable for a partner only while an entry using it is shared. New kinds of entries with photos extend that one rule. The app keeps loaded photos in memory only and discards them with the private view. At roughly 200 KB per photo, a few meals a day add a few hundred megabytes a year to the database and each backup.
+
+Weekly goals are evaluated on the server whenever an activity, weight or goal changes. A reached goal is stored with its week, follows later corrections and is withdrawn if the activities no longer add up. Results older than the previous week are not announced.
+
+Exercise calories are estimated as `(MET - 1) × weight × hours`, with MET values from the [2024 Adult Compendium of Physical Activities](https://pacompendium.com/), unless the person enters a value from their watch. Together with type and duration, such a value would reveal the weight. Calories and the calorie goal are therefore never sent to the partner, only the fact that the goal was reached.
 
 ## Connection loss and drafts
 
@@ -46,7 +56,7 @@ Products come from Open Food Facts. Its older search on `world.openfoodfacts.org
 
 Barcodes are read on the device. Safari offers no barcode reader, so `web/vendor/barcode.mjs` contains the EAN part of `@zxing/library` (Apache-2.0). It is the only third-party code sent to browsers, is loaded when the scanner opens, and is rebuilt with `npm run vendor` from `scripts/vendor/barcode.mjs`. Camera pictures never leave the device.
 
-Saved products belong to one account and are not shared. The meal calculation itself stays in memory.
+Saved products belong to one account and are not shared. The meal calculation stays in memory until it is saved as a meal.
 
 ## Profile and planning preferences
 

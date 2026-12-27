@@ -50,20 +50,28 @@ export function applyDrafts(root, drafts) {
     return false;
   });
 }
+export const newSubmissionId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
 // The same identifier accompanies every attempt to save one entry, so that a retry
 // after a lost response cannot create a duplicate.
 export function submissionId(form) {
-  form.dataset.submissionId ||= Array.from(
-    crypto.getRandomValues(new Uint8Array(16)),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("");
+  form.dataset.submissionId ||= newSubmissionId();
   return form.dataset.submissionId;
 }
 // Splits drafts into those the server already stored and those still unsaved.
 export function reconcileDrafts(drafts, data) {
   const stored = new Set(
-    ["workouts", "weights", "dates", "meals", "encouragements"].flatMap(
-      (collection) => (data[collection] ?? []).map((entry) => entry.id),
+    [
+      "workouts",
+      "weights",
+      "dates",
+      "meals",
+      "mealPosts",
+      "encouragements",
+    ].flatMap((collection) =>
+      (data[collection] ?? []).map((entry) => entry.id),
     ),
   );
   const isStored = (draft) =>

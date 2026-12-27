@@ -1,15 +1,19 @@
-import { escape as e } from "./domain.mjs";
+import { escape as e, formatNumber as kcal } from "./domain.mjs";
+import { newSubmissionId } from "./drafts.mjs";
+import { macroFigures, mealContent, postTime } from "./feed.mjs";
+export { kcal };
+// Values per 100 g: kcal, then protein, carbohydrates and fat in grams.
 export const ingredients = [
-  ["White rice, cooked", 130],
-  ["White rice, dry", 365],
-  ["Banana, raw", 89],
-  ["Apple, raw", 52],
-  ["Oats, dry", 379],
-  ["Egg, raw", 143],
-  ["Pasta, cooked", 158],
-  ["Chicken breast, cooked, skinless", 165],
-  ["Potato, boiled", 87],
-  ["Olive oil", 884],
+  ["White rice, cooked", 130, 2.7, 28.2, 0.3],
+  ["White rice, dry", 365, 7.1, 80, 0.7],
+  ["Banana, raw", 89, 1.1, 22.8, 0.3],
+  ["Apple, raw", 52, 0.3, 13.8, 0.2],
+  ["Oats, dry", 379, 13.2, 67.7, 6.5],
+  ["Egg, raw", 143, 12.6, 0.7, 9.5],
+  ["Pasta, cooked", 158, 5.8, 30.9, 0.9],
+  ["Chicken breast, cooked, skinless", 165, 31, 0, 3.6],
+  ["Potato, boiled", 87, 1.9, 20.1, 0.1],
+  ["Olive oil", 884, 0, 0, 100],
 ];
 export const retailers = {
   aldi: "ALDI",
@@ -24,9 +28,17 @@ export const retailers = {
 };
 const tabs = { meal: "Meal", products: "My products", find: "Find" };
 const suggestions = ["Skyr", "Joghurt", "Vollkornbrot", "Haferflocken"];
+// Details of the meal to save. Its identifier stays the same for every attempt.
+export const newMealPost = () => ({
+  id: newSubmissionId(),
+  title: "",
+  photo: null,
+  values: {},
+});
 export const newNutritionState = () => ({
   tab: "meal",
   rows: [],
+  post: newMealPost(),
   // Value of the ingredient chosen by a scan or search.
   selected: "0",
   // Ingredients suggested from a photo, waiting for review.
@@ -75,14 +87,22 @@ export const mealCalories = (rows) =>
     (total, row) => total + ingredientCalories(row.grams, row.per100),
     0,
   );
+const nutrients = ["protein", "carbs", "fat"];
+// A nutrient is only totalled when every ingredient has a value for it.
+export function mealNutrition(rows) {
+  const totals = { energy: mealCalories(rows) };
+  for (const key of nutrients)
+    totals[key] = rows.some((row) => row[key] == null)
+      ? null
+      : rows.reduce((sum, row) => sum + (row.grams * row[key]) / 100, 0);
+  return totals;
+}
 const energyShare = (row, rows) => {
   const total = mealCalories(rows);
   return total > 0
     ? Math.round((ingredientCalories(row.grams, row.per100) / total) * 100)
     : 0;
 };
-export const kcal = (value) =>
-  new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 }).format(value);
 const option = (value, label, active) =>
   `<option value="${e(value)}"${value === active ? " selected" : ""}>${e(label)}</option>`;
 const button = (text, action, cls = "secondary", id = "") =>
@@ -96,16 +116,28 @@ const link = (url, text) =>
 export function chosenIngredient(value, foods) {
   if (value.startsWith("food:")) {
     const food = foods.find((item) => item.id === value.slice(5));
-    return food && { name: food.name, per100: food.energy };
+    return (
+      food && {
+        name: food.name,
+        per100: food.energy,
+        protein: food.protein ?? null,
+        carbs: food.carbs ?? null,
+        fat: food.fat ?? null,
+      }
+    );
   }
   const preset = ingredients[Number(value)];
-  return preset && { name: preset[0], per100: preset[1] };
+  if (!preset) return undefined;
+  const [name, per100, protein, carbs, fat] = preset;
+  return { name, per100, protein, carbs, fat };
 }
 
 const facts = (p) =>
   [
     ["Protein", p.protein],
+    ["Carbs", p.carbs],
     ["Sugar", p.sugar],
+    ["Fat", p.fat],
     ["Saturated fat", p.saturated],
     ["Salt", p.salt],
   ]
@@ -125,7 +157,7 @@ function photoEstimate(chatgpt) {
   if (!chatgpt) return "";
   if (!chatgpt.connected)
     return `<p class="note">Estimate a dish from a photo with your ChatGPT plan. ${link("#profile", "Set up in Profile").replace(' target="_blank" rel="noopener noreferrer"', "")}</p>`;
-  return `<label class="btn secondary full file-button">Estimate a dish from a photo<input type="file" accept="image/*" data-meal-photo></label><p class="note">Using ChatGPT plan. The photo is sent to OpenAI and not saved in ZWEI. ${manageUsage}</p>`;
+  return `<label class="btn secondary full file-button">Estimate a dish from a photo<input type="file" accept="image/*" data-meal-photo></label><p class="note">Using ChatGPT plan. The photo is sent to OpenAI. ZWEI keeps it only if you save the meal with it. ${manageUsage}</p>`;
 }
 function reviewEstimate(items) {
   return card(
@@ -134,11 +166,15 @@ function reviewEstimate(items) {
   );
 }
 // Reads the reviewed ingredients. Throws when a value is out of range.
-export function reviewedIngredients(values, count) {
-  return Array.from({ length: count }, (_, i) => i)
-    .filter((i) => values[`use-${i}`])
-    .map((i) => {
+export function reviewedIngredients(values, items) {
+  return items
+    .map((item, i) => [item, i])
+    .filter(([, i]) => values[`use-${i}`])
+    .map(([item, i]) => {
       const row = {
+        protein: item.protein ?? null,
+        carbs: item.carbs ?? null,
+        fat: item.fat ?? null,
         name: values[`name-${i}`].trim(),
         grams: Number(values[`grams-${i}`]),
         per100:
@@ -150,9 +186,36 @@ export function reviewedIngredients(values, count) {
     });
 }
 
-function mealTab(state, foods, chatgpt) {
-  const total = kcal(mealCalories(state.rows));
-  return `<section class="card hero"><h2>Your meal</h2><div class="big" role="status">${total} <small>kcal</small></div><p class="subtext">${state.rows.length} ${state.rows.length === 1 ? "ingredient" : "ingredients"} · private, temporary calculation</p></section>
+function saveMeal({ rows, post }, partner) {
+  const value = (label, name) =>
+    amount(label, name, post.values[name], name === "energy" ? 50000 : 10000);
+  return card(
+    "Save this meal",
+    `<form class="form" data-form="nutrition-post" data-submission-id="${e(post.id)}">${post.photo ? `<div class="post-photo"><img src="${e(post.photo)}" alt="Your meal photo"></div>${button("Remove photo", "nutrition-photo-remove", "secondary full")}` : `<label class="btn secondary full file-button">Add a photo<input type="file" accept="image/*" data-post-photo></label>`}<label>What did you eat?<input name="title" maxlength="100" required value="${e(post.title)}" placeholder="Rice bowl with chicken"></label>${rows.length ? '<p class="note">Your ingredients and their values are saved with the meal.</p>' : `<p class="field-hint">Add ingredients above, or enter the values of the whole meal if you know them.</p><div class="split">${value("Energy (kcal)", "energy")}${value("Protein (g)", "protein")}${value("Carbs (g)", "carbs")}${value("Fat (g)", "fat")}</div>`}${partner ? `<button class="solid full" type="submit" value="share">Share with ${e(partner.name)}</button><button class="secondary full" type="submit" value="private">Save only for me</button><p class="note">${e(partner.name)} sees the photo, name, ingredients and nutritional values of meals you share.</p>` : '<button class="solid full" type="submit" value="private">Save meal</button><p class="note">Only you can see this meal.</p>'}</form>`,
+  );
+}
+function savedMeals(posts, partner) {
+  const meal = (post) =>
+    `<li><p class="small">${e(postTime(post.date, post.createdAt))} · ${post.shared ? "Shared" : "Private"}</p>${mealContent(post)}<div class="actions">${partner ? button(post.shared ? "Make private" : "Share", post.shared ? "nutrition-private" : "nutrition-share", "secondary", post.id) : ""}<button type="button" class="danger" data-action="nutrition-delete" data-id="${e(post.id)}" aria-label="Delete ${e(post.title)}">Delete</button></div></li>`;
+  const items = (list) => `<ul class="list">${list.map(meal).join("")}</ul>`;
+  return card(
+    "Your meals",
+    posts.length
+      ? items(posts.slice(0, 3)) +
+          (posts.length > 3
+            ? `<details><summary>Earlier meals (${posts.length - 3})</summary>${items(posts.slice(3))}</details>`
+            : "")
+      : '<p class="empty">Meals you save appear here.</p>',
+  );
+}
+
+function mealTab(state, foods, { chatgpt, partner, posts }) {
+  const nutrition = mealNutrition(state.rows);
+  const total = kcal(nutrition.energy);
+  const incomplete = state.rows.filter((row) =>
+    nutrients.some((key) => row[key] == null),
+  );
+  return `<section class="card hero"><h2>Your meal</h2><div class="big" role="status">${total} <small>kcal</small></div><p class="subtext">${state.rows.length} ${state.rows.length === 1 ? "ingredient" : "ingredients"} · not saved yet</p>${state.rows.length ? macroFigures(nutrition) : ""}${incomplete.length ? `<p class="note">Some nutrients are missing for ${e(incomplete.map((row) => row.name).join(", "))}.</p>` : ""}</section>
   ${
     state.estimate
       ? reviewEstimate(state.estimate)
@@ -166,14 +229,16 @@ function mealTab(state, foods, chatgpt) {
     state.rows.length
       ? `<ul class="list">${state.rows.map((row, i) => `<li><div class="row"><div><strong>${e(row.name)}</strong><div class="small">${kcal(row.grams)} g · ${kcal(row.per100)} kcal/100 g</div></div><span class="metric">${kcal(ingredientCalories(row.grams, row.per100))} <small>kcal</small></span></div><div class="lane-track share" aria-hidden="true"><span style="width:${energyShare(row, state.rows)}%"></span></div><button class="secondary icon-btn" data-action="nutrition-remove" data-id="${i}" aria-label="Remove ${e(row.name)}" type="button">Remove</button></li>`).join("")}</ul>${button("Clear calculation", "nutrition-clear", "secondary full")}`
       : '<p class="empty">Add ingredients to calculate the total.</p>',
-  )}`;
+  )}
+  ${state.estimate ? "" : saveMeal(state, partner)}
+  ${savedMeals(posts, partner)}`;
 }
 
 function productsTab(state, foods) {
   const entry = state.entry ?? {};
   return `${card(
     "Add a product",
-    `<p class="subtext">Scan the barcode once. The product is saved for you and ready for your next meal.</p>${scanButton()}<details${state.entry ? " open" : ""}><summary>Enter a product manually</summary>${entry.message ? `<p class="note" role="status">${e(entry.message)}</p>` : ""}<form class="form" data-form="nutrition-food"><label>Product name<input name="name" maxlength="100" required value="${e(entry.name ?? "")}" placeholder="e.g. Plain yogurt"></label><label>Brand (optional)<input name="brand" maxlength="120" value="${e(entry.brand ?? "")}"></label><label>Barcode (optional)<input name="code" inputmode="numeric" pattern="[0-9]{8,14}" maxlength="14" title="8 to 14 digits" value="${e(entry.code ?? "")}"></label><p class="field-hint">Values per 100 g or 100 ml, as printed on the package.</p>${amount("Energy (kcal)", "energy", entry.energy, 900, true)}<div class="split">${amount("Protein (g)", "protein", entry.protein)}${amount("Sugar (g)", "sugar", entry.sugar)}${amount("Saturated fat (g)", "saturated", entry.saturated)}${amount("Salt (g)", "salt", entry.salt)}</div><button class="solid full" type="submit">Save product</button></form></details>`,
+    `<p class="subtext">Scan the barcode once. The product is saved for you and ready for your next meal.</p>${scanButton()}<details${state.entry ? " open" : ""}><summary>Enter a product manually</summary>${entry.message ? `<p class="note" role="status">${e(entry.message)}</p>` : ""}<form class="form" data-form="nutrition-food"><label>Product name<input name="name" maxlength="100" required value="${e(entry.name ?? "")}" placeholder="e.g. Plain yogurt"></label><label>Brand (optional)<input name="brand" maxlength="120" value="${e(entry.brand ?? "")}"></label><label>Barcode (optional)<input name="code" inputmode="numeric" pattern="[0-9]{8,14}" maxlength="14" title="8 to 14 digits" value="${e(entry.code ?? "")}"></label><p class="field-hint">Values per 100 g or 100 ml, as printed on the package.</p>${amount("Energy (kcal)", "energy", entry.energy, 900, true)}<div class="split">${amount("Protein (g)", "protein", entry.protein)}${amount("Carbs (g)", "carbs", entry.carbs)}${amount("Sugar (g)", "sugar", entry.sugar)}${amount("Fat (g)", "fat", entry.fat)}${amount("Saturated fat (g)", "saturated", entry.saturated)}${amount("Salt (g)", "salt", entry.salt)}</div><button class="solid full" type="submit">Save product</button></form></details>`,
   )}
   ${card(
     "Saved products",
@@ -197,9 +262,13 @@ function findTab(state) {
   <details class="card"><summary>Shopping ideas</summary><p class="subtext">Compare plain skyr with sweetened alternatives, using the values per 100 g on the package.</p>${shoppingPicks.map(([store, name, detail, url]) => `<article class="nutrition-product"><p class="eyebrow">${e(store)}</p><strong>${e(name)}</strong><p class="small">${e(detail)}</p>${link(url, "Retailer source")}</article>`).join("")}<p class="note">${link("https://www.nhs.uk/live-well/eat-well/food-guidelines-and-food-labels/how-to-read-food-labels/", "Food label guide")}</p></details>`;
 }
 
-export function nutritionView(state, foods = [], chatgpt = null) {
+export function nutritionView(
+  state,
+  foods = [],
+  { chatgpt = null, partner = null, posts = [] } = {},
+) {
   const content = { meal: mealTab, products: productsTab, find: findTab };
-  return `<div class="heading"><h1>Nutrition</h1><p class="subtext">Scan products and see what your meal adds up to.</p></div>
+  return `<div class="heading"><h1>Nutrition</h1><p class="subtext">See what your meal adds up to, then keep or share it.</p></div>
   <div class="tabs" role="group" aria-label="Nutrition pages">${Object.entries(
     tabs,
   )
@@ -208,5 +277,5 @@ export function nutritionView(state, foods = [], chatgpt = null) {
         `<button type="button" data-action="nutrition-tab" data-id="${id}" aria-pressed="${id === state.tab}">${label}</button>`,
     )
     .join("")}</div>
-  ${content[state.tab](state, foods, chatgpt)}`;
+  ${content[state.tab](state, foods, { chatgpt, partner, posts })}`;
 }

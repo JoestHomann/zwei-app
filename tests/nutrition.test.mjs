@@ -59,6 +59,9 @@ test("nutrition shows one page at a time and offers saved products as ingredient
   assert.deepEqual(chosenIngredient("food:a1", [food]), {
     name: "<Skyr>",
     per100: 62,
+    protein: 11,
+    carbs: null,
+    fat: null,
   });
   assert.equal(chosenIngredient("food:gone", [food]), undefined);
   assert.equal(chosenIngredient("0", []).per100, 130);
@@ -93,7 +96,9 @@ test("search results prefer matching names, drop unusable entries and keep missi
     grade: "a",
     energy: 62.4,
     protein: 11,
+    carbs: null,
     sugar: null,
+    fat: null,
     saturated: null,
     salt: null,
   });

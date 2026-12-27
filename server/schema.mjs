@@ -65,6 +65,14 @@ CREATE INDEX IF NOT EXISTS meals_pair ON meals(pair_id,date);
     db.exec(
       "ALTER TABLE meal_state ADD COLUMN revision INTEGER NOT NULL DEFAULT 0",
     );
+  // Unknown for older entries. Orders the shared feed within a day.
+  if (
+    !db
+      .prepare("PRAGMA table_info(workouts)")
+      .all()
+      .some((column) => column.name === "created_at")
+  )
+    db.exec("ALTER TABLE workouts ADD COLUMN created_at TEXT");
   // Preserve existing pair goals; newly created pairs explicitly start without one.
   const pairColumns = db.prepare("PRAGMA table_info(pairs)").all();
   if (!pairColumns.some((column) => column.name === "goal_enabled"))

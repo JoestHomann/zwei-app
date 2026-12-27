@@ -25,7 +25,7 @@ Profile starts with the person, their last four weeks and personal bests. Settin
 
 Recording comes first in Activity, and manual entry is the fallback behind a disclosure. While an activity runs, only its time, distance, map and controls are visible, with large targets for use on the move.
 
-Today shows progress, the next plan and recent shared activity. Logging belongs to Activity, and check-ins, High Fives and connected days belong to Together.
+Today shows progress, the next plan and recent shared activity. Shared entries appear as posts: activities, meals with photo and nutritional values, and reached goals. A meal is saved with one of two equal choices, sharing it or keeping it private, so nothing is shared by a default. A goal that is not reached yet is described as on the way. Logging belongs to Activity, and check-ins, High Fives and connected days belong to Together.
 
 A new account starts with a full-screen setup, one question per screen: weekly active minutes, current and goal weight, time zone and partner. Each step saves when it is confirmed and can be passed with Not now, and Skip setup leaves the flow at any point. If the app is closed midway, setup continues at the first step without a value. The same settings stay editable in Profile, which can also reopen setup. Users can increase text size and contrast from Profile. Date planning clearly identifies the device time zone and displays the partner's corresponding time only when they have chosen to share it. The private weight chart places recorded measurements at their actual dates, adds a smoothed trend line with a seven-day half-life, and includes a textual history.
 

@@ -20,9 +20,11 @@ import {
   deviceTimeZone,
   scheduleTimes,
   smoothedWeights,
-  weekStart,
+  inWeek,
+  formatNumber,
   dateState,
 } from "./domain.mjs";
+import { avatar, feed, reportedGoals } from "./feed.mjs";
 import { canShareText } from "./share.mjs";
 const heading = (title, description) =>
   `<div class="heading"><h1>${e(title)}</h1><p class="subtext">${e(description)}</p></div>`;
@@ -283,6 +285,7 @@ function workoutForm(d, workout = null) {
         "date",
         `required value="${e(workout?.date ?? localDay())}"`,
       ) +
+      `<label>Active calories (optional)<input name="kcal" type="number" min="1" max="20000" inputmode="numeric" value="${e(workout && !workout.kcalEstimated ? (workout.kcal ?? "") : "")}"><span class="field-hint">For example from your watch. Otherwise ZWEI estimates them from your weight. Only visible to you.</span></label>` +
       (workout
         ? `<p class="note">${isShared(workout) ? "Shared · Changes are also visible to your partner." : "Private · Only you can see this entry."}</p>`
         : d.pair
@@ -298,9 +301,9 @@ function trend(workouts, options) {
     max = Math.max(1, ...values.map((v) => v.value));
   return `<div class="chart-summary"><div><div class="small">This week</div>${metric(values.at(-1).value)}</div><div class="small">Best week: ${Math.max(...values.map((v) => v.value))} min</div></div><div class="chart" role="img" aria-label="${e(values.map((v) => v.label + ": " + v.value + " minutes").join(", "))}">${values.map((v, i) => `<div class="chart-col${i === 7 ? " current" : ""}" style="height:${Math.max(2, Math.round((v.value / max) * 100))}%"></div>`).join("")}</div><div class="chart-labels" aria-hidden="true">${values.map((v, i) => `<span>${i % 2 === 1 ? e(v.label) : ""}</span>`).join("")}</div><details><summary>Show weekly totals</summary>${list(values, (v) => `<div class="row"><span>${e(v.label)}</span><strong>${v.value} min</strong></div>`, "")}</details>`;
 }
-function progressBar(total, target, label) {
+function progressBar(total, target, label, unit = "min") {
   const fill = percent(total, target);
-  return `<div class="progress" role="progressbar" aria-label="${e(label)}" aria-valuenow="${fill}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="${e(`${total} of ${target} min (${goalPercentage(total, target)} %)`)}"><span style="width:${fill}%"></span></div>`;
+  return `<div class="progress" role="progressbar" aria-label="${e(label)}" aria-valuenow="${fill}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="${e(`${total} of ${target} ${unit} (${goalPercentage(total, target)} %)`)}"><span style="width:${fill}%"></span></div>`;
 }
 // One lane per partner. Both use the same scale, so lengths can be compared.
 function lanes(d) {
@@ -332,28 +335,27 @@ function dateTimeLabels(d, date) {
 function scheduleField(label, extra = "") {
   return `<label>${e(label)}<input name="date" type="datetime-local" required ${extra}><span class="field-hint">Device time zone: ${e(deviceTimeZone())}.</span></label><p class="schedule-preview note" data-schedule-preview role="status"></p>`;
 }
-function sharedActivity(d, limit) {
-  return list(
-    d.workouts.filter(isShared).slice(0, limit),
-    (w) =>
-      `<div class="row"><div><strong>${e(nameOf(d, w.ownerId))}: ${e(w.kind)}</strong><div class="small">${e(asDay(w.date))}${w.meters ? ` · ${formatKm(w.meters)} km` : ""}</div></div>${metric(w.minutes)}</div>`,
-    "No shared activity yet.",
-  );
-}
 const kgLabel = (kg) => Number(kg).toLocaleString("en-GB") + " kg";
 function personalProgress(d, my) {
   const goal = d.me.personalGoalMinutes;
   const partner = d.pair?.partner;
   const weight = d.weights.at(0);
   const weightCard = `<section class="card stat"><p class="eyebrow">Your weight</p><div class="value">${weight ? `${e(Number(weight.kg).toLocaleString("en-GB"))} <small>kg</small>` : "–"}</div><div class="small">Only for you${d.me.weightGoalKg != null ? ` · Goal ${e(kgLabel(d.me.weightGoalKg))}` : ""}</div></section>`;
-  const personal = `<section class="card stat"><p class="eyebrow">Your week</p><div class="value">${my} <small>min</small></div><div class="small">All your activity${goal ? ` · Goal ${e(goal)} min · ${goalPercentage(my, goal)} %` : ""}</div>${goal ? progressBar(my, goal, "Your weekly goal") : ""}</section>`;
+  const kcalGoal = d.me.exerciseGoalKcal;
+  const week = own(d, d.workouts).filter((w) => inWeek(w.date));
+  const burned = week.reduce((sum, w) => sum + (w.kcal ?? 0), 0);
+  const open = week.filter((w) => w.kcal == null).length;
+  const exercise = kcalGoal
+    ? `<div class="small">Exercise calories · ${formatNumber(burned)} of ${formatNumber(kcalGoal)} kcal · ${goalPercentage(burned, kcalGoal)} %</div>${progressBar(burned, kcalGoal, "Your exercise calorie goal", "kcal")}${open ? `<p class="note">${open} ${open === 1 ? "activity has" : "activities have"} no calories yet. Add your weight or enter them.</p>` : ""}`
+    : "";
+  const personal = `<section class="card stat"><p class="eyebrow">Your week</p><div class="value">${my} <small>min</small></div><div class="small">All your activity${goal ? ` · Goal ${e(goal)} min · ${goalPercentage(my, goal)} %` : ""}</div>${goal ? progressBar(my, goal, "Your weekly goal") : ""}${exercise}</section>`;
   if (!partner) return `<div class="grid">${personal}${weightCard}</div>`;
   const shared = weeklyMinutes(d.activityTotals ?? d.workouts, {
     ownerId: partner.id,
     sharedOnly: true,
   });
   const sharedGoal = partner.sharedGoalMinutes;
-  const partnerCard = `<section class="card stat"><p class="eyebrow">${e(partner.name)}</p><div class="value">${shared} <small>min</small></div><div class="small">Shared activity${sharedGoal ? ` · Shared goal ${e(sharedGoal)} min · ${goalPercentage(shared, sharedGoal)} %` : ""}</div>${sharedGoal ? progressBar(shared, sharedGoal, "Shared minutes towards the weekly goal") : ""}</section>`;
+  const partnerCard = `<section class="card stat"><p class="eyebrow">${e(partner.name)}</p><div class="value">${shared} <small>min</small></div><div class="small">Shared activity${sharedGoal ? ` · Shared goal ${e(sharedGoal)} min · ${goalPercentage(shared, sharedGoal)} %` : ""}</div>${sharedGoal ? progressBar(shared, sharedGoal, "Shared minutes towards the weekly goal") : ""}${reportedGoals(d)}</section>`;
   return `<div class="grid">${personal}${partnerCard}</div>${weightCard}`;
 }
 const routineLabels = {
@@ -463,7 +465,7 @@ export function today(d) {
     (d.pair
       ? card(
           "Recent shared activity",
-          sharedActivity(d, 3) +
+          feed(d, 3) +
             `<div class="actions">${go("together", "View shared activity")}</div>`,
         )
       : "")
@@ -495,12 +497,8 @@ export function workoutHistory(
   { filter = "all", editingId = null, openRoutes = new Set() } = {},
 ) {
   const my = own(d, d.workouts).sort((a, b) => b.date.localeCompare(a.date));
-  const start = weekStart();
-  const end = new Date(start);
-  end.setDate(end.getDate() + 7);
   const visible = my.filter((w) => {
-    if (filter === "week")
-      return w.date >= localDay(start) && w.date < localDay(end);
+    if (filter === "week") return inWeek(w.date);
     if (filter === "shared") return isShared(w);
     if (filter === "private") return !isShared(w);
     return true;
@@ -519,7 +517,7 @@ export function workoutHistory(
     list(
       visible,
       (w) =>
-        `<div class="row"><div><div class="list-title">${e(w.kind)}</div><div class="small">${e(asDay(w.date))} · ${isShared(w) ? "Shared" : "Private"}</div>${w.seconds ? `<div class="small">${e(trackDetails(w))}</div>` : ""}</div>${metric(w.minutes)}</div>` +
+        `<div class="row"><div><div class="list-title">${e(w.kind)}</div><div class="small">${e(asDay(w.date))} · ${isShared(w) ? "Shared" : "Private"}${w.kcal ? ` · ${w.kcalEstimated ? "about " : ""}${formatNumber(w.kcal)} kcal` : ""}</div>${w.seconds ? `<div class="small">${e(trackDetails(w))}</div>` : ""}</div>${metric(w.minutes)}</div>` +
         (w.hasRoute
           ? `<details class="route" data-route="${e(w.id)}"${openRoutes.has(w.id) ? " open" : ""}><summary>Show map</summary><div class="map" data-route-map></div></details>`
           : "") +
@@ -706,7 +704,7 @@ export function together(d) {
       "Your activity · 8 weeks",
       `<p class="subtext">Shared activity minutes for your team.</p>${trend(d.activityTotals ?? d.workouts, { sharedOnly: true })}`,
     ) +
-    card("Shared activities", sharedActivity(d, 20)) +
+    card("Shared activities", feed(d, 30)) +
     card(
       "Shared goals",
       form(
@@ -839,9 +837,6 @@ export function timeZoneField(value) {
   ].sort();
   return `<label>Time zone (optional)<input name="timeZone" list="time-zones" autocomplete="off" maxlength="80" placeholder="Europe/Berlin" value="${e(value)}"><span class="field-hint">Choose a suggested time zone or enter its IANA name.</span></label><datalist id="time-zones">${zones.map((item) => `<option value="${e(item)}"></option>`).join("")}</datalist><button type="button" class="secondary" data-action="use-device-time-zone">Use device time zone</button>`;
 }
-const initial = (name) => e(Array.from(name.trim())[0]?.toUpperCase() ?? "?");
-const avatar = (name, cls = "") =>
-  `<span class="avatar ${cls}" aria-hidden="true">${initial(name)}</span>`;
 const hours = (minutes) =>
   minutes < 60
     ? `${minutes} <small>min</small>`
@@ -895,8 +890,8 @@ export function profile(d, display = {}, update = {}) {
   const sharedRoutines = (d.routines ?? []).filter(
     (entry) => entry.ownerId === d.me.id && entry.checked && entry.shared,
   );
-  const share = (checked, label, hint) =>
-    `<label class="check"><input type="checkbox" name="shared"${checked ? " checked" : ""}><span>${label}<br><span class="field-hint">${hint}</span></span></label>`;
+  const share = (checked, label, hint, name = "shared") =>
+    `<label class="check"><input type="checkbox" name="${name}"${checked ? " checked" : ""}><span>${label}<br><span class="field-hint">${hint}</span></span></label>`;
   return (
     profileHeader(d, mine) +
     (partner ? "" : card("Connect with your partner", connectPartner(d))) +
@@ -920,9 +915,39 @@ export function profile(d, display = {}, update = {}) {
                   d.me.personalGoalShared,
                   `Share goal with ${e(partner.name)}`,
                   "Only the goal value is shared. Private activities and minutes stay private.",
+                ) +
+                share(
+                  d.me.activityResultShared,
+                  `Tell ${e(partner.name)} whether I reach it`,
+                  "Appears in your shared feed. All your minutes count, but the private ones are not shown.",
+                  "resultShared",
                 )
               : '<p class="note">Your weekly goal is private.</p>') +
             submit("Save personal goal"),
+        ),
+      ),
+      setting(
+        "Exercise calories",
+        d.me.exerciseGoalKcal
+          ? `${formatNumber(d.me.exerciseGoalKcal)} kcal`
+          : "No goal",
+        form(
+          "exercise-goal",
+          field(
+            "Active calories per week (optional)",
+            "kcal",
+            "number",
+            `min="1" max="100000" inputmode="numeric" value="${e(d.me.exerciseGoalKcal ?? "")}"`,
+          ) +
+            '<p class="note">Calories burned through your activities. ZWEI estimates them from type, duration and your latest weight, unless you enter them yourself.</p>' +
+            (partner
+              ? share(
+                  d.me.exerciseGoalShared,
+                  `Tell ${e(partner.name)} whether I reach it`,
+                  "Appears in your shared feed. Calories and weight stay private.",
+                )
+              : "") +
+            submit("Save calorie goal"),
         ),
       ),
       setting(
@@ -1039,7 +1064,7 @@ export function profile(d, display = {}, update = {}) {
       setting(
         "Your data",
         "",
-        `<p class="subtext">Download everything stored for your account, or load the latest state from the server.</p><div class="actions">${button("Export my data", "export")}${button("Refresh", "refresh")}</div>`,
+        `<p class="subtext">Download the data stored for your account, or load the latest state from the server. Meal photos are not part of the file; touch and hold a photo in the app to save it.</p><div class="actions">${button("Export my data", "export")}${button("Refresh", "refresh")}</div>`,
       ),
       setting(
         "Delete account",

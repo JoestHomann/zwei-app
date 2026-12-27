@@ -19,9 +19,14 @@ CREATE TABLE IF NOT EXISTS foods (
   UNIQUE(user_id, code)
 ) STRICT;
 `);
+  const known = db.prepare("PRAGMA table_info(foods)").all();
+  for (const column of ["carbs", "fat"])
+    if (!known.some(({ name }) => name === column))
+      db.exec(`ALTER TABLE foods ADD COLUMN ${column} REAL`);
 }
 
-const columns = "id,code,name,brand,energy,protein,sugar,saturated,salt,grade";
+const columns =
+  "id,code,name,brand,energy,protein,carbs,sugar,fat,saturated,salt,grade";
 const optional = (value) =>
   value === undefined || value === null ? null : number(value, 0, 100, false);
 
@@ -39,7 +44,9 @@ function parseFood(value) {
     brand: value.brand ? text(value.brand, 120) : "",
     energy: number(value.energy, 0, 900, false),
     protein: optional(value.protein),
+    carbs: optional(value.carbs),
     sugar: optional(value.sugar),
+    fat: optional(value.fat),
     saturated: optional(value.saturated),
     salt: optional(value.salt),
     grade,
