@@ -6,6 +6,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { testAccounts } from "../scripts/test-accounts.mjs";
 import { createApp } from "../server/index.mjs";
 
 const root = join(import.meta.dirname, "..");
@@ -119,6 +120,32 @@ test("the preview serves the toolbar and an MCP client can read and resolve its 
   assert.equal((await call("agentation_get_all_pending")).count, 0);
 });
 
+test("the preview offers two connected test accounts with sample data", async (t) => {
+  const origin = await startPreview(t, "--no-feedback");
+  const frame = await (await fetch(`${origin}/__qa-mobile.html`)).text();
+  const [alex, sam] = testAccounts;
+  const views = [];
+  for (const { email, password } of [alex, sam]) {
+    assert.ok(frame.includes(email) && frame.includes(password));
+    const login = await fetch(`${origin}/api/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin },
+      body: JSON.stringify({ email, password }),
+    });
+    assert.equal(login.status, 200);
+    const cookie = login.headers.get("set-cookie").split(";")[0];
+    const view = await fetch(`${origin}/api/dashboard`, {
+      headers: { cookie },
+    });
+    views.push(await view.json());
+  }
+  assert.equal(views[0].pair.partner.name, sam.name);
+  assert.equal(views[1].pair.partner.name, alex.name);
+  assert.ok(views[0].weights.length > 0);
+  assert.equal(views[1].weights.length, 0);
+  assert.equal(views[0].dates[0].status, "proposed");
+});
+
 test("the preview can run without the toolbar and refuses production mode", async (t) => {
   const origin = await startPreview(t, "--no-feedback");
   assert.doesNotMatch(await (await fetch(origin)).text(), /agentation/i);
@@ -152,7 +179,7 @@ test("the production app and image never contain the feedback tool", async (t) =
     assert.equal(packages[`node_modules/${name}`].dev, true, name);
   assert.match(read("Dockerfile"), /npm ci --omit=dev/);
   for (const file of ["Dockerfile", ".dockerignore"])
-    assert.doesNotMatch(read(file), /feedback|qa-preview/, file);
+    assert.doesNotMatch(read(file), /feedback|qa-preview|test-accounts/, file);
 
   const server = createApp({
     dbPath: ":memory:",
