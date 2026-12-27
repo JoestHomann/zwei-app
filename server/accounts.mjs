@@ -99,6 +99,10 @@ export function accounts({
         s,
         hash,
       );
+      run(
+        "INSERT INTO profile_preferences(user_id,setup_complete) VALUES(?,0)",
+        uid,
+      );
       return issueToken({ id: uid, email: address }, "verify");
     });
   }

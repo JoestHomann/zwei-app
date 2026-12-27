@@ -9,6 +9,8 @@ import {
   percent,
   goalPercentage,
   safeTab,
+  scheduleTimes,
+  localInstant,
 } from "./domain.mjs";
 test("untrusted display text is escaped", () =>
   assert.equal(
@@ -31,6 +33,42 @@ test("only explicitly shared workouts enter couple goal", () => {
       .map((x) => x.value),
     [5, 50],
   );
+});
+test("workout date times reflect the actual instant and daylight saving offsets", () => {
+  const winter = scheduleTimes(
+    "2026-01-15T23:30:00.000Z",
+    "Asia/Tokyo",
+    "Europe/Berlin",
+  );
+  assert.match(winter.local, /16 Jan 2026.*00:30.*GMT\+1/);
+  assert.match(winter.partner, /16 Jan 2026.*08:30.*GMT\+9/);
+  const summer = scheduleTimes(
+    "2026-07-15T12:00:00.000Z",
+    "America/New_York",
+    "Europe/Berlin",
+  );
+  assert.match(summer.local, /14:00.*GMT\+2/);
+  assert.match(summer.partner, /08:00.*GMT-4/);
+  assert.equal(
+    scheduleTimes("2026-07-15T12:00:00.000Z", "Europe/Berlin", "Europe/Berlin")
+      .partner,
+    null,
+  );
+});
+test("local date input rejects missing wall times and preserves repeated time edits", () => {
+  const previous = process.env.TZ;
+  process.env.TZ = "America/New_York";
+  try {
+    assert.equal(localInstant("2026-03-08T02:30"), null);
+    assert.equal(localInstant("2026-03-08T03:30"), "2026-03-08T07:30:00.000Z");
+    assert.equal(
+      localInstant("2026-11-01T01:30", "2026-11-01T06:30:00.000Z"),
+      "2026-11-01T06:30:00.000Z",
+    );
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
 });
 test("percent bounded and safe routes", () => {
   assert.equal(percent(200, 100), 100);

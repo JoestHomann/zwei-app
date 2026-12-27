@@ -24,6 +24,14 @@ Real application and HTTP API, temporary database, two separate synthetic accoun
 
 Physical iPhone/Android installation, real mobile Safari, operation behind a production TLS reverse proxy, public remote access, and sustained high-load operation. An app store binary is outside this release. Native Expo bundle tests of the lost implementation are outside the QA results for this PWA.
 
+## MVP completion checks
+
+- New-account setup can be dismissed and reopened from Profile. Optional choices remain available after dismissal.
+- Time-zone sharing is private by default, is scoped to the current pair, and is revoked on disconnect. The scheduling preview and saved workout date display Europe/Berlin and Pacific/Honolulu times with UTC offsets. Rescheduling updates both displays, and existing instants are preserved during repeated daylight saving hours.
+- Larger text and higher contrast preferences persist on the device after reload. All five signed-in views were checked at a 320 CSS pixel mobile viewport with the larger text setting enabled and no horizontal overflow.
+- Today shows only explicitly shared recent activity. The private weight history migration preserves measurement values, dates and identifiers at gram precision.
+- Automated formatting, syntax and regression checks passed for these journeys.
+
 ## Acceptance test from the release archive
 
 - Fresh extraction of a generated ZIP into a separate directory. CRC, SHA-256 manifest (all 39 files), and absence of database or secret content confirmed. `npm ci` installed one development dependency. `npm run check` confirmed formatting and syntax in 24 JavaScript files, with all 15 tests passing.

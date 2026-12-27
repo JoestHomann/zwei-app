@@ -960,3 +960,77 @@ html:has(#notice:not([hidden])) {
     padding-inline: 10px;
   }
 }
+.setup-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.setup-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--green);
+  font-weight: 800;
+}
+.next-date {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.date-times {
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  margin-top: 8px;
+}
+.schedule-preview:not(:empty) {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--green);
+  margin: 0;
+}
+.schedule-preview:empty {
+  display: none;
+}
+.chart-dates {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+:root[data-large-text="true"] {
+  font-size: 112.5%;
+}
+:root[data-high-contrast="true"] {
+  --bg: #ffffff;
+  --ink: #10251c;
+  --green: #12392b;
+  --muted: #283b31;
+  --line: #546c5c;
+  --soft: #dce9d9;
+}
+:root[data-high-contrast="true"] input,
+:root[data-high-contrast="true"] select,
+:root[data-high-contrast="true"] textarea,
+:root[data-high-contrast="true"] .secondary {
+  border-color: var(--line);
+}
+:root[data-high-contrast="true"] .tag:not(.pending):not(.private) {
+  color: var(--ink);
+  background: var(--soft);
+}
+:root[data-high-contrast="true"] .hero .tag {
+  color: var(--green);
+}
+:root[data-high-contrast="true"] :focus-visible {
+  outline-color: #1b563a;
+}
