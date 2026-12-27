@@ -37,13 +37,13 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 - Personal workout journal with editing and filters for the current week and shared/private entries. Optional private weight records.
 - Two independent accounts, pairing with a time-limited single-use invitation code, and the ability to disconnect.
 - Email verification before sign-in, time-limited password recovery via email, and revocation of previous sessions after a password change.
-- Shared activity minutes, an optional joint weekly goal, connected days, and a reunion countdown. A symbolic journey to the reunion counts explicitly shared minutes.
-- Small daily routines for movement, mindful eating, and rest, with independent optional sharing and individual or bulk privacy controls for previous check-ins. A personal weekly goal can be shared explicitly while private activity minutes remain private.
+- Shared activity minutes, an optional joint weekly goal, connected days, and an optional reunion date. A symbolic journey to the reunion counts explicitly shared minutes.
+- Individual or bulk privacy controls for daily routines shared earlier. A personal weekly goal can be shared explicitly while private activity minutes remain private.
 - Optional, exclusively private weight goal and editable profile display name.
 - Workout dates with templates, proposals and renewed confirmation after changes, readiness signals, independent completion, local timer, and calendar file.
 - Time-zone-aware workout date previews with explicitly shared planning time zones, including daylight saving offsets.
 - Cooking dates with recipe or shopping notes and independent participation.
-- Shared check-ins and supportive messages, including a one-tap High Five on the home screen with sending limits.
+- Shared check-ins and supportive messages, including a one-tap High Five in Together with sending limits.
 - Connection recovery that hides private data, reconnects automatically, restores unsaved entries and prevents duplicate saves.
 - Privacy controls for revoking activity sharing, keeping weight private, and exporting personal data. Password-confirmed account deletion.
 

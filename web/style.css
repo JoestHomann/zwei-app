@@ -772,19 +772,6 @@ details.card {
   align-items: center;
   min-height: 44px;
 }
-.routine-toggle {
-  justify-content: flex-start;
-  text-align: left;
-  gap: 10px;
-  flex: 1;
-  min-width: 0;
-}
-.routine-mark {
-  font-size: 1.15rem;
-  line-height: 1;
-  flex: none;
-}
-
 /* Data. Orange marks your own or current value; everything else stays neutral. */
 .progress,
 .lane-track {
