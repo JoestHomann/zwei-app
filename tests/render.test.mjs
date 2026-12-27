@@ -67,12 +67,11 @@ test("paired view defaults workout sharing off and never renders another weight"
   assert.match(together(paired), /Connected days this week/);
   assert.match(activity(paired), /Weight · only for you/);
 });
-test("optional setup, display controls and time-zone sharing are presented without exposing private activity", () => {
+test("display controls and time-zone sharing are presented without exposing private activity", () => {
   const paired = {
     ...d,
     me: {
       ...d.me,
-      setupComplete: false,
       timeZone: "Europe/Berlin",
       timeZoneShared: false,
     },
@@ -108,17 +107,11 @@ test("optional setup, display controls and time-zone sharing are presented witho
     ],
   };
   const home = today(paired);
-  assert.match(home, /Make ZWEI yours/);
-  assert.match(home, /Skip for now/);
   assert.match(home, /Recent shared activity/);
   assert.match(home, /Shared walk/);
   assert.doesNotMatch(home, /Private workout/);
   assert.match(together(paired), /Your device/);
   assert.match(together(paired), /<strong>Partner<\/strong>/);
-  assert.doesNotMatch(
-    today({ ...paired, me: { ...paired.me, setupComplete: true } }),
-    /Make ZWEI yours/,
-  );
   const settings = profile(paired, { largeText: true, highContrast: true });
   assert.match(settings, /name="timeZone"[^>]*value="Europe\/Berlin"/);
   assert.match(settings, /name="shared"><span>Share this time zone/);
