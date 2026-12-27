@@ -18,7 +18,9 @@ const heading = (label, title, description) =>
 const pill = (label, kind = "") =>
   `<span class="tag ${kind}">${e(label)}</span>`;
 const card = (title, body, cls = "") =>
-  `<section class="card ${cls}"><h2>${e(title)}</h2>${body}</section>`;
+  `<section class="card ${cls}" data-section="${e(title)}" tabindex="-1"><h2>${e(title)}</h2>${body}</section>`;
+export const sectionLinks = (links) =>
+  `<div class="section-links" role="group" aria-label="On this page">${links.map(([id, label]) => `<button type="button" class="secondary" data-action="jump-section" data-id="${e(id)}">${e(label)} <span aria-hidden="true">↓</span></button>`).join("")}</div>`;
 const button = (text, action, cls = "secondary", id = "") =>
   `<button type="button" class="${cls}" data-action="${action}" data-id="${e(id)}">${e(text)}</button>`;
 const submit = (text) =>
@@ -171,16 +173,28 @@ export function auth(mode, locked = false) {
 }
 export function nav(active) {
   const tabs = [
-    ["today", "⌂", "Today"],
-    ["activity", "↗", "Activity"],
-    ["nutrition", "♧", "Nutrition"],
-    ["together", "∞", "Together"],
-    ["profile", "○", "Profile"],
+    ["today", "M3 10.5 12 3l9 7.5V21h-6v-7H9v7H3z", "Today"],
+    ["activity", "M3 12h4l3-7 4 14 3-7h4", "Activity"],
+    [
+      "nutrition",
+      "M5 3v7a3 3 0 0 0 6 0V3M8 3v18M19 3c-3 3-4 6-4 10h4m0-10v18",
+      "Nutrition",
+    ],
+    [
+      "together",
+      "M12 20 4.5 12.5a5 5 0 0 1 7.5-6.6 5 5 0 0 1 7.5 6.6Z",
+      "Together",
+    ],
+    [
+      "profile",
+      "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2",
+      "Profile",
+    ],
   ];
   return tabs
     .map(
       ([tab, icon, name]) =>
-        `<a href="#${tab}" class="nav-item" ${active === tab ? 'aria-current="page"' : ""}><span class="nav-icon" aria-hidden="true">${icon}</span>${name}</a>`,
+        `<a href="#${tab}" class="nav-item" ${active === tab ? 'aria-current="page"' : ""}><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${icon}"/></svg><span>${name}</span></a>`,
     )
     .join("");
 }
@@ -336,6 +350,10 @@ export function today(d) {
         ? `You're a team today, even from two different cities.`
         : "Every shared journey starts with your own step.",
     ) +
+    sectionLinks([
+      ["Small steps today", "Daily routines"],
+      ["Log activity", "Log activity"],
+    ]) +
     (d.pair
       ? goal(d)
       : card(
@@ -346,8 +364,8 @@ export function today(d) {
           "hero",
         )) +
     personalProgress(d, my) +
-    card("Active today?", workoutForm(d)) +
     routineCard(d) +
+    card("Log activity", workoutForm(d)) +
     (d.pair ? highFiveCard(d) : "") +
     (d.pair ? connectedCard(d) : "") +
     (d.pair?.journey
@@ -455,6 +473,11 @@ export function activity(d, historyOptions = {}) {
       "Activity",
       "Stay active and make progress at your own pace.",
     ) +
+    sectionLinks([
+      ["Log activity", "Log"],
+      ["Workout history", "History"],
+      ["Weight · only for you", "Weight"],
+    ]) +
     card("Log activity", workoutForm(d)) +
     card(
       "Your last eight weeks",
@@ -592,6 +615,11 @@ export function together(d) {
       "Together",
       `You and ${d.pair.partner.name}: together, even across the distance.`,
     ) +
+    sectionLinks([
+      ["Shared goals", "Goals"],
+      ["Plan a workout date", "Plans"],
+      ["A little encouragement", "Support"],
+    ]) +
     goal(d) +
     card(
       "Your contributions this week",
@@ -723,6 +751,11 @@ export function profile(d) {
       "Profile",
       "Your account. You decide what to share.",
     ) +
+    sectionLinks([
+      ["Your profile", "Account"],
+      ["Your personal goal", "Goals"],
+      ["Privacy and account", "Privacy"],
+    ]) +
     card(
       "Your profile",
       `<p class="subtext">${e(d.me.email)} ${d.me.emailVerifiedAt ? pill("Verified") : ""}</p>` +

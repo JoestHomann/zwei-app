@@ -262,7 +262,7 @@ async function mutate(
   const binding = data;
   generation++;
   busy = true;
-  notice("");
+  notice("Saving your changes…");
   const controls = main.querySelectorAll(
     "button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled)",
   );
@@ -336,6 +336,9 @@ main.addEventListener("submit", async (event) => {
       nutrition.rows.push({ name, grams, per100 });
       notice("Ingredient added.");
       render();
+      main
+        .querySelector('[data-form="nutrition-ingredient"] select')
+        ?.focus({ preventScroll: true });
     } catch (error) {
       notice(error.message, true);
     }
@@ -347,8 +350,22 @@ main.addEventListener("submit", async (event) => {
     state.category = v.category;
     state.products = [];
     state.status = "Searching product data…";
+    const ingredientForm = main.querySelector(
+      '[data-form="nutrition-ingredient"]',
+    );
+    const draft = ingredientForm ? fields(ingredientForm) : null;
+    const restoreDraft = () => {
+      if (nutrition !== state || !draft) return;
+      const current = main.querySelector('[data-form="nutrition-ingredient"]');
+      if (!current) return;
+      for (const [name, value] of Object.entries(draft))
+        current.elements[name].value = value;
+      current.querySelector("[data-nutrition-custom]").hidden =
+        draft.ingredient !== "custom";
+    };
     busy = true;
     render();
+    restoreDraft();
     try {
       const result = await request(
         "/nutrition/products?" +
@@ -366,6 +383,7 @@ main.addEventListener("submit", async (event) => {
     } finally {
       busy = false;
       render();
+      restoreDraft();
     }
     return;
   }
@@ -375,7 +393,7 @@ main.addEventListener("submit", async (event) => {
     )
   ) {
     busy = true;
-    notice("");
+    notice("Working…");
     el.querySelectorAll("button,input").forEach((x) => {
       x.disabled = true;
     });
@@ -557,9 +575,20 @@ main.addEventListener("click", async (event) => {
   if (!target || busy) return;
   const action = target.dataset.action,
     id = target.dataset.id;
+  if (action === "jump-section") {
+    const section = Array.from(main.querySelectorAll("[data-section]")).find(
+      (el) => el.dataset.section === id,
+    );
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView({ block: "start" });
+    return;
+  }
   if (action.startsWith("nutrition-") && data) {
     if (action === "nutrition-remove") nutrition.rows.splice(Number(id), 1);
-    if (action === "nutrition-clear") nutrition.rows = [];
+    if (action === "nutrition-clear") {
+      if (!confirm("Clear all ingredients in this calculation?")) return;
+      nutrition.rows = [];
+    }
     if (action === "nutrition-product") {
       const product = nutrition.products[Number(id)];
       const form = main.querySelector('[data-form="nutrition-ingredient"]');
@@ -813,6 +842,11 @@ main.addEventListener("change", (event) => {
   if (!event.target.matches("[data-workout-filter]") || busy || !data) return;
   historyOptions.filter = event.target.value;
   renderWorkoutHistory()?.querySelector("[data-workout-filter]")?.focus();
+});
+document.querySelector(".skip").addEventListener("click", (event) => {
+  event.preventDefault();
+  main.focus({ preventScroll: true });
+  main.scrollIntoView({ block: "start" });
 });
 window.addEventListener("hashchange", () => {
   if (openAccountLink()) return;
