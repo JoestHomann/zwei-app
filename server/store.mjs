@@ -23,6 +23,7 @@ import { goalStore, migrateGoals } from "./goals.mjs";
 import { dateStore } from "./dates.mjs";
 import { migrateReactions, reactionStore } from "./reactions.mjs";
 import { migratePush, pushStore } from "./push.mjs";
+import { importStore, migrateImports } from "./imports.mjs";
 import { mealPostStore, migrateMealPosts } from "./meal-posts.mjs";
 import {
   migratePhotos,
@@ -50,6 +51,7 @@ export function openStore(
   migrateMealPosts(db);
   migrateReactions(db);
   migratePush(db);
+  migrateImports(db);
   const habitStore = habits({ query, one, run });
   const goals = goalStore({
     query,
@@ -112,6 +114,7 @@ export function openStore(
   const reactions = reactionStore({ query, one, run, createOnce });
   const dates = dateStore({ query, one, run, createOnce });
   const push = pushStore({ query, one, run });
+  const imports = importStore({ one, run });
   const user = (value) => {
     const row = one(
       `SELECT u.id,u.name,u.email,u.email_verified_at AS emailVerifiedAt,
@@ -145,12 +148,14 @@ export function openStore(
   const workoutRows = (uid, pairId) => {
     const fields =
       "id,user_id AS ownerId,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,created_at AS createdAt,photo_id AS photoId,note";
+    const imported =
+      "id IN (SELECT workout_id FROM workout_imports) AS imported";
     const source =
       "workouts LEFT JOIN workout_tracks ON workout_tracks.workout_id=id LEFT JOIN workout_photos ON workout_photos.workout_id=id";
     const ownRows = goals.withEnergy(
       uid,
       query(
-        `SELECT ${fields},route IS NOT NULL AS hasRoute,kcal FROM ${source} LEFT JOIN workout_energy ON workout_energy.workout_id=id WHERE user_id=? ORDER BY date DESC,id LIMIT 500`,
+        `SELECT ${fields},${imported},route IS NOT NULL AS hasRoute,kcal FROM ${source} LEFT JOIN workout_energy ON workout_energy.workout_id=id WHERE user_id=? ORDER BY date DESC,id LIMIT 500`,
         uid,
       ),
     );
@@ -221,6 +226,7 @@ export function openStore(
       foods: foods.list(uid),
       mealPosts: mealPosts.list(uid, pairId),
       nutritionGoal: mealPosts.goal(uid),
+      workoutImport: imports.status(uid),
       goalResults: goals.results(uid, pairId),
       routines: habitStore.routineRows(uid, pairId),
       dates: dates.list(pairId),
@@ -288,26 +294,66 @@ export function openStore(
     if (news) onNews?.(news);
     return result;
   }
+  // What the partner hears about a change, if there is a partner.
+  function newsFor(uid, category, tab, text) {
+    const to = one(
+      "SELECT user_id FROM members WHERE pair_id=? AND user_id<>?",
+      getPair(uid),
+      uid,
+    )?.user_id;
+    const { name } = one("SELECT name FROM users WHERE id=?", uid);
+    return to ? { to, category, tab, text: `${name} ${text}` } : null;
+  }
+  // Adds a workout from another app with nothing but an import token. It stays private.
+  function importWorkout(token, body) {
+    const { result, news } = transaction(() => {
+      const uid = imports.authenticate(token);
+      const workout = imports.parse(body);
+      const { kind, minutes, date, kcal, note } = workout;
+      const added = imports.add(uid, workout, () => {
+        const workoutId = id();
+        run(
+          "INSERT INTO workouts(id,user_id,kind,minutes,date,note,created_at) VALUES(?,?,?,?,?,?,?)",
+          workoutId,
+          uid,
+          kind,
+          minutes,
+          date,
+          note,
+          now(),
+        );
+        if (kcal !== null) goals.setEnergy(workoutId, kcal);
+        return workoutId;
+      });
+      return {
+        result: { added, kind, minutes, date },
+        news:
+          added && goals.sync(uid, date)
+            ? newsFor(uid, "posts", "today", "reached the weekly goal.")
+            : null,
+      };
+    });
+    if (news) onNews?.(news);
+    return result;
+  }
   function change(uid, actor, pairHeader, path, verb, b) {
     return transaction(() => {
       const pairId = ensureContext(uid, actor, pairHeader);
       let result = { ok: true };
       let news = null;
-      // Tells the partner about a change. One change causes one notification at most.
-      const tell = (category, tab, text) => {
-        const to = one(
-          "SELECT user_id FROM members WHERE pair_id=? AND user_id<>?",
-          pairId,
-          uid,
-        )?.user_id;
-        const { name } = one("SELECT name FROM users WHERE id=?", uid);
-        if (to) news = { to, category, tab, text: `${name} ${text}` };
+      // One change causes one notification at most.
+      const tell = (...message) => {
+        news = newsFor(uid, ...message) ?? news;
       };
       const tellGoal = (reached) => {
         if (reached) tell("posts", "today", "reached the weekly goal.");
       };
       if (path === "/api/push/preferences" && verb === "POST") {
         push.setPreferences(uid, b);
+      } else if (path === "/api/import-token" && verb === "POST") {
+        result = { token: imports.create(uid) };
+      } else if (path === "/api/import-token" && verb === "DELETE") {
+        imports.revoke(uid);
       } else if (path === "/api/profile" && verb === "POST") {
         run("UPDATE users SET name=? WHERE id=?", text(b.name, 80), uid);
       } else if (path === "/api/profile/time-zone" && verb === "POST") {
@@ -777,6 +823,7 @@ export function openStore(
       goalResults: goals.exportResults(uid),
       mealPosts: mealPosts.all(uid),
       nutritionGoal: mealPosts.goal(uid),
+      workoutImport: imports.status(uid),
       workouts: query(
         "SELECT id,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,route,kcal,photo_id AS photoId,note FROM workouts LEFT JOIN workout_tracks ON workout_tracks.workout_id=id LEFT JOIN workout_photos ON workout_photos.workout_id=id LEFT JOIN workout_energy ON workout_energy.workout_id=id WHERE user_id=?",
         uid,
@@ -829,6 +876,8 @@ export function openStore(
     exportOwn,
     workoutRoute,
     push,
+    importWorkout,
+    checkImport: imports.authenticate,
     photo: (uid, photoId) => photos.read(uid, getPair(uid), photoId),
     ensureContext,
     close: () => db.close(),

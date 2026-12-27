@@ -38,6 +38,7 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 - Meal calculator with about 90 basics, scanned products and package labels, a daily total and an optional private daily goal. Meals can be repeated, corrected and added for earlier days. Products are recognized by barcode, saved per account and searchable for German stores using Open Food Facts.
 - Live recording of activities with time, distance, pace and a private route map, also when it starts without a connection. Strength, yoga and swimming are timed. Any activity can have a photo and a note.
 - Personal workout journal with manual entry, editing and filters for the current week and shared/private entries. Optional private weight records.
+- Optional import of Apple Watch workouts with a shortcut on the iPhone. See [Workouts from Apple Health](docs/APPLE-HEALTH.md).
 - Two independent accounts, pairing with a time-limited single-use invitation code, and the ability to disconnect.
 - Email verification before sign-in, time-limited password recovery via email, and revocation of previous sessions after a password change.
 - Connected days, a team goal that is won when both partners reach their own weekly goal, a weekly review, and an optional reunion date.
