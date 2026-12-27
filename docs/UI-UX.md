@@ -21,6 +21,8 @@ The accessibility baseline is WCAG 2.2 Level AA, including contrast, keyboard op
 
 Errors keep the current screen and the entered values whenever the server has answered. Only a failed connection hides private data, with a clear explanation, automatic reconnection and the unsaved entry restored afterwards. On touch devices, invitations, data exports and calendar files open the system share sheet, with a download as the fallback. Confirmations disappear after a few seconds, while errors stay visible. Existing plans appear before the form for a new one, and a partner's open proposal can be answered from Today.
 
+Recording comes first in Activity, and manual entry is the fallback behind a disclosure. While an activity runs, only its time, distance, map and controls are visible, with large targets for use on the move.
+
 Today shows progress, the next plan and recent shared activity. Logging belongs to Activity, and check-ins, High Fives and connected days belong to Together.
 
 Account setup is dismissible and can be reopened. Users can increase text size and contrast from Profile. Date planning clearly identifies the device time zone and displays the partner's corresponding time only when they have chosen to share it. The private weight chart places recorded measurements at their actual dates, adds a smoothed trend line with a seven-day half-life, and includes a textual history.

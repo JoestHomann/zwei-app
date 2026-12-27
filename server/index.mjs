@@ -7,6 +7,7 @@ import { isIP } from "node:net";
 import { openStore, HttpError } from "./store.mjs";
 import { versionedFiles, versionPlaceholder, webVersion } from "./release.mjs";
 import { searchProducts } from "./nutrition.mjs";
+import { createTileSource } from "./tiles.mjs";
 import {
   accountMessage,
   createSmtpMailer,
@@ -83,6 +84,7 @@ export function createApp({
   sendMail,
   registrationCode,
   trustProxy = false,
+  mapFetch,
   webRoot = webDefault,
 }) {
   if (
@@ -99,6 +101,10 @@ export function createApp({
     throw new Error("Account mail origin must match ZWEI_ORIGIN");
   if (typeof sendMail !== "function")
     throw new Error("Account mail delivery must be configured");
+  const mapTile = createTileSource({
+    referer: trustedOrigin,
+    fetcher: mapFetch,
+  });
   const store = openStore(dbPath, { production, registrationCode });
   let pendingMail = 0;
   function deliver(delivery) {
@@ -242,6 +248,19 @@ export function createApp({
           );
           store.authenticate(token);
           return json(res, 200, { products });
+        }
+        const route = /^\/api\/workouts\/([\w-]{1,80})\/route$/.exec(path);
+        if (route && verb === "GET")
+          return json(res, 200, store.workoutRoute(uid, route[1]));
+        const tile = /^\/api\/map\/(\d+)\/(\d+)\/(\d+)$/.exec(path);
+        if (tile && verb === "GET") {
+          const image = await mapTile(...tile.slice(1));
+          res.writeHead(200, {
+            "Content-Type": "image/png",
+            "Cache-Control": "private, max-age=604800",
+            "Content-Length": image.length,
+          });
+          return res.end(image);
         }
         if (path === "/api/export" && verb === "GET") {
           store.ensureContext(

@@ -6,7 +6,7 @@ Two independent accounts with a voluntary pairing. Shared goals encourage activi
 
 ## Release architecture
 
-This release is a responsive, installable **Progressive Web App (PWA)** that users can add to their iOS or Android home screens through the browser. The frontend and API use the same origin. Node.js 24 provides HTTP and SQLite, and Nodemailer provides configurable SMTP transport. The interface uses modular JavaScript, CSS, and HTML files, with separate API client, views, date/statistics logic, and calendar generation. The server separates validation, cryptographic primitives, accounts, initial migrations, routines, and the symbolic journey. The store coordinates transactions and shared dashboard projections. See `API.md`. Full shared offline synchronization and background push notifications are future extensions. Health data is never stored in browser storage. A native Expo app with server-backed SecureStore authentication remains a possible future iteration.
+This release is a responsive, installable **Progressive Web App (PWA)** that users can add to their iOS or Android home screens through the browser. The frontend and API use the same origin. Node.js 24 provides HTTP and SQLite, and Nodemailer provides configurable SMTP transport. The interface uses modular JavaScript, CSS, and HTML files, with separate API client, views, date/statistics logic, and calendar generation. The server separates validation, cryptographic primitives, accounts, initial migrations, routines, and the symbolic journey. The store coordinates transactions and shared dashboard projections. See `API.md`. Full shared offline synchronization and background push notifications are future extensions. Health data is not stored in browser storage, except for a running activity recording as described below. A native Expo app with server-backed SecureStore authentication remains a possible future iteration.
 
 ## Account access
 
@@ -25,6 +25,16 @@ Each new entry carries a random submission identifier that becomes its row ID. A
 The server derives a version from the content of `web/` and writes it into the app shell and the service worker, so no version number is maintained by hand. `GET /api/health` reports the current version. An open app compares it with its own on launch, when it returns to the foreground, after reconnecting and every five minutes. A difference shows an update prompt, and Profile always shows the current state. The app never reloads by itself, because drafts exist in memory only. Updating asks before unsaved work is discarded and reloads only after the server has answered.
 
 The service worker loads the app from the network first and uses its stored copy only without a connection. Each version has its own offline copy, which replaces the previous one as soon as it is complete.
+
+## Activity recording
+
+A recording runs in its own screen outside the regular views (`web/recorder.mjs`), so refreshes and connection loss do not interrupt it. `web/track.mjs` holds the logic without browser APIs: it filters imprecise and implausible positions, sums the distance and simplifies the route until it fits into one request.
+
+iPhones can close a web app at any time, and losing an hour of exercise is worse than keeping it on the device. The current recording is therefore the one exception to keeping personal data out of browser storage. It is bound to the account, removed once it is saved or discarded, and removed when another account signs in or the user signs out.
+
+Web apps receive no positions while the screen is locked. The app keeps the screen on where the browser supports it and says so. Recording in the background would require a native app.
+
+A route can reveal where someone lives. It is stored separately from the workout, returned only to its owner and included in their export. Sharing an activity shares its type, time and distance. Map images are requested by the server, so OpenStreetMap sees the map section but not the person's IP address or account. The server follows the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/), which suits a private app with two users. A larger audience needs a commercial or self-hosted map service.
 
 ## Profile and planning preferences
 

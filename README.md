@@ -34,7 +34,8 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 - Optional first-run setup guide, with account, personal goal and pairing steps that can be revisited from Profile.
 - Device-specific larger text and higher contrast preferences, plus a recent shared activity feed on Today.
 - Private ingredient calculator with cooked/dry food presets, manual package-label energy values, and a supermarket finder for ALDI, Lidl and REWE using Open Food Facts.
-- Personal workout journal with editing and filters for the current week and shared/private entries. Optional private weight records.
+- Live recording of activities with time, distance, pace and a private route map. Strength, yoga and swimming are timed.
+- Personal workout journal with manual entry, editing and filters for the current week and shared/private entries. Optional private weight records.
 - Two independent accounts, pairing with a time-limited single-use invitation code, and the ability to disconnect.
 - Email verification before sign-in, time-limited password recovery via email, and revocation of previous sessions after a password change.
 - Shared activity minutes, an optional joint weekly goal, connected days, and an optional reunion date. A symbolic journey to the reunion counts explicitly shared minutes.
