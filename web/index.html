@@ -23,6 +23,7 @@
       name="description"
       content="Two cities. One team. Stay active together from a distance."
     />
+    <meta name="zwei-version" content="__ZWEI_VERSION__" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
@@ -66,6 +67,17 @@
       <main id="main" tabindex="-1">
         <p class="loading">Loading your view …</p>
       </main>
+      <section id="update" class="update" aria-label="App update" hidden>
+        <p id="update-message" role="status"></p>
+        <div class="update-actions">
+          <button type="button" id="update-later" class="secondary">
+            Later
+          </button>
+          <button type="button" id="update-now" class="secondary">
+            Update now
+          </button>
+        </div>
+      </section>
       <nav id="nav" aria-label="Main navigation" hidden></nav>
     </div>
     <noscript>Please enable JavaScript to use ZWEI.</noscript>

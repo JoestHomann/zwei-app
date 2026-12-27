@@ -1,5 +1,6 @@
 /* Only immutable application shell files. Never handle or cache API responses. */
-const CACHE = "zwei-shell-v14";
+// The server fills in the version, so each release installs its own offline copy.
+const CACHE = "zwei-shell-__ZWEI_VERSION__";
 const ASSETS = [
   "/",
   "/index.html",
@@ -10,6 +11,7 @@ const ASSETS = [
   "/share.mjs",
   "/domain.mjs",
   "/drafts.mjs",
+  "/update.mjs",
   "/views.mjs",
   "/nutrition.mjs",
   "/calendar.mjs",
@@ -21,7 +23,17 @@ const ASSETS = [
   "/icon-512.png",
 ];
 self.addEventListener("install", (event) =>
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS))),
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) =>
+        cache.addAll(
+          ASSETS.map((path) => new Request(path, { cache: "reload" })),
+        ),
+      )
+      // Safe while an older page is open: it has already loaded all of its modules.
+      .then(() => self.skipWaiting()),
+  ),
 );
 self.addEventListener("activate", (event) =>
   event.waitUntil(

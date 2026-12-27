@@ -1,10 +1,11 @@
 import http from "node:http";
 import { readFile, mkdir, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { resolve, extname, sep, dirname } from "node:path";
+import { resolve, relative, extname, sep, dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { isIP } from "node:net";
 import { openStore, HttpError } from "./store.mjs";
+import { versionedFiles, versionPlaceholder, webVersion } from "./release.mjs";
 import { searchProducts } from "./nutrition.mjs";
 import {
   accountMessage,
@@ -126,6 +127,9 @@ export function createApp({
     authRate.set(ip, record);
   };
   const root = resolve(webRoot);
+  // Production files never change while the server runs; development files do.
+  const release = production ? webVersion(root) : null;
+  const currentVersion = () => release ?? webVersion(root);
   const server = http.createServer(async (req, res) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
@@ -151,6 +155,7 @@ export function createApp({
         if (path === "/api/health" && verb === "GET")
           return json(res, 200, {
             ok: true,
+            version: currentVersion(),
             registrationEnabled: !production || Boolean(registrationCode),
             registrationCodeRequired: Boolean(registrationCode),
             emailVerificationRequired: true,
@@ -275,13 +280,18 @@ export function createApp({
       if (!mime) fail(404, "Not found");
       const info = await stat(target).catch(() => null);
       if (!info?.isFile()) fail(404, "Not found");
+      let body = await readFile(target);
+      if (versionedFiles.has(relative(root, target)))
+        body = Buffer.from(
+          body.toString("utf8").replace(versionPlaceholder, currentVersion()),
+        );
       res.writeHead(200, {
         "Content-Type": mime,
         "Cache-Control": "no-cache",
-        "Content-Length": info.size,
+        "Content-Length": body.length,
       });
       if (verb === "HEAD") return res.end();
-      res.end(await readFile(target));
+      res.end(body);
     } catch (e) {
       if (res.headersSent) return res.destroy();
       if (!(e instanceof HttpError)) {

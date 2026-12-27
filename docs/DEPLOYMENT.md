@@ -63,7 +63,7 @@ The repository includes `Dockerfile`, `compose.yaml` and `deploy/Caddyfile`. The
 
 ### Updates
 
-Create and verify a database backup before pulling a newer release. Then run `git pull --ff-only origin main` and `docker compose --env-file .env.production up -d --build --wait` from the deployment directory. Re-run both deployment checks. Close and reopen the home-screen app on each phone to allow an updated service worker to activate. The named volumes retain accounts, data and Caddy certificates. Do not remove the deployment volumes during normal updates or shutdown.
+Create and verify a database backup before pulling a newer release. Then run `git pull --ff-only origin main` and `docker compose --env-file .env.production up -d --build --wait` from the deployment directory. Re-run both deployment checks. Open home-screen apps detect the new release within five minutes or when they return to the foreground, and offer **Update now**. Apps last loaded from a release without this feature must be closed and reopened once. The named volumes retain accounts, data and Caddy certificates. Do not remove the deployment volumes during normal updates or shutdown.
 
 ## Alternative direct Node deployment
 

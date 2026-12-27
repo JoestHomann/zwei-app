@@ -987,6 +987,42 @@ details.card {
   margin-top: 10px;
 }
 
+/* An available update stays above the navigation until it is used or postponed. */
+.update {
+  position: fixed;
+  z-index: 5;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 28px);
+  max-width: 480px;
+  background: var(--solid);
+  color: var(--on-solid);
+  border-radius: var(--radius);
+  padding: 14px;
+}
+#app:has(#nav:not([hidden])) .update {
+  bottom: calc(73px + env(safe-area-inset-bottom));
+}
+#app:has(#update:not([hidden])) main {
+  padding-bottom: calc(220px + env(safe-area-inset-bottom));
+}
+.update p {
+  margin: 0 0 12px;
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+.update-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.update #update-later {
+  background: transparent;
+  color: inherit;
+  border-color: currentColor;
+}
+
 /* Navigation */
 #nav {
   position: fixed;
@@ -1098,6 +1134,9 @@ details.card {
     max-width: 1100px;
     padding: 24px;
     align-items: start;
+  }
+  #app:has(#nav:not([hidden])) .update {
+    bottom: 24px;
   }
   #app:has(#nav:not([hidden])) .topbar {
     grid-column: 2;
