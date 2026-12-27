@@ -217,28 +217,19 @@ hr {
 }
 .logo {
   color: var(--text);
-  font-family: var(--display);
-  font-size: 1.75rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  line-height: 1;
-  text-decoration: none;
   display: flex;
   align-items: center;
-  gap: 8px;
   min-height: 44px;
 }
 .logo-mark {
-  width: 52px;
-  height: 24px;
-  fill: none;
-  stroke-width: 34;
+  width: 95px;
+  height: 25px;
 }
 .logo-you {
-  stroke: var(--accent);
+  fill: var(--accent);
 }
 .logo-partner {
-  stroke: currentColor;
+  fill: currentColor;
 }
 .header-context {
   font-size: 0.8rem;
