@@ -6,6 +6,7 @@ export const escape = (value) =>
         char
       ],
   );
+export const highFiveText = "High Five! 🙌";
 export const localDay = (date = new Date()) =>
   [
     date.getFullYear(),

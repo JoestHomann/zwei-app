@@ -390,13 +390,32 @@ export function openStore(
           day(b.date),
         );
       } else if (path === "/api/encouragements" && verb === "POST") {
+        const pid = requirePair(pairId);
+        const message = text(b.text, 280);
+        const timestamp = Date.now();
+        const recent = one(
+          "SELECT COUNT(*) AS count,MAX(date) AS latest FROM encouragements WHERE pair_id=? AND user_id=? AND date>=?",
+          pid,
+          uid,
+          new Date(timestamp - 864e5).toISOString(),
+        );
+        if (recent.count >= 10)
+          fail(
+            429,
+            "Du hast heute schon viele Ermutigungen gesendet. Versuche es später erneut.",
+          );
+        if (recent.latest && Date.parse(recent.latest) > timestamp - 30000)
+          fail(
+            429,
+            "Warte bitte einen Moment, bevor du erneut eine Ermutigung sendest.",
+          );
         run(
           "INSERT INTO encouragements VALUES(?,?,?,?,?)",
           id(),
-          requirePair(pairId),
+          pid,
           uid,
-          text(b.text, 280),
-          now(),
+          message,
+          new Date(timestamp).toISOString(),
         );
       } else if (path === "/api/dates" && verb === "POST") {
         run(

@@ -1,5 +1,6 @@
 import {
   escape as e,
+  highFiveText,
   localDay,
   asDay,
   asLocal,
@@ -202,6 +203,18 @@ function connectedCard(d) {
     `<div class="row"><span class="big">${count} <small>von ${target ?? 7}</small></span>${pill(target ? "Euer Ziel" : "Kein Tagesziel")}</div><div class="week-dots" role="img" aria-label="${e(days.map((day, i) => ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i] + ": " + (day.connected ? "beide verbunden" : "noch offen")).join(", "))}">${days.map((day, i) => `<span><b class="${day.connected ? "connected" : ""}">${day.connected ? "✓" : "·"}</b>${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i]}</span>`).join("")}</div><p class="subtext">Ein Tag zählt, wenn beide eine Aktivität oder einen kleinen Schritt ausdrücklich teilen. Keine Gewichtsvergleiche, kein Muss.</p>${days.some((x) => x.day === localDay() && x.connected) ? '<p class="tag">Heute verbunden!</p>' : ""}`,
   );
 }
+function highFiveCard(d) {
+  const incoming = d.encouragements.find(
+    (signal) => signal.ownerId === d.pair.partner.id,
+  );
+  return card(
+    "Ein High Five für euch",
+    (incoming
+      ? `<p class="subtext">Letztes Zeichen von ${e(d.pair.partner.name)}</p><p><strong>${e(incoming.text)}</strong><br><span class="small">${e(asLocal(incoming.date))}</span></p>`
+      : `<p class="subtext">Zeig ${e(d.pair.partner.name)}, dass du an eure kleinen Erfolge denkst.</p>`) +
+      `<div class="actions">${button("High Five senden", "high-five", "primary full")}</div>`,
+  );
+}
 export function today(d) {
   const my = weeklyMinutes(d.activityTotals ?? d.workouts, {
       ownerId: d.me.id,
@@ -237,6 +250,7 @@ export function today(d) {
     personalProgress(d, my) +
     card("Heute bewegt?", workoutForm(d)) +
     routineCard(d) +
+    (d.pair ? highFiveCard(d) : "") +
     (d.pair ? connectedCard(d) : "") +
     (d.pair?.journey
       ? card(
@@ -588,7 +602,7 @@ export function together(d) {
       `<p class="subtext">Auch eine Nachricht kann viel bewegen.</p>` +
         form(
           "encouragement",
-          `<label>Signal wählen<select name="text"><option>Ich bin stolz auf dich!</option><option>Du schaffst das.</option><option>High Five! 🙌</option><option>Ich denke an dich.</option></select></label>` +
+          `<label>Signal wählen<select name="text"><option>Ich bin stolz auf dich!</option><option>Du schaffst das.</option><option>${e(highFiveText)}</option><option>Ich denke an dich.</option></select></label>` +
             submit("Ermutigung senden"),
         ) +
         list(

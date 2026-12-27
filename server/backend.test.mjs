@@ -561,12 +561,34 @@ test("actual HTTP couple flows and privacy", async (t) => {
     200,
   );
   assert.equal((await b.dashboard()).meals.length, 0);
+  assert.equal(
+    (await a.request("/api/encouragements", { text: "High Five! 🙌" })).status,
+    200,
+  );
+  assert.equal(
+    (await a.request("/api/encouragements", { text: "High Five! 🙌" })).status,
+    429,
+  );
+  const signals = (await b.dashboard()).encouragements;
+  assert.equal(signals.length, 1);
+  assert.equal(signals[0].ownerId, da.me.id);
+  assert.equal(signals[0].text, "High Five! 🙌");
+  assert.equal(
+    (await b.request("/api/encouragements", { text: "Du schaffst das." }))
+      .status,
+    200,
+  );
+  assert.equal((await a.dashboard()).encouragements.length, 2);
   const own = await a.request("/api/export");
   assert.equal(own.data.weights.length, 1);
   assert.equal(own.data.workouts.length, 2);
   assert.equal(own.data.weightGoalKg, 84.5);
   assert.equal(own.data.personalGoalMinutes, 90);
   assert.equal(own.data.personalGoalShared, true);
+  assert.deepEqual(
+    own.data.encouragements.map((signal) => signal.text),
+    ["High Five! 🙌"],
+  );
   assert.equal((await b.request("/api/export")).data.weightGoalKg, null);
   assert.equal((await a.request("/api/pair/disconnect", {})).status, 200);
   assert.equal(
@@ -575,6 +597,7 @@ test("actual HTTP couple flows and privacy", async (t) => {
   );
   assert.equal((await b.dashboard()).pair, null);
   assert.equal((await b.dashboard()).workouts.length, 0);
+  assert.equal((await b.dashboard()).encouragements.length, 0);
   assert.equal((await a.dashboard()).workouts.length, 2);
   assert.equal(
     (await a.dashboard()).workouts.every((x) => !x.shared),
@@ -604,6 +627,7 @@ test("actual HTTP couple flows and privacy", async (t) => {
   assert.equal((await c.dashboard()).pair.connectedDays.length, 0);
   assert.equal((await c.dashboard()).pair.partner.sharedGoalMinutes, null);
   assert.equal((await c.dashboard()).pair.goalMinutes, null);
+  assert.equal((await c.dashboard()).encouragements.length, 0);
   await a.dashboard();
   assert.equal(
     (await a.request("/api/account/delete", { password: "wrong" })).status,

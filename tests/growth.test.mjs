@@ -187,3 +187,59 @@ test("legacy personal and team goals survive migration without being shared", ()
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("encouragement daily limit applies only to the current sender and pair", () => {
+  const dir = mkdtempSync(join(tmpdir(), "zwei-signal-limit-"));
+  const path = join(dir, "limit.sqlite");
+  const store = openStore(path);
+  let db;
+  try {
+    const register = (name) =>
+      store.authenticate(
+        store.register({
+          name,
+          email: `${name}@example.invalid`,
+          password: "test-password-123",
+        }),
+      );
+    const a = register("A");
+    const b = register("B");
+    const invite = store.mutate(a, a, "none", "/api/pair/invite", "POST", {});
+    store.mutate(b, b, "none", "/api/pair/join", "POST", { code: invite.code });
+    const pair = store.dashboard(a).pair.id;
+    db = new DatabaseSync(path);
+    const insert = db.prepare("INSERT INTO encouragements VALUES(?,?,?,?,?)");
+    for (let i = 0; i < 10; i++)
+      insert.run(
+        `signal-${i}`,
+        pair,
+        a,
+        "High Five! 🙌",
+        new Date(Date.now() - (i + 2) * 60000).toISOString(),
+      );
+    assert.throws(
+      () =>
+        store.mutate(a, a, pair, "/api/encouragements", "POST", {
+          text: "High Five! 🙌",
+        }),
+      { status: 429 },
+    );
+    assert.equal(store.dashboard(b).encouragements.length, 10);
+    store.mutate(b, b, pair, "/api/encouragements", "POST", {
+      text: "High Five! 🙌",
+    });
+    assert.equal(store.dashboard(a).encouragements.length, 11);
+    db.prepare("UPDATE encouragements SET date=? WHERE id=?").run(
+      new Date(Date.now() - 25 * 3600000).toISOString(),
+      "signal-9",
+    );
+    store.mutate(a, a, pair, "/api/encouragements", "POST", {
+      text: "High Five! 🙌",
+    });
+    assert.equal(store.dashboard(b).encouragements.length, 12);
+  } finally {
+    db?.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

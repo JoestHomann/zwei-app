@@ -90,6 +90,26 @@ test("weekly goal displays actual percentages and a partner's explicitly shared 
   assert.match(profile(paired), /name="kg"[^>]+value="84\.5"/);
   assert.doesNotMatch(together(paired), /84[,.]5 kg/);
 });
+test("Today offers High Five only when paired and displays the latest incoming signal safely", () => {
+  assert.doesNotMatch(today(d), /data-action="high-five"/);
+  const paired = {
+    ...d,
+    pair: { id: "p", partner: { id: "b", name: "B" } },
+    encouragements: [
+      { ownerId: "a", text: "Own greeting", date: "2026-12-27T12:00:00.000Z" },
+      { ownerId: "b", text: "<High Five>", date: "2026-12-27T11:00:00.000Z" },
+      {
+        ownerId: "b",
+        text: "Older greeting",
+        date: "2026-12-27T10:00:00.000Z",
+      },
+    ],
+  };
+  const home = today(paired);
+  assert.match(home, /data-action="high-five"/);
+  assert.match(home, /&lt;High Five&gt;/);
+  assert.doesNotMatch(home, /Own greeting|Older greeting|<High Five>/);
+});
 test("workout history filters and prefills only the account owner's editable entries", () => {
   const date = localDay();
   const history = {

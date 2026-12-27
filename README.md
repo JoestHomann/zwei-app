@@ -28,7 +28,7 @@ ZWEI ist in diesem Paket eine installierbare Progressive Web App mit echter serv
 - Freiwilliges, ausschließlich privates Gewichtsziel und bearbeitbarer Anzeigename im Profil.
 - Sport-Dates mit Vorlagen, Vorschlag/erneuter Bestätigung nach Änderung, Bereitschaftssignal, getrenntem Abschluss, lokalem Timer und Kalenderdatei.
 - Koch-Dates mit Rezept-/Einkaufsnotiz sowie separaten Teilnahmezuständen.
-- Gemeinsame Check-ins und positive unterstützende Botschaften.
+- Gemeinsame Check-ins und positive unterstützende Botschaften, mit direktem High Five auf der Startseite und Sendelimit.
 - Datenschutz: geteilte Aktivitäten widerrufbar; kein Zugriff auf Gewicht des Partners; Datenexport des eigenen Kontos. Passwortbestätigte Kontolöschung.
 
 ## Server-Konfiguration

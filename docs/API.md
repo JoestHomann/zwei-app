@@ -30,7 +30,7 @@ Alle Endpunkte sind same-origin unter `/api`. POST mit JSON (`Content-Type: appl
 - `POST /weights`: `{kg,date}`, privat. `DELETE /weights/:id` nur Eigentümer. Keine automatische Gewichtsvorgabe.
 - `POST /routines`: `{kind,date,checked,shared}` mit `kind=movement|food|rest`. Teilen setzt `checked=true` und bestehende Bindung voraus. Abwählen oder Widerruf entfernt gemeinsame Sichtbarkeit.
 - `POST /checkins`: `{mood,date}`; bewusst geteiltes freiwilliges Signal.
-- `POST /encouragements`: `{text}`; sichtbarer in-App-Text, keine externe Push-Nachricht.
+- `POST /encouragements`: `{text}`; dauerhaftes, im aktuellen Paar sichtbares In-App-Signal. High Five verwendet `High Five! 🙌`. Pro Sender und aktueller Paarbindung maximal ein Signal je 30 Sekunden und zehn innerhalb von 24 Stunden, sonst 429 ohne zusätzlichen Eintrag. Keine externe Push-Nachricht.
 
 ## Sport-Dates
 - `POST /dates`: `{title,date,minutes}`, Termin als kanonischer UTC-ISO-String (`YYYY-MM-DDTHH:mm:ss.sssZ`). Minuten 1..240. Anlegen → `proposed`.

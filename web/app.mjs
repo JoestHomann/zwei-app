@@ -1,6 +1,6 @@
 import { calendarEvent } from "./calendar.mjs";
 import { request, ApiError } from "./api.mjs";
-import { escape, localDay, safeTab } from "./domain.mjs";
+import { escape, highFiveText, localDay, safeTab } from "./domain.mjs";
 import {
   auth,
   nav,
@@ -483,6 +483,11 @@ main.addEventListener("click", async (event) => {
     return;
   }
   if (!data) return;
+  if (action === "high-five" && data.pair)
+    return mutate("/encouragements", {
+      body: { text: highFiveText },
+      success: "High Five gesendet! 🙌",
+    });
   if (action === "edit-workout") {
     if (!data.workouts.some((w) => w.id === id && w.ownerId === data.me.id))
       return;
