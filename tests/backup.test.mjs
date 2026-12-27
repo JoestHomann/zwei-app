@@ -24,8 +24,8 @@ test("online backup is a separate verified snapshot; no overwrite", async () => 
     } finally {
       copy.close();
     }
-    await assert.rejects(makeBackup(source, target), /existiert/);
-    await assert.rejects(makeBackup(source, source), /verschieden/);
+    await assert.rejects(makeBackup(source, target), /already exists/);
+    await assert.rejects(makeBackup(source, source), /different/);
   } finally {
     db.close();
     rmSync(dir, { recursive: true, force: true });

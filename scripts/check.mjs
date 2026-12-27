@@ -17,4 +17,4 @@ for (const path of roots.flatMap((root) => Array.from(walk(root)))) {
   if (result.status !== 0) process.exit(1);
   total++;
 }
-console.log(`Syntaxprüfung: ${total} Dateien erfolgreich.`);
+console.log(`Syntax check: ${total} files passed.`);

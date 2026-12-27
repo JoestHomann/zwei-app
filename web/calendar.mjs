@@ -33,12 +33,12 @@ export function calendarEvent(date, now = new Date()) {
     date.minutes <= 0 ||
     typeof date.id !== "string"
   )
-    throw new Error("Bestätigter Termin erforderlich.");
+    throw new Error("A confirmed date is required.");
   const end = new Date(Date.parse(date.date) + date.minutes * 60000);
   return [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//ZWEI//Sport-Date//DE",
+    "PRODID:-//ZWEI//Workout Date//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",
@@ -47,7 +47,7 @@ export function calendarEvent(date, now = new Date()) {
     "DTSTART:" + stamp(date.date),
     "DTEND:" + stamp(end),
     "SUMMARY:" + escapeText(date.title),
-    "DESCRIPTION:Sport-Date geplant mit ZWEI.",
+    "DESCRIPTION:Workout date planned with ZWEI.",
     "END:VEVENT",
     "END:VCALENDAR",
     "",

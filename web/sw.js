@@ -1,5 +1,5 @@
 /* Only immutable application shell files. Never handle or cache API responses. */
-const CACHE = "zwei-shell-v6";
+const CACHE = "zwei-shell-v7";
 const ASSETS = [
   "/",
   "/index.html",

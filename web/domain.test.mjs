@@ -5,6 +5,7 @@ import {
   weeklyMinutes,
   activityTrend,
   localDay,
+  asDay,
   percent,
   goalPercentage,
   safeTab,
@@ -37,6 +38,7 @@ test("percent bounded and safe routes", () => {
   assert.equal(percent(2, 0), 0);
   assert.equal(safeTab("#x"), "today");
   assert.equal(localDay(new Date(2026, 11, 27)), "2026-12-27");
+  assert.equal(asDay("2026-03-15"), "15 Mar");
 });
 
 test("connected days use unique civil dates within the current Monday–Sunday week", async () => {

@@ -17,13 +17,13 @@ export const asLocal = (iso) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? ""
-    : d.toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
+    : d.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 };
 export const asDay = (iso) => {
   const d = new Date(String(iso).slice(0, 10) + "T12:00:00");
   return Number.isNaN(d.getTime())
     ? ""
-    : d.toLocaleDateString("de-DE", { day: "numeric", month: "short" });
+    : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 };
 export function weekStart(date = new Date()) {
   const d = new Date(date);

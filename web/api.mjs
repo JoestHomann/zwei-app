@@ -35,7 +35,7 @@ export async function request(
         result = JSON.parse(raw);
       } catch {
         throw new ApiError(
-          "Die Server-Antwort konnte nicht gelesen werden.",
+          "The server response could not be read.",
           response.status,
         );
       }
@@ -44,14 +44,14 @@ export async function request(
       throw new ApiError(
         typeof result.error === "string"
           ? result.error
-          : "Die Anfrage konnte nicht gespeichert werden.",
+          : "The request could not be saved.",
         response.status,
       );
     return result;
   } catch (err) {
     if (err instanceof ApiError) throw err;
     throw new ApiError(
-      "Keine sichere Verbindung. Bitte erneut laden. Eingaben werden nicht automatisch wiederholt.",
+      "No secure connection. Please reload. Your input will not be submitted again automatically.",
     );
   } finally {
     clearTimeout(timer);

@@ -48,11 +48,11 @@ export function openStore(
   const ensureContext = (uid, actor, pairHeader) => {
     const pairId = getPair(uid);
     if (actor !== uid || pairHeader !== (pairId ?? "none"))
-      fail(409, "Konto oder Verbindung geändert. Bitte neu laden.");
+      fail(409, "Account or pairing changed. Please reload.");
     return pairId;
   };
   const requirePair = (pairId) => {
-    if (!pairId) fail(409, "Bitte zuerst verbinden");
+    if (!pairId) fail(409, "Connect with a partner first");
     return pairId;
   };
   const user = (value) =>
@@ -208,18 +208,18 @@ export function openStore(
           !account ||
           !matching(hashPassword(b.password, account.salt), account.hash)
         )
-          fail(403, "Passwort falsch");
+          fail(403, "Incorrect password");
         if (pairId) run("DELETE FROM pairs WHERE id=?", pairId);
         run("DELETE FROM users WHERE id=?", uid);
       } else if (path === "/api/pair/invite" && verb === "POST") {
-        if (pairId) fail(409, "Bereits verbunden");
+        if (pairId) fail(409, "Already paired");
         const code = randomBytes(8).toString("hex").toUpperCase(),
           expiresAt = new Date(Date.now() + 24 * 3600000).toISOString();
         run("DELETE FROM invites WHERE user_id=? OR expires_at<=?", uid, now());
         run("INSERT INTO invites VALUES (?,?,?)", sha(code), uid, expiresAt);
         result = { code, expiresAt, invite: { code, expiresAt } };
       } else if (path === "/api/pair/join" && verb === "POST") {
-        if (pairId) fail(409, "Bereits verbunden");
+        if (pairId) fail(409, "Already paired");
         const code = text(b.code, 64).replace(/\s|-/g, "").toUpperCase();
         const invite = one(
           "SELECT user_id FROM invites WHERE digest=? AND expires_at>?",
@@ -227,7 +227,7 @@ export function openStore(
           now(),
         );
         if (!invite || invite.user_id === uid || getPair(invite.user_id))
-          fail(409, "Einladung ungültig oder abgelaufen");
+          fail(409, "Invitation is invalid or expired");
         const pid = id();
         run("INSERT INTO pairs(id,goal_enabled) VALUES(?,0)", pid);
         run(
@@ -283,7 +283,7 @@ export function openStore(
             current.personalGoalMinutes !== b.expected.minutes ||
             current.personalGoalShared !== b.expected.shared
           )
-            fail(409, "Persönliches Ziel wurde geändert. Bitte neu laden.");
+            fail(409, "Your personal goal has changed. Please reload.");
         }
         const minutes = b.minutes == null ? null : number(b.minutes, 1, 10080);
         habitStore.setPersonalGoal(
@@ -332,7 +332,7 @@ export function openStore(
           workoutId,
           uid,
         );
-        if (!current) fail(404, "Eintrag nicht gefunden");
+        if (!current) fail(404, "Entry not found");
         if (Object.hasOwn(b, "shared")) {
           validate(typeof b.shared === "boolean");
           run(
@@ -355,7 +355,7 @@ export function openStore(
             current.date !== b.expected.date ||
             Boolean(current.shared) !== b.expected.shared
           )
-            fail(409, "Aktivität wurde geändert. Bitte neu laden.");
+            fail(409, "The activity has changed. Please reload.");
           run(
             "UPDATE workouts SET kind=?,minutes=?,date=? WHERE id=? AND user_id=?",
             text(b.kind, 80),
@@ -373,7 +373,7 @@ export function openStore(
             uid,
           ).changes
         )
-          fail(404, "Eintrag nicht gefunden");
+          fail(404, "Entry not found");
       } else if (path === "/api/weights" && verb === "POST") {
         run(
           "INSERT INTO weights VALUES(?,?,?,?)",
@@ -390,7 +390,7 @@ export function openStore(
             uid,
           ).changes
         )
-          fail(404, "Eintrag nicht gefunden");
+          fail(404, "Entry not found");
       } else if (path === "/api/checkins" && verb === "POST") {
         run(
           "INSERT INTO checkins VALUES(?,?,?,?,?) ON CONFLICT(pair_id,user_id,date) DO UPDATE SET mood=excluded.mood",
@@ -413,12 +413,12 @@ export function openStore(
         if (recent.count >= 10)
           fail(
             429,
-            "Du hast heute schon viele Ermutigungen gesendet. Versuche es später erneut.",
+            "You have sent several encouragements today. Please try again later.",
           );
         if (recent.latest && Date.parse(recent.latest) > timestamp - 30000)
           fail(
             429,
-            "Warte bitte einen Moment, bevor du erneut eine Ermutigung sendest.",
+            "Please wait a moment before sending another encouragement.",
           );
         run(
           "INSERT INTO encouragements VALUES(?,?,?,?,?)",
@@ -446,24 +446,24 @@ export function openStore(
             did,
             requirePair(pairId),
           );
-        if (!d) fail(404, "Sport-Date nicht gefunden");
+        if (!d) fail(404, "Workout date not found");
         if (
           b.expectedDate !== d.date ||
           b.expectedRevision !== d.schedule_revision
         )
-          fail(409, "Termin wurde geändert. Bitte neu laden.");
+          fail(409, "The date has changed. Please reload.");
         const completed = one(
           "SELECT count(*) AS n FROM participation WHERE date_id=? AND completed=1",
           did,
         ).n;
         if (b.action === "reschedule") {
           if (completed || !["proposed", "accepted"].includes(d.status))
-            fail(409, "Aktion nicht verfügbar");
+            fail(409, "Action unavailable");
           const newDate = instant(b.date);
           const minutes = number(b.minutes, 1, 240);
           validate(
             newDate !== d.date || minutes !== d.minutes,
-            "Termin unverändert",
+            "The date is unchanged",
           );
           run(
             "UPDATE dates SET creator_id=?,date=?,minutes=?,status='proposed',schedule_revision=schedule_revision+1 WHERE id=?",
@@ -475,7 +475,7 @@ export function openStore(
           run("DELETE FROM participation WHERE date_id=?", did);
         } else if (b.action === "accept" || b.action === "decline") {
           if (d.creator_id === uid || d.status !== "proposed")
-            fail(409, "Aktion nicht verfügbar");
+            fail(409, "Action unavailable");
           run(
             "UPDATE dates SET status=? WHERE id=?",
             b.action === "accept" ? "accepted" : "declined",
@@ -483,11 +483,11 @@ export function openStore(
           );
         } else if (b.action === "cancel") {
           if (completed || !["proposed", "accepted"].includes(d.status))
-            fail(409, "Aktion nicht verfügbar");
+            fail(409, "Action unavailable");
           run("UPDATE dates SET status='cancelled' WHERE id=?", did);
           run("DELETE FROM participation WHERE date_id=?", did);
         } else if (["ready", "unready", "complete"].includes(b.action)) {
-          if (d.status !== "accepted") fail(409, "Aktion nicht verfügbar");
+          if (d.status !== "accepted") fail(409, "Action unavailable");
           if (b.action === "complete") {
             run(
               "INSERT INTO participation VALUES(?,?,1,NULL) ON CONFLICT(date_id,user_id) DO UPDATE SET completed=1,ready_until=NULL",
@@ -509,12 +509,12 @@ export function openStore(
                 uid,
               )?.completed
             )
-              fail(409, "Bereits abgeschlossen");
+              fail(409, "Already completed");
             if (
               b.action === "ready" &&
               new Date(d.date).getTime() + d.minutes * 60000 < Date.now()
             )
-              fail(409, "Sport-Date liegt zurück");
+              fail(409, "The workout date has passed");
             run(
               "INSERT INTO participation VALUES(?,?,0,?) ON CONFLICT(date_id,user_id) DO UPDATE SET ready_until=excluded.ready_until",
               did,
@@ -524,7 +524,7 @@ export function openStore(
                 : null,
             );
           }
-        } else fail(400, "Unbekannte Aktion");
+        } else fail(400, "Unknown action");
       } else if (path === "/api/meals" && verb === "POST") {
         const mid = id();
         run(
@@ -552,7 +552,7 @@ export function openStore(
             uid,
           ).changes
         )
-          fail(404, "Koch-Date nicht gefunden");
+          fail(404, "Cooking date not found");
       } else if (path.startsWith("/api/meals/") && verb === "POST") {
         const mid = path.split("/").at(-1);
         if (
@@ -562,7 +562,7 @@ export function openStore(
             requirePair(pairId),
           )
         )
-          fail(404, "Koch-Date nicht gefunden");
+          fail(404, "Cooking date not found");
         validate(
           ["planned", "cooked", "skipped", "undecided"].includes(b.state),
         );
@@ -572,14 +572,14 @@ export function openStore(
           uid,
         );
         if (b.expectedRevision !== (current?.revision ?? 0))
-          fail(409, "Deine Teilnahme wurde geändert. Bitte neu laden.");
+          fail(409, "Your participation has changed. Please reload.");
         run(
           "INSERT INTO meal_state(meal_id,user_id,state,revision) VALUES(?,?,?,1) ON CONFLICT(meal_id,user_id) DO UPDATE SET state=excluded.state,revision=meal_state.revision+1",
           mid,
           uid,
           b.state,
         );
-      } else fail(404, "Aktion nicht gefunden");
+      } else fail(404, "Action not found");
       return result;
     });
   }
