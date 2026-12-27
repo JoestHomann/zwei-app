@@ -38,7 +38,7 @@ export function accountMessage(origin, delivery) {
   };
 }
 
-export function createSmtpMailer(env) {
+function smtpTransport(env) {
   const host = env.ZWEI_SMTP_HOST;
   const port = Number(env.ZWEI_SMTP_PORT ?? "587");
   const user = env.ZWEI_SMTP_USER;
@@ -69,6 +69,10 @@ export function createSmtpMailer(env) {
     disableFileAccess: true,
     disableUrlAccess: true,
   });
+  return { transport, from };
+}
+export function createSmtpMailer(env) {
+  const { transport, from } = smtpTransport(env);
   return (message) =>
     transport.sendMail({
       from: { name: "ZWEI", address: from },
@@ -79,4 +83,12 @@ export function createSmtpMailer(env) {
       disableFileAccess: true,
       disableUrlAccess: true,
     });
+}
+export async function verifySmtp(env) {
+  const { transport } = smtpTransport(env);
+  try {
+    await transport.verify();
+  } finally {
+    transport.close();
+  }
 }

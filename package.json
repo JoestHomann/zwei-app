@@ -11,6 +11,8 @@
     "test": "node --test",
     "check": "npm run format:check && node scripts/check.mjs && node --test",
     "backup": "node scripts/backup.mjs",
+    "deploy:verify": "node scripts/verify-deployment.mjs",
+    "deploy:verify-smtp": "node scripts/verify-smtp.mjs",
     "dev": "node scripts/qa-preview.mjs",
     "package": "node scripts/package.mjs",
     "format": "prettier --write \"{server,web,scripts,tests}/**/*.{mjs,js,css,html,json,webmanifest}\"",

@@ -1,0 +1,16 @@
+**
+!package.json
+!package-lock.json
+!server/
+!server/**
+!web/
+!web/**
+!scripts/
+!scripts/backup.mjs
+!scripts/verify-deployment.mjs
+!scripts/verify-smtp.mjs
+**/*.test.mjs
+**/.env*
+**/node_modules
+**/*.sqlite*
+**/*.db*
