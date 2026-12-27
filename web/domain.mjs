@@ -7,6 +7,21 @@ export const escape = (value) =>
       ],
   );
 export const highFiveText = "High Five! 🙌";
+export const moodLabels = {
+  good: "I'm feeling good",
+  motivation: "I could use some motivation",
+  together: "I'd love to do something together",
+  support: "I need some support today",
+};
+// Whole days from today to a civil date. Negative for past dates.
+export function daysUntil(iso, now = new Date()) {
+  const [y, m, d] = String(iso).split("-").map(Number);
+  return Math.round(
+    (Date.UTC(y, m - 1, d) -
+      Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) /
+      86400000,
+  );
+}
 export const localDay = (date = new Date()) =>
   [
     date.getFullYear(),
@@ -106,6 +121,13 @@ export function localInstant(value, original = null) {
     ? date.toISOString()
     : null;
 }
+// The same local time in the following weeks, also across a clock change.
+export const weeklyRepeats = (iso, weeks) =>
+  Array.from({ length: Math.max(0, weeks - 1) }, (_, i) => {
+    const date = new Date(iso);
+    date.setDate(date.getDate() + 7 * (i + 1));
+    return date.toISOString();
+  });
 export function scheduleTimes(
   value,
   partnerZone,

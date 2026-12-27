@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openStore } from "../server/store.mjs";
 import { estimateKcal, weekOf } from "../server/goals.mjs";
-import { feed, feedItems, reportedGoals } from "../web/feed.mjs";
+import { feed, feedItems, weekReview } from "../web/feed.mjs";
 import { localDay, weekStart } from "../web/domain.mjs";
 import {
   mealNutrition,
@@ -168,12 +168,8 @@ const workout = (extra) => ({
 test("a partner learns that a goal was reached without any private value", (t) => {
   const { a, b } = setup(t);
   a.send("/weights", { kg: 80, date: day });
-  a.send("/exercise-goal", { kcal: 500, shared: true });
   a.send("/personal-goal", { minutes: 60, shared: false, resultShared: true });
-  assert.deepEqual(b.view().pair.partner.reportedGoals, [
-    "activity",
-    "exercise",
-  ]);
+  assert.equal(b.view().pair.partner.reportsGoal, true);
   assert.deepEqual(b.view().goalResults, []);
 
   a.send("/workouts", workout());
@@ -182,13 +178,10 @@ test("a partner learns that a goal was reached without any private value", (t) =
   const seen = b.view();
   assert.deepEqual(
     seen.goalResults.map((x) => [x.ownerId, x.kind, x.week]),
-    [
-      [a.id, "activity", weekOf(day)],
-      [a.id, "exercise", weekOf(day)],
-    ],
+    [[a.id, "activity", weekOf(day)]],
   );
   assert.deepEqual(seen.workouts, []);
-  assert.doesNotMatch(JSON.stringify(seen), /520|kcal":500|"target"/);
+  assert.doesNotMatch(JSON.stringify(seen), /520|"target"/);
 
   // A shared activity does not carry its calories either.
   a.send("/workouts/" + a.view().workouts[0].id, { shared: true });
@@ -202,7 +195,7 @@ test("results follow corrections, goal changes and the sharing choice", (t) => {
   a.send("/workouts", workout());
   assert.equal(a.view().goalResults.length, 1);
   assert.deepEqual(b.view().goalResults, []);
-  assert.deepEqual(b.view().pair.partner.reportedGoals, []);
+  assert.equal(b.view().pair.partner.reportsGoal, false);
   goal({ minutes: 50, resultShared: true });
   assert.equal(b.view().goalResults.length, 1);
   goal({ minutes: 90 });
@@ -235,17 +228,17 @@ test("results follow corrections, goal changes and the sharing choice", (t) => {
   a.send("/pair/disconnect");
   connect(a, c);
   assert.deepEqual(c.view().goalResults, []);
-  assert.deepEqual(c.view().pair.partner.reportedGoals, []);
+  assert.equal(c.view().pair.partner.reportsGoal, false);
   assert.equal(a.view().me.activityResultShared, false);
 });
 
 test("old entries do not announce goals and entered calories win", (t) => {
   const { a } = setup(t);
-  a.send("/exercise-goal", { kcal: 300, shared: false });
+  a.send("/personal-goal", { minutes: 60, shared: false });
   const old = new Date(Date.now() - 40 * 864e5).toISOString().slice(0, 10);
   a.send("/workouts", workout({ date: old, kcal: 900 }));
-  a.send("/workouts", workout());
   assert.deepEqual(a.view().goalResults, []);
+  a.send("/workouts", workout());
   assert.equal(a.view().workouts[0].kcal, null);
   // The first weight makes the estimate possible afterwards.
   a.send("/weights", { kg: 60, date: day });
@@ -292,7 +285,7 @@ const data = {
   me: { id: "a", name: "Alex" },
   pair: {
     id: "p",
-    partner: { id: "b", name: "Sam", reportedGoals: ["activity", "exercise"] },
+    partner: { id: "b", name: "Sam", reportsGoal: true },
   },
   workouts: [
     { id: "w1", ownerId: "a", kind: "Secret", minutes: 5, date: now },
@@ -343,13 +336,11 @@ test("the feed shows shared meals, goals and activities as posts", () => {
     feedItems(data).map((x) => x.type),
     ["meal", "goal", "workout"],
   );
-  const html = feed(data, 10);
+  const html = feed(data);
   assert.match(html, /data-photo="x"[^>]*alt="Photo of &lt;i&gt;Soup/);
   assert.match(html, /420 <small>kcal/);
   assert.match(html, /Protein[\s\S]*Fat/);
   assert.doesNotMatch(html, /Secret|<b>|Carbs/);
-  assert.match(reportedGoals(data), /activity goal[\s\S]*✓ Reached/);
-  assert.match(reportedGoals(data), /calorie goal[\s\S]*On the way/);
   assert.match(today(data), /&lt;i&gt;Soup/);
   assert.match(
     feed({ ...data, workouts: [], mealPosts: [], goalResults: [] }),
@@ -386,4 +377,249 @@ test("the feed separates today from earlier posts across time zones", () => {
   assert.doesNotMatch(feed(current), /Earlier posts|Nothing shared/);
   const old = feed(post("2020-01-01", "2020-01-01T10:00:00.000Z"));
   assert.match(old, /Nothing shared yet today[\s\S]*Earlier posts \(1\)/);
+});
+
+const seriesDates = (first, count) =>
+  Array.from({ length: count }, (_, i) =>
+    new Date(first + i * 7 * 864e5).toISOString(),
+  );
+const answer = (date, action, extra = {}) => [
+  "/dates/" + date.id,
+  {
+    action,
+    expectedDate: date.date,
+    expectedRevision: date.scheduleRevision,
+    ...extra,
+  },
+];
+
+test("reactions and replies need a post that is shared with the pair", (t) => {
+  const { a, b, c } = setup(t);
+  a.send("/workouts", workout());
+  const { id } = a.view().workouts[0];
+  const post = { postType: "workout", postId: id };
+  const cheer = { ...post, kind: "highfive", on: true };
+  refused(() => b.send("/reactions", cheer), 404);
+  a.send("/workouts/" + id, { shared: true });
+  refused(() => c.send("/reactions", cheer), 409);
+  refused(() => a.send("/reactions", cheer), 400);
+  refused(() => b.send("/reactions", { ...cheer, kind: "angry" }), 400);
+  refused(() => b.send("/reactions", { ...cheer, postType: "weight" }), 400);
+
+  b.send("/reactions", cheer);
+  b.send("/reactions", cheer);
+  assert.deepEqual(
+    a.view().reactions.map((x) => [x.ownerId, x.postId, x.kind]),
+    [[b.id, id, "highfive"]],
+  );
+  b.send("/reactions", { ...cheer, on: false });
+  assert.deepEqual(a.view().reactions, []);
+
+  const reply = { ...post, kind: "reply", text: "Great!", id: "b".repeat(32) };
+  b.send("/reactions", reply);
+  b.send("/reactions", reply);
+  assert.equal(a.view().reactions.length, 1);
+  refused(() => a.send("/reactions/" + reply.id, {}, "DELETE"), 404);
+  assert.equal(b.export().reactions[0].text, "Great!");
+  assert.deepEqual(a.export().reactions, []);
+
+  // Making the post private ends the conversation about it.
+  a.send("/workouts/" + id, { shared: false });
+  assert.deepEqual(a.view().reactions, []);
+  refused(() => b.send("/reactions", reply), 404);
+});
+
+test("goals, check-ins and messages can be answered, and replies removed", (t) => {
+  const { a, b } = setup(t);
+  a.send("/personal-goal", { minutes: 60, shared: false, resultShared: true });
+  a.send("/workouts", workout());
+  a.send("/checkins", { mood: "support", date: day });
+  a.send("/encouragements", { text: "Miss you" });
+  const seen = b.view();
+  assert.ok(seen.checkins[0].createdAt);
+  for (const [postType, postId] of [
+    ["goal", [a.id, "activity", weekOf(day)].join(":")],
+    ["checkin", seen.checkins[0].id],
+    ["message", seen.encouragements[0].id],
+  ])
+    b.send("/reactions", { postType, postId, kind: "heart", on: true });
+  assert.equal(a.view().reactions.length, 3);
+  b.send("/reactions", {
+    postType: "message",
+    postId: seen.encouragements[0].id,
+    kind: "reply",
+    text: "Me too",
+  });
+  const own = b.view().reactions.find((x) => x.kind === "reply");
+  b.send("/reactions/" + own.id, {}, "DELETE");
+  assert.equal(b.view().reactions.length, 3);
+  b.send("/pair/disconnect");
+  assert.deepEqual(b.view().reactions, []);
+});
+
+test("a weekly date is accepted once and can be cancelled as a whole", (t) => {
+  const { a, b } = setup(t);
+  const [date, ...repeats] = seriesDates(Date.now() + 864e5, 4);
+  const plan = { title: "Run", minutes: 30, date };
+  refused(() => a.send("/dates", { ...plan, repeats: [date] }), 400);
+  refused(
+    () =>
+      a.send("/dates", { ...plan, repeats: seriesDates(Date.now() + 2e9, 12) }),
+    400,
+  );
+  a.send("/dates", { ...plan, repeats });
+  const open = () => b.view().dates.map(({ status }) => status);
+  assert.equal(new Set(b.view().dates.map((x) => x.seriesId)).size, 1);
+  b.send(...answer(b.view().dates[0], "accept", { series: true }));
+  assert.deepEqual(open(), Array(4).fill("accepted"));
+  a.send(...answer(a.view().dates[0], "cancel"));
+  assert.equal(open().filter((x) => x === "cancelled").length, 1);
+  const next = a.view().dates.find((x) => x.status === "accepted");
+  a.send(...answer(next, "cancel", { series: true }));
+  assert.deepEqual(open(), Array(4).fill("cancelled"));
+});
+
+test("an activity completes its date, but not long before it starts", (t) => {
+  const { a, b } = setup(t);
+  const propose = (inMinutes) => {
+    a.send("/dates", {
+      title: "Walk",
+      minutes: 30,
+      date: new Date(Date.now() + inMinutes * 60000).toISOString(),
+    });
+    const date = b.view().dates.find((x) => x.status === "proposed");
+    b.send(...answer(date, "accept"));
+    return date;
+  };
+  const early = propose(120);
+  refused(() => a.send(...answer(early, "complete")), 409);
+  // The recording is kept, even if its date cannot be completed.
+  a.send("/workouts", workout({ dateId: early.id }));
+  assert.equal(a.view().workouts.length, 1);
+  const status = (id) => b.view().dates.find((x) => x.id === id);
+  assert.deepEqual(status(early.id).completedBy, []);
+  const due = propose(5);
+  a.send("/workouts", workout({ dateId: due.id }));
+  assert.deepEqual(status(due.id).completedBy, [a.id]);
+  assert.equal(b.view().workouts.length, 0);
+  b.send("/workouts", workout({ dateId: due.id, shared: true }));
+  assert.equal(status(due.id).status, "completed");
+});
+
+test("a note and a distance can be added without a recording", (t) => {
+  const { a, b } = setup(t);
+  a.send(
+    "/workouts",
+    workout({ shared: true, note: " Rainy ", meters: 5200, minutes: 35 }),
+  );
+  const [seen] = b.view().workouts;
+  assert.deepEqual([seen.note, seen.meters], ["Rainy", 5200]);
+  refused(() => a.send("/workouts", workout({ meters: -1 })), 400);
+  refused(() => a.send("/workouts", workout({ note: "x".repeat(281) })), 400);
+  const edit = {
+    kind: "Running",
+    minutes: 35,
+    date: day,
+    note: "",
+    meters: null,
+    expected: { kind: "Running", minutes: 35, date: day, shared: true },
+  };
+  a.send("/workouts/" + seen.id, edit);
+  assert.deepEqual(
+    [b.view().workouts[0].note, b.view().workouts[0].meters],
+    [null, null],
+  );
+});
+
+test("Today keeps posts since yesterday evening and answers them in place", () => {
+  const now = new Date(2026, 11, 28, 8);
+  const at = (hour) => new Date(2026, 11, 27, hour).toISOString();
+  const run = (id, hour) => ({
+    id,
+    ownerId: "b",
+    kind: id,
+    minutes: 30,
+    date: "2026-12-27",
+    createdAt: at(hour),
+    shared: true,
+  });
+  const morning = {
+    ...data,
+    mealPosts: [],
+    goalResults: [],
+    workouts: [run("Evening run", 20), run("Noon walk", 12)],
+    checkins: [
+      {
+        id: "c1",
+        ownerId: "b",
+        mood: "support",
+        date: "2026-12-27",
+        createdAt: at(22),
+      },
+    ],
+    encouragements: [
+      { id: "e1", ownerId: "a", text: "<b>Hi</b>", date: at(21) },
+    ],
+    reactions: [
+      {
+        id: "r1",
+        ownerId: "a",
+        postType: "workout",
+        postId: "Evening run",
+        kind: "highfive",
+      },
+      {
+        id: "r2",
+        ownerId: "b",
+        postType: "message",
+        postId: "e1",
+        kind: "reply",
+        text: "<Hello>",
+      },
+    ],
+  };
+  const [current, earlier] = feed(morning, now).split("<summary>Earlier");
+  assert.match(current, /I need some support today[\s\S]*&lt;b&gt;Hi/);
+  assert.match(current, /Evening run/);
+  assert.doesNotMatch(current, /Noon walk/);
+  assert.match(earlier, /Noon walk/);
+  assert.match(
+    current,
+    /data-id="workout\|Evening run" data-kind="highfive" aria-pressed="true"/,
+  );
+  assert.match(current, /&lt;Hello&gt;/);
+  // Nobody reacts to their own message, but both can reply to it.
+  assert.doesNotMatch(current, /data-id="message\|e1" data-kind/);
+  assert.match(current, /data-key="message\|e1"/);
+
+  const review = weekReview(morning, now);
+  assert.match(review, /Your week together[\s\S]*>60</);
+  assert.equal(weekReview(morning, new Date(2026, 11, 29, 8)), "");
+});
+
+test("both reached goals become one success of the team", () => {
+  const week = localDay(weekStart());
+  const result = (ownerId, reachedAt) => ({
+    ownerId,
+    kind: "activity",
+    week,
+    date: now,
+    reachedAt,
+    shared: true,
+  });
+  const both = {
+    ...data,
+    goalResults: [
+      result("a", new Date().toISOString()),
+      result("b", new Date().toISOString()),
+    ],
+  };
+  assert.match(feed(both), /You both reached your weekly goal/);
+  assert.doesNotMatch(feed(data), /You both reached/);
+});
+
+test("without a partner Today is a private diary", () => {
+  const solo = { ...data, pair: null };
+  assert.match(today(solo), /Secret/);
+  assert.doesNotMatch(today(solo), /data-action="(react|high-five)"|Reply/);
 });

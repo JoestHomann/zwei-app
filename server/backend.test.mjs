@@ -213,7 +213,6 @@ test("actual HTTP couple flows and privacy", async (t) => {
     Object.hasOwn((await b.dashboard()).pair.partner, "setupComplete"),
     false,
   );
-  assert.equal(da.pair.goalMinutes, null);
   assert.equal(da.pair.goalUpdatedAt, null);
   assert.equal(
     (await c.request("/api/personal-goal", { minutes: 45, shared: true }))
@@ -312,26 +311,23 @@ test("actual HTTP couple flows and privacy", async (t) => {
   );
   assert.equal((await a.dashboard()).me.weightGoalKg, 84.5);
   assert.equal(
-    (await b.request("/api/pair/goal", { goalMinutes: 150, reunionDate: null }))
-      .status,
+    (await b.request("/api/pair/goal", { reunionDate: "2030-01-01" })).status,
     200,
   );
-  assert.equal((await a.dashboard()).pair.goalMinutes, 150);
+  assert.equal((await a.dashboard()).pair.reunionDate, "2030-01-01");
   assert.equal(
     (
       await b.request("/api/pair/goal", {
-        goalMinutes: null,
         reunionDate: null,
       })
     ).status,
     200,
   );
-  assert.equal((await a.dashboard()).pair.goalMinutes, null);
+  assert.equal((await a.dashboard()).pair.reunionDate, null);
   assert.ok((await a.dashboard()).pair.goalUpdatedAt);
   assert.equal(
     (
       await a.request("/api/pair/goal", {
-        goalMinutes: 210,
         reunionDate: null,
         goalDays: 3,
       })
@@ -466,13 +462,7 @@ test("actual HTTP couple flows and privacy", async (t) => {
     400,
   );
 
-  assert.equal(
-    (await a.request("/api/journey", { startDay: date, targetMinutes: 100 }))
-      .status,
-    200,
-  );
   const partner = await b.dashboard();
-  assert.equal(partner.pair.journey.totalMinutes, 30);
   assert.equal(
     (
       await a.request("/api/workouts/" + partner.workouts[0].id, {
@@ -482,7 +472,6 @@ test("actual HTTP couple flows and privacy", async (t) => {
     200,
   );
   assert.equal((await b.dashboard()).workouts.length, 0);
-  assert.equal((await b.dashboard()).pair.journey.totalMinutes, 0);
   assert.equal(
     (
       await a.request("/api/workouts/" + partner.workouts[0].id, {
@@ -538,7 +527,6 @@ test("actual HTTP couple flows and privacy", async (t) => {
   assert.equal(updatedPartner.workouts[0].kind, "Cycling");
   assert.equal(updatedPartner.workouts[0].shared, true);
   assert.equal(updatedPartner.activityTotals[0].minutes, 45);
-  assert.equal(updatedPartner.pair.journey.totalMinutes, 45);
   const editedOwn = await a.dashboard();
   assert.equal(
     editedOwn.activityTotals.reduce((sum, w) => sum + w.minutes, 0),
@@ -612,7 +600,7 @@ test("actual HTTP couple flows and privacy", async (t) => {
     ).status,
     200,
   );
-  const changedDate = new Date(Date.now() + 7200000).toISOString();
+  const changedDate = new Date(Date.now() + 600000).toISOString();
   assert.equal(
     (
       await b.request("/api/dates/" + d.id, {
@@ -649,17 +637,6 @@ test("actual HTTP couple flows and privacy", async (t) => {
   );
   d.date = rescheduled.date;
   d.scheduleRevision = rescheduled.scheduleRevision;
-  assert.equal(
-    (
-      await a.request("/api/dates/" + d.id, {
-        action: "ready",
-        expectedDate: d.date,
-        expectedRevision: d.scheduleRevision,
-      })
-    ).status,
-    200,
-  );
-  assert.equal((await b.dashboard()).dates[0].readyBy.length, 1);
   assert.equal(
     (
       await a.request("/api/dates/" + d.id, {
@@ -791,11 +768,9 @@ test("actual HTTP couple flows and privacy", async (t) => {
   );
   assert.equal((await c.dashboard()).workouts.length, 0);
   assert.equal((await c.dashboard()).routines.length, 0);
-  assert.equal((await c.dashboard()).pair.journey, null);
   assert.equal((await c.dashboard()).pair.connectedDays.length, 0);
   assert.equal((await c.dashboard()).pair.partner.sharedGoalMinutes, null);
   assert.equal((await c.dashboard()).pair.partner.timeZone, null);
-  assert.equal((await c.dashboard()).pair.goalMinutes, null);
   assert.equal((await c.dashboard()).encouragements.length, 0);
   await a.dashboard();
   assert.equal(

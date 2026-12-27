@@ -1,8 +1,8 @@
 import { now } from "./primitives.mjs";
 
-// Weekly goals a person reaches, and the exercise calories behind one of them.
+// Weekly activity goals a person reaches, and the exercise calories of activities.
 // Calories are estimated from the private weight. They are therefore returned to their
-// owner only; a partner learns that a goal was reached, never a calorie value.
+// owner only; a partner learns that a goal was reached, never a private value.
 export function migrateGoals(db) {
   db.exec(`
 CREATE TABLE IF NOT EXISTS workout_energy (
@@ -51,7 +51,6 @@ const shiftDays = (day, count) =>
     .slice(0, 10);
 export const weekOf = (day) =>
   shiftDays(day, -((new Date(day + "T00:00:00Z").getUTCDay() + 6) % 7));
-const kinds = ["activity", "exercise"];
 
 export function goalStore({ query, one, run, personalGoals }) {
   // The weight of that time: the latest entry up to the day, otherwise the first one.
@@ -71,91 +70,67 @@ export function goalStore({ query, one, run, personalGoals }) {
       kcalEstimated: w.kcal == null,
     }));
   }
-  const settings = (uid) =>
-    one(
-      "SELECT exercise_kcal AS kcal,exercise_pair_id AS exercise,activity_pair_id AS activity FROM goal_settings WHERE user_id=?",
-      uid,
-    ) ?? { kcal: null, exercise: null, activity: null };
-  const targets = (uid) => ({
-    activity: personalGoals(uid).personalGoalMinutes,
-    exercise: settings(uid).kcal,
-  });
-  const change = (uid, column, value) =>
+  const sharedWith = (uid) =>
+    one("SELECT activity_pair_id AS id FROM goal_settings WHERE user_id=?", uid)
+      ?.id ?? null;
+  const share = (uid, pairId) => {
     run(
-      `INSERT INTO goal_settings(user_id,${column}) VALUES(?,?)
-       ON CONFLICT(user_id) DO UPDATE SET ${column}=excluded.${column}`,
+      `INSERT INTO goal_settings(user_id,activity_pair_id) VALUES(?,?)
+       ON CONFLICT(user_id) DO UPDATE SET activity_pair_id=excluded.activity_pair_id`,
       uid,
-      value,
+      pairId,
     );
-  const share = (uid, kind, pairId) => {
-    change(uid, `${kind}_pair_id`, pairId);
     if (!pairId)
       run(
-        "UPDATE goal_results SET pair_id=NULL WHERE user_id=? AND kind=?",
+        "UPDATE goal_results SET pair_id=NULL WHERE user_id=? AND kind='activity'",
         uid,
-        kind,
       );
   };
-  // Records or withdraws the results of one week. A result keeps the goal it was
+  // Records or withdraws the result of one week. A result keeps the goal it was
   // reached with unless the goal itself has just been changed.
-  function sync(uid, day, { goalChanged = false, keep = false } = {}) {
+  function sync(uid, day, { goalChanged = false } = {}) {
     const week = weekOf(day);
-    const workouts = withEnergy(
+    const { total, last } = one(
+      "SELECT COALESCE(SUM(minutes),0) AS total,MAX(date) AS last FROM workouts WHERE user_id=? AND date>=? AND date<?",
       uid,
-      query(
-        "SELECT kind,minutes,date,kcal FROM workouts LEFT JOIN workout_energy ON workout_id=id WHERE user_id=? AND date>=? AND date<?",
-        uid,
-        week,
-        shiftDays(week, 7),
-      ),
+      week,
+      shiftDays(week, 7),
     );
-    const sum = (key) => workouts.reduce((n, w) => n + (w[key] ?? 0), 0);
-    const totals = { activity: sum("minutes"), exercise: sum("kcal") };
-    const goals = targets(uid);
-    const sharing = settings(uid);
+    const known = one(
+      "SELECT target FROM goal_results WHERE user_id=? AND kind='activity' AND week=?",
+      uid,
+      week,
+    );
+    const target =
+      known && !goalChanged
+        ? known.target
+        : personalGoals(uid).personalGoalMinutes;
     // Entries added for older weeks do not announce a goal long after the fact.
     const recent = week >= shiftDays(weekOf(now().slice(0, 10)), -7);
-    for (const kind of kinds) {
-      const known = one(
-        "SELECT target FROM goal_results WHERE user_id=? AND kind=? AND week=?",
+    if (target == null || total < target)
+      run(
+        "DELETE FROM goal_results WHERE user_id=? AND kind='activity' AND week=?",
         uid,
-        kind,
         week,
       );
-      const target = known && !goalChanged ? known.target : goals[kind];
-      if (target == null || totals[kind] < target) {
-        if (known && !keep)
-          run(
-            "DELETE FROM goal_results WHERE user_id=? AND kind=? AND week=?",
-            uid,
-            kind,
-            week,
-          );
-      } else if (known) {
-        if (goalChanged)
-          run(
-            "UPDATE goal_results SET target=?,pair_id=? WHERE user_id=? AND kind=? AND week=?",
-            target,
-            sharing[kind],
-            uid,
-            kind,
-            week,
-          );
-      } else if (recent)
-        run(
-          "INSERT INTO goal_results(user_id,kind,week,date,target,reached_at,pair_id) VALUES(?,?,?,?,?,?,?)",
-          uid,
-          kind,
-          week,
-          workouts
-            .map((w) => w.date)
-            .sort()
-            .at(-1),
-          target,
-          now(),
-          sharing[kind],
-        );
-    }
+    else if (known && goalChanged)
+      run(
+        "UPDATE goal_results SET target=?,pair_id=? WHERE user_id=? AND kind='activity' AND week=?",
+        target,
+        sharedWith(uid),
+        uid,
+        week,
+      );
+    else if (!known && recent)
+      run(
+        "INSERT INTO goal_results(user_id,kind,week,date,target,reached_at,pair_id) VALUES(?,'activity',?,?,?,?,?)",
+        uid,
+        week,
+        last,
+        target,
+        now(),
+        sharedWith(uid),
+      );
   }
   const resultFields =
     "user_id AS ownerId,kind,week,date,reached_at AS reachedAt,pair_id IS NOT NULL AS shared";
@@ -163,16 +138,6 @@ export function goalStore({ query, one, run, personalGoals }) {
     withEnergy,
     share,
     sync,
-    // A new weight can only add results. It never takes back an announced goal.
-    syncWeight(uid) {
-      const today = now().slice(0, 10);
-      sync(uid, today, { keep: true });
-      sync(uid, shiftDays(today, -7), { keep: true });
-    },
-    setExerciseGoal(uid, kcal, pairId) {
-      change(uid, "exercise_kcal", kcal);
-      share(uid, "exercise", kcal === null ? null : pairId);
-    },
     setEnergy(workoutId, kcal) {
       if (kcal === null)
         run("DELETE FROM workout_energy WHERE workout_id=?", workoutId);
@@ -183,31 +148,20 @@ export function goalStore({ query, one, run, personalGoals }) {
           kcal,
         );
     },
-    own(uid) {
-      const { kcal, exercise, activity } = settings(uid);
-      return {
-        exerciseGoalKcal: kcal,
-        exerciseGoalShared: Boolean(exercise),
-        activityResultShared: Boolean(activity),
-      };
-    },
-    // Which goals a partner has chosen to report, without their values.
-    reported(uid, pairId) {
-      const sharing = settings(uid);
-      const goals = targets(uid);
-      return kinds.filter(
-        (kind) => sharing[kind] === pairId && goals[kind] != null,
-      );
-    },
+    own: (uid) => ({ activityResultShared: Boolean(sharedWith(uid)) }),
+    // Whether a partner has chosen to report reaching the own goal, without its value.
+    reports: (uid, pairId) =>
+      sharedWith(uid) === pairId &&
+      personalGoals(uid).personalGoalMinutes != null,
     results: (uid, pairId) =>
       query(
-        `SELECT ${resultFields} FROM goal_results WHERE user_id=? OR pair_id=? ORDER BY date DESC,kind LIMIT 200`,
+        `SELECT ${resultFields} FROM goal_results WHERE kind='activity' AND (user_id=? OR pair_id=?) ORDER BY date DESC LIMIT 200`,
         uid,
         pairId,
       ).map((row) => ({ ...row, shared: Boolean(row.shared) })),
     exportResults: (uid) =>
       query(
-        "SELECT kind,week,date,target,reached_at AS reachedAt,pair_id IS NOT NULL AS shared FROM goal_results WHERE user_id=? ORDER BY week DESC,kind",
+        "SELECT kind,week,date,target,reached_at AS reachedAt,pair_id IS NOT NULL AS shared FROM goal_results WHERE user_id=? AND kind='activity' ORDER BY week DESC",
         uid,
       ).map((row) => ({ ...row, shared: Boolean(row.shared) })),
   };

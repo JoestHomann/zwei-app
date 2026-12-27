@@ -129,7 +129,7 @@ test("habit and revision migrations preserve pre-existing data on reopening", ()
   }
 });
 
-test("legacy personal and team goals survive migration without being shared", () => {
+test("legacy personal goals and connected days survive migration without being shared", () => {
   const dir = mkdtempSync(join(tmpdir(), "zwei-goal-migration-"));
   const path = join(dir, "migration.sqlite");
   let store = openStore(path);
@@ -142,7 +142,7 @@ test("legacy personal and team goals survive migration without being shared", ()
     const pair = store.dashboard(a).pair.id;
     store.mutate(a, a, pair, "/api/personal-goal", "POST", { minutes: 90 });
     store.mutate(a, a, pair, "/api/pair/goal", "POST", {
-      goalMinutes: 210,
+      goalDays: 3,
       reunionDate: null,
     });
     store.close();
@@ -161,7 +161,7 @@ test("legacy personal and team goals survive migration without being shared", ()
     assert.equal(before.me.personalGoalMinutes, 90);
     assert.equal(before.me.personalGoalShared, false);
     assert.equal(before.me.weightGoalKg, null);
-    assert.equal(before.pair.goalMinutes, 210);
+    assert.equal(before.pair.goalDays, 3);
     assert.equal(before.pair.goalUpdatedAt, null);
     assert.equal(store.dashboard(b).pair.partner.sharedGoalMinutes, null);
     store.mutate(a, a, pair, "/api/personal-goal", "POST", {

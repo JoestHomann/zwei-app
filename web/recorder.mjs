@@ -121,7 +121,7 @@ export function createRecorder({ root, app, save }) {
       ${located ? `<div class="recorder-stats">${stat("km", "km")}${stat("pace", "/km")}</div><div class="map" data-live-map></div>` : ""}
       ${
         finished
-          ? `<form class="form" data-recorder-form><label>Activity<select name="kind">${recordingKinds.map((option) => `<option${option === kind ? " selected" : ""}>${escape(option)}</option>`).join("")}</select></label>${partner ? `<label class="check"><input type="checkbox" name="shared"${recording.shared ? " checked" : ""}><span>Share with ${escape(partner)}<br><span class="field-hint">Shares type, time and distance. The map stays private.</span></span></label>` : ""}<button class="primary full" type="submit">Save activity</button></form><div class="actions"><button type="button" class="secondary" data-recorder="resume">Continue</button><button type="button" class="danger" data-recorder="discard">Discard</button></div>`
+          ? `<form class="form" data-recorder-form><label>Activity<select name="kind">${recordingKinds.map((option) => `<option${option === kind ? " selected" : ""}>${escape(option)}</option>`).join("")}</select></label>${partner ? `<label class="check"><input type="checkbox" name="shared"${recording.shared ? " checked" : ""}><span>Share with ${escape(partner)}<br><span class="field-hint">Shares type, time, distance and note. The map stays private.</span></span></label>` : ""}<label>Note (optional)<textarea name="note" maxlength="280" placeholder="Rainy, but worth it">${escape(recording.note ?? "")}</textarea></label><button class="primary full" type="submit">Save activity</button></form><div class="actions"><button type="button" class="secondary" data-recorder="resume">Continue</button><button type="button" class="danger" data-recorder="discard">Discard</button></div>`
           : `<div class="recorder-controls"><button type="button" class="secondary" data-recorder="${status === "paused" ? "resume" : "pause"}">${status === "paused" ? "Resume" : "Pause"}</button><button type="button" class="primary" data-recorder="finish">Finish</button></div><p class="note">Keep ZWEI open and the screen on. ${located ? "Distance is not recorded while the screen is locked." : ""}</p>`
       }
     </div>`;
@@ -202,7 +202,7 @@ export function createRecorder({ root, app, save }) {
     saving = true;
     message = "Saving your activity …";
     tick();
-    for (const el of root.querySelectorAll("button,input,select"))
+    for (const el of root.querySelectorAll("button,input,select,textarea"))
       el.disabled = true;
     const kind = values.get("kind");
     const { minutes, track } = finishedTrack(current);
@@ -212,6 +212,8 @@ export function createRecorder({ root, app, save }) {
       minutes,
       shared: values.get("shared") === "on",
       track,
+      note: values.get("note"),
+      dateId: current.dateId,
       startedAt: current.startedAt,
     });
     saving = false;
@@ -220,6 +222,7 @@ export function createRecorder({ root, app, save }) {
     message = problem;
     recording.kind = kind;
     recording.shared = values.get("shared") === "on";
+    recording.note = values.get("note");
     store();
     render();
   });
@@ -237,11 +240,12 @@ export function createRecorder({ root, app, save }) {
   return {
     active: () => Boolean(recording),
     // The partner's name is kept with the recording, so it can be finished offline.
-    start({ actorId, kind, partner = null }) {
+    start({ actorId, kind, partner = null, dateId }) {
       if (recording || !recordingKinds.includes(kind)) return;
       recording = {
         ...newRecording({ id: randomId(), actorId, kind }),
         partner,
+        dateId,
       };
       visible = true;
       store();
@@ -250,7 +254,7 @@ export function createRecorder({ root, app, save }) {
       root.querySelector("h1").focus({ preventScroll: true });
     },
     // Called whenever the signed-in account is known or the view gets locked.
-    sync(actorId, savedIds = null) {
+    sync(actorId, savedIds = null, partner = null) {
       if (!actorId) {
         if (visible) {
           visible = false;
@@ -271,6 +275,8 @@ export function createRecorder({ root, app, save }) {
         if (!recording && stored) store();
       }
       if (!recording) return;
+      // A recording started offline learns the partner once ZWEI is reachable.
+      recording.partner ??= partner;
       if (savedIds?.has(recording.id) && !saving) return clear();
       if (visible) return;
       visible = true;

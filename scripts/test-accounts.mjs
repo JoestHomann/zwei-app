@@ -57,7 +57,6 @@ export async function seedTestAccounts({ url, origin, takeMail }) {
   for (const person of [alex, sam])
     await person.post("/profile/setup", { completed: true });
   await alex.post("/pair/goal", {
-    goalMinutes: 240,
     goalDays: 4,
     reunionDate: civilDay(-24),
   });

@@ -1,5 +1,6 @@
 const actorKey = "zwei-actor-v1";
 const lockKey = "zwei-local-lock-v1";
+const inviteKey = "zwei-invite-v1";
 export const deviceActorKey = "zwei-device-actor-v1";
 
 function read(storage, key) {
@@ -41,6 +42,34 @@ export function createSessionBinding(session, device) {
       // A stale tab must never remove the remembered binding of a newer account.
       if (clearRemembered && actor && read(device, deviceActorKey) === actor)
         write(device, deviceActorKey, null);
+    },
+  };
+}
+
+// Keeps the current invitation code on this device, so that it can still be shared
+// after the app was closed. It is bound to the account that created it.
+export function createInviteKeeper(device) {
+  const forget = () => write(device, inviteKey, null);
+  return {
+    forget,
+    keep: (actorId, { code, expiresAt }) =>
+      write(device, inviteKey, JSON.stringify({ actorId, code, expiresAt })),
+    read(actorId, now = Date.now()) {
+      const stored = read(device, inviteKey);
+      if (!stored) return null;
+      try {
+        const { actorId: owner, code, expiresAt } = JSON.parse(stored);
+        if (
+          owner === actorId &&
+          typeof code === "string" &&
+          Date.parse(expiresAt) > now
+        )
+          return { code, expiresAt };
+      } catch {
+        // An unreadable entry is removed below.
+      }
+      forget();
+      return null;
     },
   };
 }

@@ -2,7 +2,11 @@ import { calendarEvent } from "./calendar.mjs";
 import { deliverFile, shareText } from "./share.mjs";
 import { request, ApiError } from "./api.mjs";
 import { createUpdateWatch, runningVersion } from "./update.mjs";
-import { createSessionBinding, deviceActorKey } from "./session.mjs";
+import {
+  createInviteKeeper,
+  createSessionBinding,
+  deviceActorKey,
+} from "./session.mjs";
 import { createRecorder } from "./recorder.mjs";
 import { createScanner } from "./scanner.mjs";
 import { drawMap } from "./map.mjs";
@@ -23,6 +27,7 @@ import {
   deviceTimeZone,
   localInstant,
   scheduleTimes,
+  weeklyRepeats,
 } from "./domain.mjs";
 import {
   nutritionView,
@@ -48,6 +53,7 @@ import {
   versionStatus,
   versionSummary,
   displaySummary,
+  dateKind,
 } from "./views.mjs";
 import { firstOpenStep, setup, setupSteps } from "./setup.mjs";
 
@@ -104,7 +110,7 @@ const sessionBinding = createSessionBinding(
   () => localStorage,
 );
 const storedActor = sessionBinding.actor;
-const timers = new Map();
+const inviteKeeper = createInviteKeeper(() => localStorage);
 const historyOptions = {
   filter: "all",
   editingId: null,
@@ -372,6 +378,8 @@ let setupStep = null;
 // Unknown until the server has answered; only affects the sign-up form.
 let registration = null;
 let pendingDrafts = [];
+// A form to show after the next tab change.
+let focusForm = null;
 let reconnectTimer = null;
 let reconnectDelay = 0;
 const clearView = () => {
@@ -379,7 +387,6 @@ const clearView = () => {
   generation++;
   data = null;
   invite = null;
-  timers.clear();
   historyOptions.filter = "all";
   historyOptions.editingId = null;
   historyOptions.openRoutes = new Set();
@@ -402,8 +409,8 @@ function suspend({ keepDrafts = true } = {}) {
     ? {
         actorId: data.me.id,
         pairId: data.pair?.id ?? null,
+        partner: data.pair?.partner.name ?? null,
         drafts: keepDrafts ? currentDrafts() : [],
-        timers: new Map(timers),
         history: { ...historyOptions },
         nutrition,
         setupStep,
@@ -427,7 +434,6 @@ function resume(next) {
     kept.pairId !== (next.pair?.id ?? null)
   )
     return "";
-  for (const [id, timer] of kept.timers) timers.set(id, timer);
   Object.assign(historyOptions, kept.history);
   nutrition = kept.nutrition;
   setupStep = kept.setupStep;
@@ -503,9 +509,6 @@ const hasMeal = ({ rows, post }) =>
 const hasUnsavedWork = () =>
   currentDrafts().length > 0 ||
   Boolean(suspended?.drafts.length) ||
-  [...timers.values(), ...(suspended?.timers.values() ?? [])].some(
-    (timer) => timer.started,
-  ) ||
   hasMeal(suspended?.nutrition ?? nutrition);
 async function applyUpdate() {
   if (updating) return;
@@ -518,7 +521,7 @@ async function applyUpdate() {
   if (
     hasUnsavedWork() &&
     !confirm(
-      "You have an unsaved entry, running timer or calculation. Update now and discard it?",
+      "You have an unsaved entry or calculation. Update now and discard it?",
     )
   )
     return;
@@ -540,12 +543,14 @@ function render() {
   renderUpdate();
   const tab = safeTab(location.hash);
   const settingUp = data?.me.setupComplete === false;
+  if (data) data.codeRequired = registration?.codeRequired === true;
   navNode.hidden = !data || locked || recovery || settingUp;
   context.textContent = data?.pair ? "Your team" : "Fit together";
   if (recovery) {
     main.innerHTML = connectionProblem({
       offline: navigator.onLine === false,
       draftKept: Boolean(suspended?.drafts.length),
+      canRecord: Boolean(storedActor()) && !recorder.active(),
     });
     return;
   }
@@ -571,7 +576,6 @@ function render() {
   main
     .querySelectorAll("[data-schedule-preview]")
     .forEach((el) => updateSchedulePreview(el.closest("form")));
-  updateTimers();
   showRoutes();
   showPhotos();
   if (busy)
@@ -641,44 +645,9 @@ async function showRoutes() {
     drawMap(map, routes.get(id), { label: "Recorded route" });
   }
 }
-function remaining(t, now = Date.now()) {
-  return Math.max(0, t.remaining - (t.started ? now - t.started : 0));
-}
-function timerFor(el) {
-  const id = el.dataset.timerId,
-    key = el.dataset.scheduled + "|" + el.dataset.minutes;
-  let timer = timers.get(id);
-  if (!timer || timer.key !== key) {
-    timer = {
-      key,
-      remaining: Number(el.dataset.minutes) * 60000,
-      started: null,
-    };
-    timers.set(id, timer);
-  }
-  return timer;
-}
-function updateTimers() {
-  for (const el of main.querySelectorAll("[data-timer-id]")) {
-    const timer = timerFor(el);
-    const rest = remaining(timer);
-    if (rest === 0) {
-      timer.remaining = 0;
-      timer.started = null;
-    }
-    const secs = Math.ceil(rest / 1000);
-    el.querySelector("[data-timer-display]").textContent =
-      String(Math.floor(secs / 60)).padStart(2, "0") +
-      ":" +
-      String(secs % 60).padStart(2, "0");
-    el.querySelector('[data-action="timer-toggle"]').textContent = timer.started
-      ? "Pause"
-      : "Start";
-  }
-}
-setInterval(updateTimers, 250);
 function lock({ clearRemembered = true } = {}) {
   clearView();
+  if (clearRemembered) inviteKeeper.forget();
   locked = true;
   recovery = false;
   sessionBinding.lock({ clearRemembered });
@@ -719,6 +688,7 @@ function normalize(d) {
     foods: Array.isArray(d.foods) ? d.foods : [],
     mealPosts: Array.isArray(d.mealPosts) ? d.mealPosts : [],
     goalResults: Array.isArray(d.goalResults) ? d.goalResults : [],
+    reactions: Array.isArray(d.reactions) ? d.reactions : [],
     routines: Array.isArray(d.routines) ? d.routines : [],
     dates: Array.isArray(d.dates) ? d.dates : [],
     meals: Array.isArray(d.meals) ? d.meals : [],
@@ -726,10 +696,13 @@ function normalize(d) {
     encouragements: Array.isArray(d.encouragements) ? d.encouragements : [],
   };
 }
+// The last loaded state, to leave an unchanged view untouched.
+let lastSnapshot = "";
 async function load({
   explicit = false,
   remember = false,
   renderView = true,
+  onlyChanges = false,
 } = {}) {
   const expected = explicit ? null : (data?.me.id ?? storedActor());
   const seq = generation;
@@ -769,22 +742,12 @@ async function load({
     locked = false;
   }
   const message = resume(next);
-  if (next.pair || (invite && Date.parse(invite.expiresAt) <= Date.now()))
+  if (next.pair) {
     invite = null;
-  if (data && data.pair?.id !== next.pair?.id) {
-    timers.clear();
-    pendingDrafts = [];
-  }
-  for (const id of timers.keys())
-    if (
-      !next.dates.some(
-        (x) =>
-          x.id === id &&
-          x.status === "accepted" &&
-          !x.completedBy?.includes(next.me.id),
-      )
-    )
-      timers.delete(id);
+    inviteKeeper.forget();
+  } else invite = inviteKeeper.read(next.me.id);
+  if (!next.pair && !registration) loadRegistration();
+  if (data && data.pair?.id !== next.pair?.id) pendingDrafts = [];
   data = { ...next, ...(invite ? { invite } : {}) };
   // The meal is stored, even if the response to saving it was lost.
   if (data.mealPosts.some((post) => post.id === nutrition.post.id)) {
@@ -798,10 +761,17 @@ async function load({
   )
     historyOptions.editingId = null;
   recovery = false;
-  recorder.sync(next.me.id, new Set(next.workouts.map((w) => w.id)));
+  recorder.sync(
+    next.me.id,
+    new Set(next.workouts.map((w) => w.id)),
+    next.pair?.partner.name,
+  );
   clearTimeout(reconnectTimer);
   reconnectDelay = 0;
-  if (renderView) render();
+  const snapshot = JSON.stringify([localDay(), next, invite]);
+  const changed = snapshot !== lastSnapshot;
+  lastSnapshot = snapshot;
+  if (renderView && (changed || !onlyChanges)) render();
   return message;
 }
 function fail(err, { keepDrafts = true } = {}) {
@@ -809,12 +779,16 @@ function fail(err, { keepDrafts = true } = {}) {
   if (err.status === 401) lock();
   else if (!err.status || err.status >= 500) suspend({ keepDrafts });
 }
-async function refresh({ quiet = false } = {}) {
+// A soft refresh follows a tap on another tab. Without an answer the view stays as it
+// is, and the next regular refresh finds out about a lost connection.
+async function refresh({ quiet = false, soft = false } = {}) {
   if (busy || refreshInFlight || locked) return;
   refreshInFlight = true;
   try {
-    notice((await load()) || "");
+    const message = (await load({ onlyChanges: soft })) || "";
+    if (message || !soft) notice(message);
   } catch (err) {
+    if (soft && !locked && err.status !== 401) return;
     if (err.status === 401) {
       lock();
       notice("Your session has ended. Please sign in again.");
@@ -853,10 +827,10 @@ async function mutate(
     const result = await request(path, { method, body, binding, timeout });
     saved = true;
     if (path === "/pair/invite")
-      invite = result.invite ?? {
-        code: result.code,
-        expiresAt: result.expiresAt,
-      };
+      inviteKeeper.keep(
+        binding.me.id,
+        result.invite ?? { code: result.code, expiresAt: result.expiresAt },
+      );
     if (path === "/account/delete") {
       recorder.forget();
       lock();
@@ -936,6 +910,8 @@ async function saveSetupStep(path, body) {
   }
   if (data && setupStep !== step) showSetupStep();
 }
+// The distance of an activity form in whole metres, or null.
+const distance = ({ km }) => (km ? Math.round(Number(km) * 1000) : null);
 const fields = (el) => Object.fromEntries(new FormData(el));
 main.addEventListener("submit", async (event) => {
   const el = event.target.closest("form[data-form]");
@@ -944,6 +920,7 @@ main.addEventListener("submit", async (event) => {
   if (busy) return;
   const v = fields(el);
   const type = el.dataset.form;
+  const { submitter } = event;
   if (type === "nutrition-ingredient" && data) {
     const chosen = chosenIngredient(v.ingredient, data.foods);
     const grams = Number(v.grams);
@@ -1106,6 +1083,8 @@ main.addEventListener("submit", async (event) => {
           minutes: Number(v.minutes),
           date: v.date,
           kcal: v.kcal ? Number(v.kcal) : null,
+          meters: distance(v),
+          note: v.note,
           shared: v.shared === "on",
         },
         success: "Activity saved!",
@@ -1121,6 +1100,8 @@ main.addEventListener("submit", async (event) => {
           minutes: Number(v.minutes),
           date: v.date,
           kcal: v.kcal ? Number(v.kcal) : null,
+          note: v.note,
+          ...(workout.hasRoute ? {} : { meters: distance(v) }),
           expected: {
             kcal: workout.kcalEstimated ? null : workout.kcal,
             kind: workout.kind,
@@ -1228,16 +1209,8 @@ main.addEventListener("submit", async (event) => {
     case "goal":
       return mutate("/pair/goal", {
         body: {
-          goalMinutes: v.goalMinutes ? Number(v.goalMinutes) : null,
           reunionDate: v.reunionDate || null,
           goalDays: v.goalDays ? Number(v.goalDays) : null,
-        },
-      });
-    case "journey":
-      return mutate("/journey", {
-        body: {
-          startDay: v.startDay,
-          targetMinutes: v.targetMinutes ? Number(v.targetMinutes) : null,
         },
       });
     case "personal-goal":
@@ -1254,24 +1227,51 @@ main.addEventListener("submit", async (event) => {
         },
         success: v.minutes ? "Personal goal saved." : "Personal goal removed.",
       });
-    case "exercise-goal":
-      return mutate("/exercise-goal", {
-        body: {
-          kcal: v.kcal ? Number(v.kcal) : null,
-          date: localDay(),
-          shared: v.shared === "on",
-        },
-        success: v.kcal ? "Calorie goal saved." : "Calorie goal removed.",
-      });
     case "checkin":
       return mutate("/checkins", {
         body: { mood: v.mood, date: localDay() },
         success: "Check-in shared.",
+        onSuccess: () => historyOptions.openEntries.delete("compose-checkin"),
       });
+    case "reply": {
+      const [postType, postId] = v.id.split("|");
+      return mutate("/reactions", {
+        body: {
+          id: submissionId(el),
+          kind: "reply",
+          postType,
+          postId,
+          text: v.text,
+        },
+        success: "Reply sent.",
+        onSuccess: () => historyOptions.openEntries.delete("reply:" + v.id),
+      });
+    }
+    case "date-workout": {
+      const event = data.dates.find((x) => x.id === v.id);
+      if (!event) return;
+      const shared = submitter?.value === "share";
+      return mutate("/workouts", {
+        body: {
+          id: submissionId(el),
+          kind: v.kind,
+          minutes: Number(v.minutes),
+          date: localDay(
+            new Date(Math.min(Date.now(), Date.parse(event.date))),
+          ),
+          shared,
+          dateId: event.id,
+        },
+        success: shared
+          ? `Activity saved and shared with ${data.pair.partner.name}.`
+          : "Activity saved. Only you can see it.",
+      });
+    }
     case "encouragement":
       return mutate("/encouragements", {
         body: { id: submissionId(el), text: v.text },
-        success: "Encouragement sent.",
+        success: "Message sent.",
+        onSuccess: () => historyOptions.openEntries.delete("compose-message"),
       });
     case "reschedule": {
       const event = data.dates.find((x) => x.id === v.id);
@@ -1300,20 +1300,29 @@ main.addEventListener("submit", async (event) => {
           title: v.title,
           date,
           minutes: Number(v.minutes),
+          repeats: weeklyRepeats(date, Number(v.weeks)),
         },
-        success: "Workout date proposed.",
+        success:
+          Number(v.weeks) > 1
+            ? `${v.weeks} weekly dates proposed.`
+            : "Workout date proposed.",
       });
     }
-    case "meal":
+    case "meal": {
+      const startsAt = v.time ? localInstant(`${v.date}T${v.time}`) : null;
+      if (v.time && !startsAt)
+        return notice("Please select a valid local date and time.", true);
       return mutate("/meals", {
         body: {
           id: submissionId(el),
           title: v.title,
           date: v.date,
           notes: v.notes,
+          startsAt,
         },
         success: "Cooking date proposed.",
       });
+    }
   }
 });
 main.addEventListener("click", async (event) => {
@@ -1408,7 +1417,67 @@ main.addEventListener("click", async (event) => {
     }
     return;
   }
+  if (action === "start-recording" && (data || (recovery && storedActor())))
+    return recorder.start({
+      actorId: data?.me.id ?? storedActor(),
+      kind: main.querySelector("[data-record-kind]:checked").value,
+      partner: data?.pair?.partner.name ?? suspended?.partner ?? null,
+    });
   if (!data) return;
+  if (action === "react") {
+    const [postType, postId] = id.split("|");
+    const { kind } = target.dataset;
+    const on = target.getAttribute("aria-pressed") !== "true";
+    await mutate("/reactions", {
+      body: { postType, postId, kind, on },
+      quiet: true,
+    });
+    Array.from(main.querySelectorAll(`[data-action="react"]`))
+      .find((el) => el.dataset.id === id && el.dataset.kind === kind)
+      ?.focus({ preventScroll: true });
+    return;
+  }
+  if (action === "remove-reply" && confirm("Delete this reply?"))
+    return mutate("/reactions/" + encodeURIComponent(id), {
+      method: "DELETE",
+      success: "Reply deleted.",
+    });
+  if (action === "cook-together") {
+    const post = data.mealPosts.find((x) => x.id === id);
+    if (!post) return;
+    // Opens the form in Plan with everything the meal already tells.
+    pendingDrafts = [
+      ...pendingDrafts.filter((draft) => draft.key !== "meal"),
+      {
+        key: "meal",
+        values: {
+          title: post.title,
+          notes: (post.items ?? [])
+            .map((item) => `${item.grams} g ${item.name}`)
+            .join("\n")
+            .slice(0, 1000),
+        },
+      },
+    ];
+    focusForm = "meal";
+    location.hash = "#plan";
+    return;
+  }
+  if (action === "share-time-zone")
+    return mutate("/profile/time-zone", {
+      body: { timeZone: data.me.timeZone ?? deviceTimeZone(), shared: true },
+      success: `Time zone shared with ${data.pair.partner.name}.`,
+    });
+  if (action === "date-start") {
+    const event = data.dates.find((x) => x.id === id);
+    if (!event) return;
+    return recorder.start({
+      actorId: data.me.id,
+      kind: dateKind(data, event),
+      partner: data.pair?.partner.name ?? null,
+      dateId: event.id,
+    });
+  }
   if (action === "chatgpt-disconnect") {
     if (
       !confirm("Disconnect ChatGPT? You need a computer to connect it again.")
@@ -1421,12 +1490,6 @@ main.addEventListener("click", async (event) => {
           : "Removed from ZWEI. OpenAI did not confirm it, so please also disconnect ZWEI in your ChatGPT settings.",
     });
   }
-  if (action === "start-recording")
-    return recorder.start({
-      actorId: data.me.id,
-      kind: main.querySelector("[data-record-kind]:checked").value,
-      partner: data.pair?.partner.name ?? null,
-    });
   if (action === "setup-next" || action === "setup-back") {
     setupStep = Math.min(
       setupSteps - 1,
@@ -1491,20 +1554,6 @@ main.addEventListener("click", async (event) => {
       ?.focus();
     return;
   }
-  if (action === "timer-toggle" || action === "timer-reset") {
-    const el = target.closest("[data-timer-id]");
-    if (!el) return;
-    const timer = timerFor(el);
-    if (action === "timer-reset") {
-      timer.remaining = Number(el.dataset.minutes) * 60000;
-      timer.started = null;
-    } else if (timer.started) {
-      timer.remaining = remaining(timer);
-      timer.started = null;
-    } else if (timer.remaining > 0) timer.started = Date.now();
-    updateTimers();
-    return;
-  }
   if (action === "routine-revoke" || action === "routine-revoke-all") {
     if (
       action === "routine-revoke-all" &&
@@ -1553,7 +1602,7 @@ main.addEventListener("click", async (event) => {
         notice("Invitation code copied.");
       } else {
         const result = await shareText(
-          `Join me on ZWEI. Open ${location.origin}, create your account or sign in, and enter this invitation code during setup or in Profile: ${invite.code}`,
+          `Join me on ZWEI. Open ${location.origin}, create your account or sign in, and enter this invitation code during setup or in Profile: ${invite.code}${registration?.codeRequired ? ". Creating an account also needs the access code for registration, which I will send you separately." : ""}`,
         );
         notice(result === "shared" ? "Invitation shared." : "");
       }
@@ -1643,13 +1692,24 @@ main.addEventListener("click", async (event) => {
     return;
   }
   if (action.startsWith("date-")) {
-    if (action === "date-cancel" && !confirm("Cancel this workout date?"))
+    const wholeSeries = action === "date-cancel-series";
+    if (
+      action.startsWith("date-cancel") &&
+      !confirm(
+        wholeSeries
+          ? "Cancel this workout date and all later weeks?"
+          : "Cancel this workout date?",
+      )
+    )
       return;
     const event = data.dates.find((x) => x.id === id);
     if (!event) return;
     return mutate("/dates/" + encodeURIComponent(id), {
       body: {
-        action: action.slice(5),
+        action: wholeSeries ? "cancel" : action.slice(5),
+        // A repeated date is answered once for all its weeks.
+        series:
+          Boolean(event.seriesId) && (wholeSeries || action !== "date-cancel"),
         expectedDate: event.date,
         expectedRevision: event.scheduleRevision,
       },
@@ -1770,6 +1830,14 @@ window.addEventListener("hashchange", () => {
   render();
   main.focus({ preventScroll: true });
   window.scrollTo(0, 0);
+  if (focusForm) {
+    const form = main.querySelector(`form[data-form="${focusForm}"]`);
+    focusForm = null;
+    form?.scrollIntoView({ block: "center" });
+    form?.querySelector('input[type="date"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (data && !hasFormDraft()) refresh({ soft: true });
 });
 window.addEventListener("offline", () => {
   if (data) {

@@ -700,14 +700,12 @@ button:disabled {
 }
 .countdown .big,
 .meal-total .big,
-.goal > .big,
 .week > .big {
   font-size: clamp(4.5rem, 22vw, 6rem);
   line-height: 0.85;
 }
 .countdown .big small,
 .meal-total .big small,
-.goal > .big small,
 .week > .big small {
   font-size: 1.5rem;
 }
@@ -716,9 +714,6 @@ button:disabled {
   margin-top: 10px;
 }
 .week-history {
-  margin-top: 24px;
-}
-.connected {
   margin-top: 24px;
 }
 .ingredients {
@@ -732,9 +727,6 @@ button:disabled {
   color: var(--muted);
   font-size: 0.875rem;
   text-align: center;
-}
-.partner-mood {
-  margin: 0 0 14px;
 }
 
 /* Forms */
@@ -1100,41 +1092,10 @@ details.card {
   margin-bottom: 4px;
   font-size: 1rem;
 }
-.week-dots b.connected {
+.week-dots b.is-connected {
   background: var(--accent-strong);
   color: var(--on-accent-strong);
 }
-.journey-road {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin: 20px 0;
-  font-size: 1.25rem;
-  line-height: 1;
-}
-.journey-line {
-  height: 8px;
-  flex: 1;
-  background: var(--sunken);
-  border-radius: 2px;
-  position: relative;
-}
-.journey-line > div {
-  height: 100%;
-  background: var(--accent);
-  border-radius: 2px;
-}
-.journey-dot {
-  position: absolute;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 18px;
-  height: 18px;
-  border: 4px solid var(--accent);
-  background: var(--surface);
-  border-radius: 50%;
-}
-
 /* Feedback */
 .notice {
   position: sticky;
@@ -1627,6 +1588,12 @@ details.card {
   color: var(--on-accent-strong);
   font: 700 2rem/1 var(--display);
 }
+.meal-notes {
+  white-space: pre-line;
+}
+.section .team-heading {
+  margin: 28px 0 4px;
+}
 .avatar.partner {
   margin-inline-start: -18px;
   background: var(--solid);
@@ -1729,6 +1696,88 @@ details.card {
   margin-top: 8px;
 }
 
+/* Sending something to the partner, right above the feed. */
+.composer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 20px;
+}
+.composer > button,
+.composer > details {
+  flex: 1 1 auto;
+  margin: 0;
+}
+.composer > button,
+.composer summary {
+  width: 100%;
+  padding-inline: 8px;
+  font-size: 0.9rem;
+}
+.composer summary {
+  list-style: none;
+}
+.composer summary::-webkit-details-marker,
+.reply summary::-webkit-details-marker {
+  display: none;
+}
+.composer > details[open] {
+  flex-basis: 100%;
+  order: 1;
+}
+.composer .form {
+  margin-top: 16px;
+}
+.moods {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.moods legend {
+  padding: 0 0 4px;
+  font-weight: 650;
+}
+.reunion-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  min-height: 44px;
+  padding-top: 8px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.reunion-line strong {
+  color: var(--text);
+  font: 700 1.5rem/1 var(--display);
+}
+.week-review {
+  margin-bottom: 24px;
+}
+.week-review h2 {
+  margin: 0 0 8px;
+  font: 700 1.75rem/1.1 var(--display);
+}
+.week-review .subtext {
+  margin: 14px 0 0;
+}
+.week-photos {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-top: 16px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+}
+.week-photos img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: var(--sunken);
+}
+
 /* Shared feed. Posts run edge to edge on a phone. */
 .feed {
   display: grid;
@@ -1776,6 +1825,86 @@ details.card {
   border-radius: 50%;
   background: var(--accent-strong);
   color: var(--on-accent-strong);
+}
+.post-text {
+  margin: 12px 0 0;
+}
+.post-quote {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.post-received {
+  margin: 16px 0 0;
+}
+.post-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 16px;
+}
+.reaction {
+  min-width: 56px;
+  padding-inline: 14px;
+  border: 1px solid var(--control-border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.reaction[aria-pressed="true"] {
+  border: 2px solid var(--accent-strong);
+  background: var(--accent-surface);
+}
+.reply {
+  margin: 0;
+}
+.reply summary {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding-inline: 14px;
+  list-style: none;
+}
+/* On an own post, Reply is the only action and starts at the text edge. */
+.reply:first-child > summary {
+  padding-inline-start: 0;
+}
+.reply[open] {
+  flex: 1 0 100%;
+  order: 1;
+}
+.reply .form {
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+.replies {
+  display: grid;
+  gap: 4px;
+  margin: 16px 0 0;
+  padding: 0 0 0 14px;
+  border-inline-start: 2px solid var(--border);
+  list-style: none;
+}
+.replies li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.replies p {
+  margin: 0;
+}
+.reply-remove {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding-inline: 8px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 .feed-empty {
   padding: 24px 0;
@@ -1838,15 +1967,6 @@ details.card {
   margin: 12px 0 0;
 }
 .list .post-items + .actions {
-  margin-top: 12px;
-}
-.goal-state {
-  font-size: 0.875rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 8px;
   margin-top: 12px;
 }
 @media (min-width: 650px) {
