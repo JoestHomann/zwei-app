@@ -3,6 +3,9 @@ import { deliverFile, shareText } from "./share.mjs";
 import { request, ApiError } from "./api.mjs";
 import { createUpdateWatch, runningVersion } from "./update.mjs";
 import { createSessionBinding, deviceActorKey } from "./session.mjs";
+import { createRecorder } from "./recorder.mjs";
+import { drawMap } from "./map.mjs";
+import { decodeRoute } from "./track.mjs";
 import {
   applyDrafts,
   captureDrafts,
@@ -91,7 +94,33 @@ const sessionBinding = createSessionBinding(
 );
 const storedActor = sessionBinding.actor;
 const timers = new Map();
-const historyOptions = { filter: "all", editingId: null };
+const historyOptions = {
+  filter: "all",
+  editingId: null,
+  openRoutes: new Set(),
+};
+// Loaded routes of the signed-in account, in memory only.
+const routes = new Map();
+const recorder = createRecorder({
+  root: document.querySelector("#recorder"),
+  app: document.querySelector("#app"),
+  save: saveRecording,
+});
+// Returns a message when the recording could not be saved yet.
+async function saveRecording({ startedAt, ...entry }) {
+  const waiting =
+    "No connection to ZWEI. Your recording is kept on this device. Try saving again when you are online.";
+  if (recovery && storedActor()) await refresh({ quiet: true });
+  if (!data || busy || locked || recovery) return waiting;
+  let saved = false;
+  await mutate("/workouts", {
+    body: { ...entry, date: localDay(new Date(startedAt)) },
+    success: "Activity saved!",
+    onSuccess: () => (saved = true),
+  });
+  if (saved) return "";
+  return data && !recovery && !locked ? noticeMessage.textContent : waiting;
+}
 let nutrition = newNutritionState();
 // In-memory state of a view hidden by a connection problem, bound to its account and pair.
 let suspended = null;
@@ -108,6 +137,8 @@ const clearView = () => {
   timers.clear();
   historyOptions.filter = "all";
   historyOptions.editingId = null;
+  historyOptions.openRoutes = new Set();
+  routes.clear();
   nutrition = newNutritionState();
   suspended = null;
   pendingDrafts = [];
@@ -282,6 +313,7 @@ function render() {
     .querySelectorAll("[data-schedule-preview]")
     .forEach((el) => updateSchedulePreview(el.closest("form")));
   updateTimers();
+  showRoutes();
   if (busy)
     main.querySelectorAll("button,input,textarea,select").forEach((el) => {
       el.disabled = true;
@@ -308,7 +340,38 @@ function updateSchedulePreview(form) {
 function renderWorkoutHistory() {
   const section = main.querySelector("[data-workout-history]");
   if (section) section.innerHTML = workoutHistory(data, historyOptions);
+  showRoutes();
   return section;
+}
+async function showRoutes() {
+  for (const details of main.querySelectorAll("details[data-route][open]")) {
+    const id = details.dataset.route,
+      map = details.querySelector("[data-route-map]"),
+      seq = generation;
+    if (!routes.has(id)) {
+      map.classList.add("map-empty");
+      map.textContent = "Loading your route …";
+      try {
+        const { route } = await request(
+          `/workouts/${encodeURIComponent(id)}/route`,
+          { binding: data },
+        );
+        if (seq !== generation) return;
+        routes.set(id, route.map(decodeRoute));
+      } catch {
+        if (map.isConnected)
+          map.textContent =
+            "The route could not be loaded. Close and open the map to try again.";
+        continue;
+      }
+    }
+    if (!map.isConnected) continue;
+    if (map.classList.contains("map-empty")) {
+      map.textContent = "";
+      map.classList.remove("map-empty");
+    }
+    drawMap(map, routes.get(id), { label: "Recorded route" });
+  }
 }
 function remaining(t, now = Date.now()) {
   return Math.max(0, t.remaining - (t.started ? now - t.started : 0));
@@ -353,6 +416,7 @@ function lock({ clearRemembered = true } = {}) {
   sessionBinding.lock({ clearRemembered });
   mode = "login";
   authToken = null;
+  recorder.sync(null);
   render();
 }
 function openAccountLink() {
@@ -367,6 +431,7 @@ function openAccountLink() {
   locked = true;
   recovery = false;
   sessionBinding.lock();
+  recorder.sync(null);
   authToken = /^[0-9a-f]{64}$/.test(match[2]) ? match[2] : null;
   mode = authToken ? match[1] : match[1] === "verify" ? "login" : "recover";
   notice(
@@ -457,6 +522,7 @@ async function load({
   )
     historyOptions.editingId = null;
   recovery = false;
+  recorder.sync(next.me.id, new Set(next.workouts.map((w) => w.id)));
   clearTimeout(reconnectTimer);
   reconnectDelay = 0;
   if (renderView) render();
@@ -509,6 +575,7 @@ async function mutate(
         expiresAt: result.expiresAt,
       };
     if (path === "/account/delete") {
+      recorder.forget();
       lock();
       notice("Account deleted.");
       return;
@@ -943,6 +1010,7 @@ main.addEventListener("click", async (event) => {
     return;
   }
   if (action === "logout") {
+    recorder.forget();
     const binding = data;
     busy = true;
     lock();
@@ -961,6 +1029,12 @@ main.addEventListener("click", async (event) => {
     return;
   }
   if (!data) return;
+  if (action === "start-recording")
+    return recorder.start({
+      actorId: data.me.id,
+      kind: main.querySelector("[data-record-kind]").value,
+      partner: data.pair?.partner.name ?? null,
+    });
   if (action === "finish-setup" || action === "show-setup")
     return mutate("/profile/setup", {
       body: { completed: action === "finish-setup" },
@@ -1214,6 +1288,20 @@ main.addEventListener("input", (event) => {
   if (event.target.matches('input[type="datetime-local"]'))
     updateSchedulePreview(event.target.form);
 });
+// Toggle events do not bubble.
+main.addEventListener(
+  "toggle",
+  (event) => {
+    const id = event.target.dataset?.route;
+    if (!id) return;
+    if (event.target.open) {
+      if (historyOptions.openRoutes.has(id)) return;
+      historyOptions.openRoutes.add(id);
+      showRoutes();
+    } else if (event.target.isConnected) historyOptions.openRoutes.delete(id);
+  },
+  true,
+);
 main.addEventListener("change", (event) => {
   if (event.target.matches("[data-nutrition-ingredient]")) {
     const custom = event.target.form.querySelector("[data-nutrition-custom]");
@@ -1295,8 +1383,11 @@ if (openAccountLink()) {
 } else if (sessionBinding.locked()) {
   locked = true;
   render();
-} else if (storedActor()) refresh();
-else {
+} else if (storedActor()) {
+  // Continues an interrupted recording at once, even without a connection.
+  recorder.sync(storedActor());
+  refresh();
+} else {
   render();
 }
 if ("serviceWorker" in navigator && window.isSecureContext)
