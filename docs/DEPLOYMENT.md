@@ -16,6 +16,12 @@ Open http://127.0.0.1:4173/__qa-mobile.html (or the configured port). The synthe
 
 Both partners need access to the same server. ZWEI is a Progressive Web App (PWA) served from a stable HTTPS address. A small Linux VPS with Docker and Docker Compose is sufficient for the two-person private beta. An existing Linux server is also suitable if it is continuously reachable. The deployment requires a public DNS name pointed at the server, persistent storage, outbound SMTP access, and an authenticated email service with a verified sender.
 
+## Private beta deployment
+
+The private beta is available at [https://zwei-app.de](https://zwei-app.de), hosted on an IONOS Ubuntu VPS with DNS managed by netcup and transactional email provided by Brevo. The deployment directory is `/opt/zwei`. The deployed release is exported from the merged `main` branch with `git archive`; `.release-commit` records its exact commit SHA. The server does not need a GitHub access token. Keep `.env.production` and database backups private on the host. Brevo SMTP access is restricted to the VPS's authorized IP address.
+
+For subsequent releases, verify a database backup, export the latest merged commit with `git archive`, and securely transfer and extract the archive into the deployment directory. Preserve `.env.production` and the Compose volumes. Update `.release-commit`, rebuild the stack, and re-run the production and SMTP checks below. Review any removed files between releases so stale files do not remain in the deployed source tree.
+
 ## Recommended deployment with Docker and Caddy
 
 The repository includes `Dockerfile`, `compose.yaml` and `deploy/Caddyfile`. The app runs as an unprivileged user with a read-only container filesystem and a writable SQLite volume. Caddy is the only internet-facing service and obtains and renews publicly trusted TLS certificates. Its certificate storage and the app's database persist across container replacement. Follow the [Caddy HTTPS requirements](https://caddyserver.com/docs/automatic-https) and [Docker volume documentation](https://docs.docker.com/engine/storage/volumes/).
@@ -114,7 +120,7 @@ Run the smoke test with synthetic data before entering actual personal informati
 4. Switch to airplane mode. Private information should be hidden when the connection is lost. Reconnect and verify loading the authenticated view again. Check larger text and contrast and make sure all navigation and inputs remain usable.
 5. Verify real SMTP delivery and recovery, restore a backup into an isolated test instance, and close registration before the private beta begins.
 
-Physical iPhone acceptance testing and a public deployment with real SMTP credentials remain pending until a host and domain are selected.
+The initial public deployment passed the production endpoint, PWA metadata, SMTP connection and authentication, and SQLite backup integrity checks. Physical iPhone acceptance testing, actual message delivery through the two accounts, and an isolated restore test remain pending.
 
 ## Backups
 
