@@ -13,7 +13,7 @@ ZWEI uses a mobile-first interface with an adaptive layout for larger screens. T
 | Error prevention and recovery | Native input constraints, clear fields, meaningful error messages and explicit confirmation for clearing the calculator. |
 | Recognition over recall | Visible tab labels and section shortcuts for longer screens. |
 | Efficiency | Quick access to logs, routines, shopping, plans and account settings. |
-| Minimalism and hierarchy | A single page heading, clear primary buttons, prominent summary cards and grouped related information. |
+| Minimalism and hierarchy | A single page heading, clear primary buttons, prominent measurements and grouped related information. |
 | Help | Contextual field hints, empty states and data source links. |
 | Accessibility | Keyboard focus indicators, a working skip link, labeled controls, comfortable touch targets and layouts that adapt to narrow screens. |
 
@@ -21,7 +21,54 @@ The accessibility baseline is WCAG 2.2 Level AA, including contrast, keyboard op
 
 Errors keep the current screen and the entered values whenever the server has answered. Only a failed connection hides private data, with a clear explanation, automatic reconnection and the unsaved entry restored afterwards. On touch devices, invitations, data exports and calendar files open the system share sheet, with a download as the fallback. Confirmations disappear after a few seconds, while errors stay visible. Existing plans appear before the form for a new one, and a partner's open proposal can be answered from Today.
 
-Account setup is dismissible and can be reopened. Users can increase text size and contrast from Profile. Date planning clearly identifies the device time zone and displays the partner's corresponding time only when they have chosen to share it. The private weight chart places recorded measurements at their actual dates and includes a textual history.
+Account setup is dismissible and can be reopened. Users can increase text size and contrast from Profile. Date planning clearly identifies the device time zone and displays the partner's corresponding time only when they have chosen to share it. The private weight chart places recorded measurements at their actual dates, adds a smoothed trend line with a seven-day half-life, and includes a textual history.
+
+## Design system: Athletic Orange
+
+Bold athletic type, large measurements and neutral surfaces, with orange used only where it carries meaning. All colours are tokens at the top of `web/style.css`. Components never contain raw colour values. `tests/design-system.test.mjs` enforces this and checks the contrast of the token pairings in every theme.
+
+### Colour tokens
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--accent` | #FC4C02 | #FC4C02 | Data highlights, progress, active tab indicator, logo |
+| `--accent-strong` | #D63D00 | #D63D00 | Primary button fill, with white text (4.6:1) |
+| `--accent-text` | #B83400 | #FF8050 | Orange text, icons and focus outlines on any surface |
+| `--accent-surface` | #FFF0E8 | #2E1C14 | Selected states |
+| `--bg` / `--surface` | #F7F7F5 / #FFFFFF | #111111 / #1C1C1B | Page and cards |
+| `--text` / `--muted` | #181818 / #686868 | #F5F5F3 / #A8A8A4 | Primary and secondary text |
+| `--border` | #E5E5E5 | #333331 | Decorative dividers |
+| `--control-border` | #8A8A86 | #7E7E7A | Input and button outlines, at least 3:1 |
+| `--data` | #B9B9B4 | #62625E | Past or comparison values in charts |
+| `--success`, `--warning`, `--danger` | #1B6E3C, #7D5000, #B3172B | #6FCF92, #F0BD55, #FF8F98 | Real status only, each with a matching `-surface` |
+
+#FC4C02 reaches only 3.4:1 against white, so it is never used for text or behind white labels. The theme follows the device setting. The Higher contrast preference has its own light and dark values.
+
+### Rules
+
+- Each screen has one orange action type, its main task. Other forms commit with the solid neutral button, and remaining actions are outlined.
+- Selected choices use the accent surface together with a check mark, `aria-pressed` or `aria-current`.
+- In charts, orange marks the person's own or current value. The partner lane uses the neutral text colour, and past weeks are grey.
+- Status colours always appear with a text label. Never use them for decoration.
+- Avoid gradients, glows, shadows and saturated backgrounds.
+
+### Type and data
+
+Headings and measurements use Barlow Condensed 700, self-hosted under the SIL Open Font License (`web/fonts/OFL.txt`) and cached for offline use. Body text and controls use the system font. Units are smaller and muted, so the number leads.
+
+The two lanes in the weekly goal are the recurring ZWEI motif: one lane per partner on a shared scale. The two-colour infinity mark expresses the same idea.
+
+### Design references
+
+Each reference informs one discipline. None of their interfaces is reproduced.
+
+| Reference | Principle applied |
+| --- | --- |
+| Strava | Orange as a purposeful accent within an athletic identity |
+| WHOOP | Measurement first, then context, then detail |
+| MacroFactor | Smoothed weight trend over individual entries, and one-tap amounts for faster entry |
+| Nike Run Club | Bold condensed type and oversized numbers |
+| Gentler Streak | Supportive wording that never treats a quiet week or a weight change as failure |
 
 ## References
 

@@ -13,22 +13,26 @@ import {
   localDateTime,
   deviceTimeZone,
   scheduleTimes,
+  smoothedWeights,
   weekStart,
   dateState,
 } from "./domain.mjs";
 import { canShareText } from "./share.mjs";
-const heading = (label, title, description) =>
-  `<div class="heading"><p class="eyebrow">${e(label)}</p><h1>${e(title)}</h1><p class="subtext">${e(description)}</p></div>`;
+const heading = (title, description) =>
+  `<div class="heading"><h1>${e(title)}</h1><p class="subtext">${e(description)}</p></div>`;
 const pill = (label, kind = "") =>
   `<span class="tag ${kind}">${e(label)}</span>`;
 const card = (title, body, cls = "") =>
   `<section class="card ${cls}" data-section="${e(title)}" tabindex="-1"><h2>${e(title)}</h2>${body}</section>`;
 export const sectionLinks = (links) =>
   `<div class="section-links" role="group" aria-label="On this page">${links.map(([id, label]) => `<button type="button" class="secondary" data-action="jump-section" data-id="${e(id)}">${e(label)} <span aria-hidden="true">↓</span></button>`).join("")}</div>`;
-const button = (text, action, cls = "secondary", id = "") =>
-  `<button type="button" class="${cls}" data-action="${action}" data-id="${e(id)}">${e(text)}</button>`;
-const submit = (text) =>
-  `<button type="submit" class="primary full">${e(text)}</button>`;
+const button = (text, action, cls = "secondary", id = "", pressed = null) =>
+  `<button type="button" class="${cls}" data-action="${action}" data-id="${e(id)}"${pressed === null ? "" : ` aria-pressed="${pressed}"`}>${e(text)}</button>`;
+// Orange is reserved for the main action of a screen; other forms use "solid".
+const submit = (text, cls = "solid") =>
+  `<button type="submit" class="${cls} full">${e(text)}</button>`;
+const metric = (value, unit = "min") =>
+  `<span class="metric">${e(value)} <small>${e(unit)}</small></span>`;
 const field = (label, name, type = "text", extra = "") =>
   `<label>${e(label)}<input name="${name}" type="${type}" ${extra}></label>`;
 const form = (name, body) =>
@@ -59,6 +63,12 @@ const sportStatus = {
   cancelled: "Cancelled",
   completed: "Completed",
 };
+const statusKind = (status) =>
+  ["pending", "proposed"].includes(status)
+    ? "pending"
+    : ["accepted", "completed"].includes(status)
+      ? "success"
+      : "";
 const mealStatus = {
   planned: "Planned",
   cooked: "Cooked",
@@ -77,14 +87,13 @@ const dayCount = (iso) => {
 const phoneInstallHelp = () =>
   `<p class="subtext">Use the same secure HTTPS address on both phones.</p><ol class="install-steps"><li>Open ZWEI in Safari on your iPhone.</li><li>Tap Share, then Add to Home Screen.</li><li>Enable Open as Web App if offered, then tap Add.</li><li>Open the ZWEI icon and sign in to your own verified account.</li></ol><p class="note">Select Keep me signed in on your personal phone if you want to resume your session. On Android, open Chrome and choose Install app from the browser menu.</p>`;
 export function connectionProblem({ offline = false, draftKept = false } = {}) {
-  return `<section class="card"><p class="eyebrow">Connection</p><h1>${offline ? "You're offline" : "ZWEI can't be reached"}</h1><p class="subtext">Your private data is hidden until the connection is confirmed. ZWEI reconnects automatically while the app is open.</p>${draftKept ? '<p class="draft-kept"><strong>Your unsaved entry is kept.</strong> It will reappear after reconnecting. Keep the app open until then.</p>' : ""}<p class="note">Changes are never sent again without you.</p><div class="actions">${button("Try again", "refresh", "primary")}${button("Lock view", "lock")}</div></section>`;
+  return `<section class="card"><h1>${offline ? "You're offline" : "ZWEI can't be reached"}</h1><p class="subtext">Your private data is hidden until the connection is confirmed. ZWEI reconnects automatically while the app is open.</p>${draftKept ? '<p class="draft-kept"><strong>Your unsaved entry is kept.</strong> It will reappear after reconnecting. Keep the app open until then.</p>' : ""}<p class="note">Changes are never sent again without you.</p><div class="actions">${button("Try again", "refresh", "primary")}${button("Lock view", "lock")}</div></section>`;
 }
 export function auth(mode, locked = false, registration = null) {
   const back = button("Back to sign-in", "login-mode", "secondary full");
   if (mode === "check-email")
     return (
       heading(
-        "Your account",
         "Verify your email",
         "Check your inbox for the verification link.",
       ) +
@@ -98,7 +107,6 @@ export function auth(mode, locked = false, registration = null) {
   if (mode === "recover-sent")
     return (
       heading(
-        "Your account",
         "Check your inbox",
         "If the address belongs to a verified account, you will receive a recovery link.",
       ) +
@@ -113,7 +121,6 @@ export function auth(mode, locked = false, registration = null) {
   if (mode === "recover")
     return (
       heading(
-        "Your account",
         "Forgot your password?",
         "Enter the verified email address for your account.",
       ) +
@@ -126,14 +133,13 @@ export function auth(mode, locked = false, registration = null) {
             "email",
             "email",
             'required autocomplete="email" maxlength="254"',
-          ) + submit("Request recovery link"),
+          ) + submit("Request recovery link", "primary"),
         ) + `<div class="actions">${back}</div>`,
       )
     );
   if (mode === "verify")
     return (
       heading(
-        "Your account",
         "Verify your email",
         "Confirm the address using the password you chose for this account.",
       ) +
@@ -146,14 +152,13 @@ export function auth(mode, locked = false, registration = null) {
             "password",
             "password",
             'required maxlength="128" autocomplete="current-password"',
-          ) + submit("Verify email address"),
+          ) + submit("Verify email address", "primary"),
         ) + `<div class="actions">${back}</div>`,
       )
     );
   if (mode === "reset")
     return (
       heading(
-        "Your account",
         "New password",
         "Choose a new password with at least 12 characters. Your previous sessions will end.",
       ) +
@@ -173,7 +178,7 @@ export function auth(mode, locked = false, registration = null) {
               "password",
               'required minlength="12" maxlength="128" autocomplete="new-password"',
             ) +
-            submit("Save new password"),
+            submit("Save new password", "primary"),
         ) + `<div class="actions">${back}</div>`,
       )
     );
@@ -188,7 +193,7 @@ export function auth(mode, locked = false, registration = null) {
           "text",
           `${registration ? "required " : ""}autocomplete="off" autocapitalize="none" spellcheck="false"`,
         );
-  return `<div class="auth-intro"><section class="card hero"><p class="eyebrow">Your shared journey</p><h1>Two cities.<br>One team.</h1><p class="subtext">Stay active together, support each other, and follow your own path. No comparisons or pressure.</p></section><div class="auth-options">${button("Sign in", "login-mode", signup ? "secondary" : "primary")}${button("Register", "signup-mode", signup ? "primary" : "secondary")}</div>${closed ? card("Registration is closed", '<p class="subtext">New accounts cannot be created right now. If you already have an account, sign in instead.</p>') : card(signup ? "Create your account" : "Welcome back", form(signup ? "register" : "login", (signup ? field("Your name", "name", "text", 'required maxlength="80" autocomplete="given-name"') : "") + field("Email", "email", "email", 'required autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254"') + field("Password", "password", "password", `required minlength="${signup ? "12" : "1"}" maxlength="128" autocomplete="${signup ? "new-password" : "current-password"}"`) + (signup ? accessCode : '<label class="check"><input type="checkbox" name="remember"><span>Keep me signed in on this device<br><span class="field-hint">Only use this on your personal device.</span></span></label>') + submit(signup ? "Create account" : "Sign in")) + (signup ? '<p class="note">Verify your email address before signing in.</p>' : `<div class="actions">${button("Forgot your password?", "recover-mode", "secondary full")}</div>`) + `<p class="note">${locked ? "The previous view was locked. Please sign in again." : "Each person has their own account. Weight records stay private."}</p>`)}<details class="card install-help"><summary>Install ZWEI on your phone</summary>${phoneInstallHelp()}</details></div>`;
+  return `<div class="auth-intro"><section class="card hero"><h1>Two cities.<br>One team.</h1><p class="subtext">Stay active together, support each other, and follow your own path. No comparisons or pressure.</p></section><div class="auth-options">${button("Sign in", "login-mode", signup ? "secondary" : "selected", "", !signup)}${button("Register", "signup-mode", signup ? "selected" : "secondary", "", signup)}</div>${closed ? card("Registration is closed", '<p class="subtext">New accounts cannot be created right now. If you already have an account, sign in instead.</p>') : card(signup ? "Create your account" : "Welcome back", form(signup ? "register" : "login", (signup ? field("Your name", "name", "text", 'required maxlength="80" autocomplete="given-name"') : "") + field("Email", "email", "email", 'required autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254"') + field("Password", "password", "password", `required minlength="${signup ? "12" : "1"}" maxlength="128" autocomplete="${signup ? "new-password" : "current-password"}"`) + (signup ? accessCode : '<label class="check"><input type="checkbox" name="remember"><span>Keep me signed in on this device<br><span class="field-hint">Only use this on your personal device.</span></span></label>') + submit(signup ? "Create account" : "Sign in", "primary")) + (signup ? '<p class="note">Verify your email address before signing in.</p>' : `<div class="actions">${button("Forgot your password?", "recover-mode", "secondary full")}</div>`) + `<p class="note">${locked ? "The previous view was locked. Please sign in again." : "Each person has their own account. Weight records stay private."}</p>`)}<details class="card install-help"><summary>Install ZWEI on your phone</summary>${phoneInstallHelp()}</details></div>`;
 }
 export function nav(active) {
   const tabs = [
@@ -262,17 +267,29 @@ function workoutForm(d, workout = null) {
           : '<p class="note">This activity is private.</p>') +
       (workout
         ? `<div class="actions">${submit("Save changes")}${button("Cancel", "cancel-workout-edit")}</div>`
-        : submit("Save activity")),
+        : submit("Save activity", "primary")),
   );
 }
 function trend(workouts, options) {
   const values = activityTrend(workouts, options),
     max = Math.max(1, ...values.map((v) => v.value));
-  return `<div class="chart" role="img" aria-label="${e(values.map((v) => v.label + ": " + v.value + " minutes").join(", "))}">${values.map((v) => `<div class="chart-col" style="height:${Math.max(2, Math.round((v.value / max) * 100))}%"></div>`).join("")}</div><div class="chart-labels" aria-hidden="true">${values.map((v, i) => `<span>${i % 2 === 0 || i === 7 ? e(v.label) : ""}</span>`).join("")}</div><details><summary>Show weekly totals</summary>${list(values, (v) => `<div class="row"><span>${e(v.label)}</span><strong>${v.value} min</strong></div>`, "")}</details>`;
+  return `<div class="chart-summary"><div><div class="small">This week</div>${metric(values.at(-1).value)}</div><div class="small">Best week: ${Math.max(...values.map((v) => v.value))} min</div></div><div class="chart" role="img" aria-label="${e(values.map((v) => v.label + ": " + v.value + " minutes").join(", "))}">${values.map((v, i) => `<div class="chart-col${i === 7 ? " current" : ""}" style="height:${Math.max(2, Math.round((v.value / max) * 100))}%"></div>`).join("")}</div><div class="chart-labels" aria-hidden="true">${values.map((v, i) => `<span>${i % 2 === 1 ? e(v.label) : ""}</span>`).join("")}</div><details><summary>Show weekly totals</summary>${list(values, (v) => `<div class="row"><span>${e(v.label)}</span><strong>${v.value} min</strong></div>`, "")}</details>`;
 }
 function progressBar(total, target, label) {
   const fill = percent(total, target);
   return `<div class="progress" role="progressbar" aria-label="${e(label)}" aria-valuenow="${fill}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="${e(`${total} of ${target} min (${goalPercentage(total, target)} %)`)}"><span style="width:${fill}%"></span></div>`;
+}
+// One lane per partner. Both use the same scale, so lengths can be compared.
+function lanes(d) {
+  const people = [d.me, d.pair.partner].map((person) => ({
+    name: nameOf(d, person.id),
+    minutes: weeklyMinutes(d.activityTotals ?? d.workouts, {
+      ownerId: person.id,
+      sharedOnly: true,
+    }),
+  }));
+  const scale = Math.max(1, ...people.map((person) => person.minutes));
+  return `<div class="lanes">${people.map((person, i) => `<div class="lane ${i ? "lane-partner" : ""}"><div class="row"><span>${e(person.name)}</span>${metric(person.minutes)}</div><div class="lane-track" aria-hidden="true"><span style="width:${percent(person.minutes, scale)}%"></span></div></div>`).join("")}</div>`;
 }
 function goal(d) {
   const total = weeklyMinutes(d.activityTotals ?? d.workouts, {
@@ -281,7 +298,7 @@ function goal(d) {
     target = Number(d.pair?.goalMinutes) || 0;
   return card(
     "Our weekly goal",
-    `<div class="row"><span class="big">${total} <small>min</small></span>${pill(target ? `${goalPercentage(total, target)} %` : "No goal")}</div>${target ? `<p class="subtext">Goal: ${target} min</p>${progressBar(total, target, "Shared activity time")}` : '<p class="subtext">You can set an optional weekly goal in Together.</p>'}<p class="subtext">Only explicitly shared activities count. Every step matters.</p>`,
+    `<div class="big">${total} <small>${target ? `of ${target} min` : "min"}</small></div>${target ? `${progressBar(total, target, "Shared activity time")}<div class="goal-line"><span>${goalPercentage(total, target)} %</span><span>${total >= target ? "Goal reached" : total ? `${target - total} min to go` : "A short walk is a good start"}</span></div>` : ""}${lanes(d)}<p class="note">${target ? "" : "No goal set. You can add an optional one in Together. "}Only explicitly shared activities count.</p>`,
     "hero",
   );
 }
@@ -318,7 +335,7 @@ function sharedActivity(d, limit) {
   return list(
     d.workouts.filter(isShared).slice(0, limit),
     (w) =>
-      `<div class="row"><div><strong>${e(nameOf(d, w.ownerId))}: ${e(w.kind)}</strong><div class="small">${e(asDay(w.date))}</div></div><strong>${e(w.minutes)} min</strong></div>`,
+      `<div class="row"><div><strong>${e(nameOf(d, w.ownerId))}: ${e(w.kind)}</strong><div class="small">${e(asDay(w.date))}</div></div>${metric(w.minutes)}</div>`,
     "No shared activity yet.",
   );
 }
@@ -327,15 +344,15 @@ function personalProgress(d, my) {
   const goal = d.me.personalGoalMinutes;
   const partner = d.pair?.partner;
   const weight = d.weights.at(0);
-  const weightCard = `<section class="card stat"><p class="eyebrow">Your weight</p><div class="value">${weight ? e(kgLabel(weight.kg)) : "–"}</div><div class="small">Only for you${d.me.weightGoalKg != null ? ` · Goal ${e(kgLabel(d.me.weightGoalKg))}` : ""}</div></section>`;
-  const personal = `<section class="card stat"><p class="eyebrow">Your week</p><div class="value">${my} min</div><div class="small">All your activity${goal ? ` · Goal ${e(goal)} min · ${goalPercentage(my, goal)} %` : ""}</div>${goal ? progressBar(my, goal, "Your weekly goal") : ""}</section>`;
+  const weightCard = `<section class="card stat"><p class="eyebrow">Your weight</p><div class="value">${weight ? `${e(Number(weight.kg).toLocaleString("en-GB"))} <small>kg</small>` : "–"}</div><div class="small">Only for you${d.me.weightGoalKg != null ? ` · Goal ${e(kgLabel(d.me.weightGoalKg))}` : ""}</div></section>`;
+  const personal = `<section class="card stat"><p class="eyebrow">Your week</p><div class="value">${my} <small>min</small></div><div class="small">All your activity${goal ? ` · Goal ${e(goal)} min · ${goalPercentage(my, goal)} %` : ""}</div>${goal ? progressBar(my, goal, "Your weekly goal") : ""}</section>`;
   if (!partner) return `<div class="grid">${personal}${weightCard}</div>`;
   const shared = weeklyMinutes(d.activityTotals ?? d.workouts, {
     ownerId: partner.id,
     sharedOnly: true,
   });
   const sharedGoal = partner.sharedGoalMinutes;
-  const partnerCard = `<section class="card stat"><p class="eyebrow">${e(partner.name)}</p><div class="value">${shared} min</div><div class="small">Shared activity${sharedGoal ? ` · Shared goal ${e(sharedGoal)} min · ${goalPercentage(shared, sharedGoal)} %` : ""}</div>${sharedGoal ? progressBar(shared, sharedGoal, "Shared minutes towards the weekly goal") : ""}</section>`;
+  const partnerCard = `<section class="card stat"><p class="eyebrow">${e(partner.name)}</p><div class="value">${shared} <small>min</small></div><div class="small">Shared activity${sharedGoal ? ` · Shared goal ${e(sharedGoal)} min · ${goalPercentage(shared, sharedGoal)} %` : ""}</div>${sharedGoal ? progressBar(shared, sharedGoal, "Shared minutes towards the weekly goal") : ""}</section>`;
   return `<div class="grid">${personal}${partnerCard}</div>${weightCard}`;
 }
 const routineLabels = {
@@ -364,7 +381,7 @@ function routineCard(d) {
         const value = ownEntries.find((x) => x.kind === kind);
         const checked = Boolean(value?.checked),
           shared = Boolean(value?.shared);
-        return `<li><div class="row"><button type="button" class="routine-toggle ${checked ? "routine-done" : ""}" aria-pressed="${checked}" data-action="routine-toggle" data-id="${kind}"><span class="routine-mark" aria-hidden="true">${checked ? "✓" : "○"}</span>${e(label)}</button>${checked && d.pair ? button(shared ? "Make private" : "Share", shared ? "routine-unshare" : "routine-share", "secondary", kind) : ""}</div>${checked ? `<p class="note">${shared ? "Shared" : "Private"}</p>` : ""}</li>`;
+        return `<li><div class="row"><button type="button" class="routine-toggle ${checked ? "selected" : "secondary"}" aria-pressed="${checked}" data-action="routine-toggle" data-id="${kind}"><span class="routine-mark" aria-hidden="true">${checked ? "✓" : "○"}</span>${e(label)}</button>${checked && d.pair ? button(shared ? "Make private" : "Share", shared ? "routine-unshare" : "routine-share", "secondary", kind) : ""}</div>${checked ? `<p class="note">${shared ? "Shared" : "Private"}</p>` : ""}</li>`;
       })
       .join(
         "",
@@ -377,7 +394,7 @@ function connectedCard(d) {
     target = d.pair?.goalDays;
   return card(
     "Connected days this week",
-    `<div class="row"><span class="big">${count} <small>of ${target ?? 7}</small></span>${pill(target ? "Your goal" : "No day goal")}</div><div class="week-dots" role="img" aria-label="${e(days.map((day, i) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i] + ": " + (day.connected ? "both connected" : "not yet")).join(", "))}">${days.map((day, i) => `<span><b class="${day.connected ? "connected" : ""}">${day.connected ? "✓" : "·"}</b>${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i]}</span>`).join("")}</div><p class="subtext">A day counts when both of you explicitly share an activity or a small step. Participation is voluntary.</p>${days.some((x) => x.day === localDay() && x.connected) ? '<p class="tag">Connected today!</p>' : ""}`,
+    `<div class="row"><span class="big">${count} <small>of ${target ?? 7}</small></span>${pill(target ? "Your goal" : "No day goal")}</div><div class="week-dots" role="img" aria-label="${e(days.map((day, i) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i] + ": " + (day.connected ? "both connected" : "not yet")).join(", "))}">${days.map((day, i) => `<span><b class="${day.connected ? "connected" : ""}">${day.connected ? "✓" : "·"}</b>${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i]}</span>`).join("")}</div><p class="subtext">A day counts when both of you explicitly share an activity or a small step. Participation is voluntary.</p>${days.some((x) => x.day === localDay() && x.connected) ? '<p class="tag success">Connected today!</p>' : ""}`,
   );
 }
 function highFiveCard(d) {
@@ -389,7 +406,7 @@ function highFiveCard(d) {
     (incoming
       ? `<p class="subtext">Latest message from ${e(d.pair.partner.name)}</p><p><strong>${e(incoming.text)}</strong><br><span class="small">${e(asLocal(incoming.date))}</span></p>`
       : `<p class="subtext">Let ${e(d.pair.partner.name)} know you're thinking of your shared wins.</p>`) +
-      `<div class="actions">${button("Send High Five", "high-five", "primary full")}</div>`,
+      `<div class="actions">${button("Send High Five", "high-five", "solid full")}</div>`,
   );
 }
 function reunionCard(reunion) {
@@ -452,7 +469,6 @@ export function today(d) {
     .sort((a, b) => a.date.localeCompare(b.date))[0];
   return (
     heading(
-      "Your day",
       `Hello, ${d.me.name}!`,
       d.pair
         ? `You're a team today, even from two different cities.`
@@ -479,7 +495,7 @@ export function today(d) {
       ? card(
           "Next moment together",
           (date
-            ? `<div class="next-date"><strong>${e(date.title)}</strong><span class="tag ${date.status === "accepted" ? "" : "pending"}">${e(sportStatus[date.status] ?? date.status)}</span><div class="date-times">${dateTimeLabels(d, date.date)}</div>${answerable(d, date) ? `<div class="actions">${answerButtons(date)}</div>` : ""}</div>`
+            ? `<div class="next-date"><strong>${e(date.title)}</strong><span class="tag ${statusKind(date.status)}">${e(sportStatus[date.status] ?? date.status)}</span><div class="date-times">${dateTimeLabels(d, date.date)}</div>${answerable(d, date) ? `<div class="actions">${answerButtons(date)}</div>` : ""}</div>`
             : "") +
             (meal
               ? `<p><strong>${e(meal.title)}</strong><br><span class="small">${e(asDay(meal.date))} · Cooking date</span></p>`
@@ -495,7 +511,7 @@ export function today(d) {
     (d.pair?.journey
       ? card(
           "Your journey to the reunion",
-          `<div class="row"><strong>${d.pair.journey.totalMinutes} / ${d.pair.journey.targetMinutes} min</strong>${pill(goalPercentage(d.pair.journey.totalMinutes, d.pair.journey.targetMinutes) + " %")}</div>${progressBar(d.pair.journey.totalMinutes, d.pair.journey.targetMinutes, "Shared symbolic journey")}<p class="note">Only explicitly shared activity minutes count.</p>`,
+          `<div class="row">${metric(d.pair.journey.totalMinutes, `of ${d.pair.journey.targetMinutes} min`)}${pill(goalPercentage(d.pair.journey.totalMinutes, d.pair.journey.targetMinutes) + " %")}</div>${progressBar(d.pair.journey.totalMinutes, d.pair.journey.targetMinutes, "Shared symbolic journey")}<p class="note">Only explicitly shared activity minutes count.</p>`,
         )
       : "") +
     (reunion ? reunionCard(reunion) : "") +
@@ -508,23 +524,20 @@ export function today(d) {
       : "")
   );
 }
+const kg = (value) => (Math.round(value * 10) / 10).toLocaleString("en-GB");
 function weightTrend(weights) {
-  const values = [...weights]
-    .reverse()
-    .slice(-8)
-    .filter((w) => Number.isFinite(Number(w.kg)));
+  const values = smoothedWeights(weights).slice(-12);
   if (values.length < 2) return "";
-  const nums = values.map((w) => Number(w.kg)),
-    lo = Math.min(...nums) - 1,
-    hi = Math.max(...nums) + 1;
-  const days = values.map((w) => Date.parse(w.date + "T00:00:00Z"));
+  const readings = values.map((v) => v.kg);
+  const lo = Math.min(...readings) - 1,
+    hi = Math.max(...readings) + 1;
+  const days = values.map((v) => Date.parse(v.date + "T00:00:00Z"));
   const first = days[0],
     span = days.at(-1) - first;
-  const points = nums.map((n, i) => [
-    span > 0 ? 12 + ((days[i] - first) * 296) / span : 160,
-    90 - ((n - lo) / (hi - lo)) * 70,
-  ]);
-  return `<div class="weight-chart"><p class="note">Latest ${values.length} entries · Recorded range ${e(kgLabel(Math.min(...nums)))}–${e(kgLabel(Math.max(...nums)))}</p><svg viewBox="0 0 320 100" role="img" aria-label="${e(values.map((w) => w.date + ": " + w.kg + " kg").join(", "))}"><path d="M12 90H308" stroke="currentColor" opacity="0.25"/>${points.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" fill="#416f50"/>`).join("")}</svg><div class="chart-dates" aria-hidden="true"><span>${e(values[0].date)}</span>${span > 0 ? `<span>${e(values.at(-1).date)}</span>` : ""}</div></div>`;
+  const x = (i) => (span > 0 ? 8 + ((days[i] - first) * 304) / span : 160);
+  const y = (value) => 90 - ((value - lo) / (hi - lo)) * 80;
+  const point = (value, i) => `${x(i).toFixed(1)},${y(value).toFixed(1)}`;
+  return `<div class="weight-chart"><div class="chart-summary"><div><div class="small">Latest entry</div>${metric(kg(readings.at(-1)), "kg")}</div><div><div class="small">Trend</div>${metric(kg(values.at(-1).trend), "kg")}</div></div><svg viewBox="0 0 320 100" role="img" aria-label="${e(values.map((v) => `${v.date}: ${v.kg} kg`).join(", "))}"><path class="chart-axis" d="M0 98H320"/>${readings.map((value, i) => `<circle class="chart-dot" cx="${x(i).toFixed(1)}" cy="${y(value).toFixed(1)}" r="3"/>`).join("")}<polyline class="chart-line" points="${values.map((v, i) => point(v.trend, i)).join(" ")}"/></svg><div class="chart-dates" aria-hidden="true"><span>${e(asDay(values[0].date))}</span>${span > 0 ? `<span>${e(asDay(values.at(-1).date))}</span>` : ""}</div><p class="note">Dots are your last ${values.length} entries. The line smooths out day-to-day changes, which are normal.</p></div>`;
 }
 const historyFilters = {
   all: "All entries",
@@ -558,7 +571,7 @@ export function workoutHistory(d, { filter = "all", editingId = null } = {}) {
     list(
       visible,
       (w) =>
-        `<div class="list-title">${e(w.kind)} · ${e(w.minutes)} min</div><div class="small">${e(asDay(w.date))}</div>${pill(isShared(w) ? "Shared" : "Private", isShared(w) ? "" : "private")}` +
+        `<div class="row"><div><div class="list-title">${e(w.kind)}</div><div class="small">${e(asDay(w.date))} · ${isShared(w) ? "Shared" : "Private"}</div></div>${metric(w.minutes)}</div>` +
         (w.id === editingId
           ? `<div class="workout-editor">${workoutForm(d, w)}</div>`
           : `<div class="actions workout-actions">${button("Edit", "edit-workout", "secondary icon-btn", w.id)}${d.pair ? button(isShared(w) ? "Make private" : "Share", isShared(w) ? "unshare-workout" : "share-workout", "secondary icon-btn", w.id) : ""}${button("Delete", "delete-workout", "danger icon-btn", w.id)}</div>`),
@@ -571,21 +584,17 @@ export function workoutHistory(d, { filter = "all", editingId = null } = {}) {
 export function activity(d, historyOptions = {}) {
   const weights = [...d.weights].sort((a, b) => b.date.localeCompare(a.date));
   return (
-    heading(
-      "Your own journey",
-      "Activity",
-      "Stay active and make progress at your own pace.",
-    ) +
+    heading("Activity", "Stay active and make progress at your own pace.") +
     sectionLinks([
       ["Log activity", "Log"],
       ["Workout history", "History"],
       ["Weight · only for you", "Weight"],
     ]) +
-    card("Log activity", workoutForm(d)) +
     card(
       "Your last eight weeks",
       `<p class="subtext">All your recorded activity minutes.</p>${trend(d.activityTotals ?? d.workouts, { ownerId: d.me.id })}`,
     ) +
+    card("Log activity", workoutForm(d)) +
     card(
       "Workout history",
       `<div data-workout-history>${workoutHistory(d, historyOptions)}</div>`,
@@ -596,6 +605,7 @@ export function activity(d, historyOptions = {}) {
         (d.me.weightGoalKg != null
           ? `<p class="note">Your personal goal: ${e(kgLabel(d.me.weightGoalKg))}</p>`
           : "") +
+        weightTrend(weights) +
         form(
           "weight",
           field(
@@ -607,11 +617,10 @@ export function activity(d, historyOptions = {}) {
             dateField() +
             submit("Save weight"),
         ) +
-        weightTrend(weights) +
         list(
           weights,
           (w) =>
-            `<div class="row"><div><strong>${e(kgLabel(w.kg))}</strong><div class="small">${e(asDay(w.date))}</div></div>${button("Delete", "delete-weight", "danger icon-btn", w.id)}</div>`,
+            `<div class="row"><div>${metric(Number(w.kg).toLocaleString("en-GB"), "kg")}<div class="small">${e(asDay(w.date))}</div></div>${button("Delete", "delete-weight", "danger icon-btn", w.id)}</div>`,
           "No weight records yet.",
         ),
     )
@@ -622,7 +631,7 @@ const answerable = (d, x) =>
   x.creatorId !== d.me.id &&
   dateState(x) !== "past";
 const answerButtons = (x) =>
-  button("Accept", "date-accept", "primary", x.id) +
+  button("Accept", "date-accept", "solid", x.id) +
   button("Decline", "date-decline", "secondary", x.id);
 function sportCards(d) {
   const ordered = [...d.dates].sort((a, b) => a.date.localeCompare(b.date));
@@ -651,7 +660,7 @@ function sportCards(d) {
           "secondary",
           x.id,
         );
-      actions += button("Mark as complete", "date-complete", "primary", x.id);
+      actions += button("Mark as complete", "date-complete", "solid", x.id);
     }
     const canShift =
       ["proposed", "accepted"].includes(x.status) &&
@@ -662,7 +671,7 @@ function sportCards(d) {
       : "";
     if (x.status === "accepted" && new Date(x.date) > new Date())
       actions += button("Calendar file", "date-calendar", "secondary", x.id);
-    return `<article><div class="row"><h3>${e(x.title)}</h3>${pill(expired ? "Not confirmed" : (sportStatus[x.status] ?? x.status), pending ? "pending" : "")}</div><div class="date-times">${dateTimeLabels(d, x.date)}</div><p class="small">${e(x.minutes)} min · By ${e(nameOf(d, x.creatorId))}</p>${complete || partnerComplete ? `<p class="note">${complete ? "You: done" : "You: pending"} · ${e(d.pair.partner.name)}: ${partnerComplete ? "done" : "pending"}</p>` : ""}${bothReady ? '<p class="tag">You are both ready!</p>' : ""}${x.status === "accepted" && !complete && dateState(x) !== "past" ? `<div class="timer" data-timer-id="${e(x.id)}" data-scheduled="${e(x.date)}" data-minutes="${Number(x.minutes)}"><div class="meter" data-timer-display>${String(x.minutes).padStart(2, "0")}:00</div><div class="actions">${button("Start / Pause", "timer-toggle", "secondary", x.id)}${button("Reset", "timer-reset", "secondary", x.id)}</div><p class="note">Your local timer. It starts manually and does not record activity time.</p></div>` : ""}<div class="actions">${actions}</div>${shift}</article>`;
+    return `<article><div class="row"><h3>${e(x.title)}</h3>${pill(expired ? "Not confirmed" : (sportStatus[x.status] ?? x.status), expired ? "" : statusKind(x.status))}</div><div class="date-times">${dateTimeLabels(d, x.date)}</div><p class="small">${e(x.minutes)} min · By ${e(nameOf(d, x.creatorId))}</p>${complete || partnerComplete ? `<p class="note">${complete ? "You: done" : "You: pending"} · ${e(d.pair.partner.name)}: ${partnerComplete ? "done" : "pending"}</p>` : ""}${bothReady ? '<p class="tag success">You are both ready!</p>' : ""}${x.status === "accepted" && !complete && dateState(x) !== "past" ? `<div class="timer" data-timer-id="${e(x.id)}" data-scheduled="${e(x.date)}" data-minutes="${Number(x.minutes)}"><div class="meter" data-timer-display>${String(x.minutes).padStart(2, "0")}:00</div><div class="actions">${button("Start / Pause", "timer-toggle", "secondary", x.id)}${button("Reset", "timer-reset", "secondary", x.id)}</div><p class="note">Your local timer. It starts manually and does not record activity time.</p></div>` : ""}<div class="actions">${actions}</div>${shift}</article>`;
   }
   return (
     list(active, sport, "No workout dates planned yet.") +
@@ -685,7 +694,13 @@ function meals(d) {
     )
       .filter(([v]) => v !== "undecided")
       .map(([v, t]) =>
-        button(t, "meal-" + v, x.state === v ? "primary" : "secondary", x.id),
+        button(
+          t,
+          "meal-" + v,
+          x.state === v ? "selected" : "secondary",
+          x.id,
+          x.state === v,
+        ),
       )
       .join(
         "",
@@ -702,13 +717,13 @@ function journeyCard(d) {
   const progress = j ? percent(j.totalMinutes, j.targetMinutes) : 0;
   return card(
     "Bridge the distance",
-    `<p class="subtext">A symbolic journey to your reunion. Each explicitly shared activity minute moves your team forward without GPS or distance estimates.</p>${j ? `<div class="journey-road" aria-hidden="true"><span>●</span><div class="journey-line"><div style="width:${progress}%"></div><span class="journey-dot" style="left:${progress}%"></span></div><span>♥</span></div><div class="row"><strong>${j.totalMinutes} / ${j.targetMinutes} min</strong>${pill(goalPercentage(j.totalMinutes, j.targetMinutes) + " %")}</div><p class="note">Since ${e(asDay(j.startDay))}${d.pair.reunionDate ? " · Reunion: " + e(asDay(d.pair.reunionDate)) : ""}</p>` : ""}${form("journey", field("Start date", "startDay", "date", `required value="${e(j?.startDay ?? localDay())}"`) + field("Shared minute goal (optional)", "targetMinutes", "number", `min="1" max="100000" value="${e(j?.targetMinutes ?? "")}"`) + submit(j ? "Update journey" : "Start journey"))}<p class="note">Choose a goal that suits you, or leave it blank if you do not want to track a journey.</p>`,
+    `<p class="subtext">A symbolic journey to your reunion. Each explicitly shared activity minute moves your team forward without GPS or distance estimates.</p>${j ? `<div class="journey-road" aria-hidden="true"><span>●</span><div class="journey-line"><div style="width:${progress}%"></div><span class="journey-dot" style="left:${progress}%"></span></div><span>♥</span></div><div class="row">${metric(j.totalMinutes, `of ${j.targetMinutes} min`)}${pill(goalPercentage(j.totalMinutes, j.targetMinutes) + " %")}</div><p class="note">Since ${e(asDay(j.startDay))}${d.pair.reunionDate ? " · Reunion: " + e(asDay(d.pair.reunionDate)) : ""}</p>` : ""}${form("journey", field("Start date", "startDay", "date", `required value="${e(j?.startDay ?? localDay())}"`) + field("Shared minute goal (optional)", "targetMinutes", "number", `min="1" max="100000" value="${e(j?.targetMinutes ?? "")}"`) + submit(j ? "Update journey" : "Start journey"))}<p class="note">Choose a goal that suits you, or leave it blank if you do not want to track a journey.</p>`,
   );
 }
 export function together(d) {
   if (!d.pair)
     return (
-      heading("Your team", "Together", "Two people. Shared moments.") +
+      heading("Together", "Two people. Shared moments.") +
       card(
         "Connect your accounts",
         '<p class="subtext">Start your shared journey with an invitation code. You decide what to share.</p><div class="actions">' +
@@ -717,16 +732,8 @@ export function together(d) {
         "hero",
       )
     );
-  const contributions = [d.me, d.pair.partner].map((person) => ({
-    name: nameOf(d, person.id),
-    minutes: weeklyMinutes(d.activityTotals ?? d.workouts, {
-      ownerId: person.id,
-      sharedOnly: true,
-    }),
-  }));
   return (
     heading(
-      "Your team",
       "Together",
       `You and ${d.pair.partner.name}: together, even across the distance.`,
     ) +
@@ -737,16 +744,6 @@ export function together(d) {
       ["A little encouragement", "Support"],
     ]) +
     goal(d) +
-    card(
-      "Your contributions this week",
-      '<p class="subtext">Shared activity minutes for your team.</p>' +
-        list(
-          contributions,
-          (person) =>
-            `<div class="row"><span>${e(person.name)}</span><strong>${person.minutes} min</strong></div>`,
-          "",
-        ),
-    ) +
     connectedCard(d) +
     journeyCard(d) +
     card(
@@ -798,9 +795,8 @@ export function together(d) {
               "number",
               'required min="1" max="240" value="20"',
             ) +
-            submit("Propose date"),
+            submit("Propose date", "primary"),
         ),
-      "date-card",
     ) +
     card(
       "Plan a cooking date",
@@ -817,7 +813,6 @@ export function together(d) {
             `<label>Recipe or shopping note<textarea name="notes" maxlength="500" placeholder="Ingredients, idea or recipe link"></textarea></label>` +
             submit("Propose cooking date"),
         ),
-      "meal-card",
     ) +
     card(
       "A little encouragement",
@@ -854,11 +849,7 @@ export function profile(d, display = {}) {
     (entry) => entry.ownerId === d.me.id && entry.checked && entry.shared,
   );
   return (
-    heading(
-      "Your settings",
-      "Profile",
-      "Your account. You decide what to share.",
-    ) +
+    heading("Profile", "Your account. You decide what to share.") +
     sectionLinks([
       ["Your profile", "Account"],
       ["Planning time zone", "Time zone"],
@@ -870,7 +861,7 @@ export function profile(d, display = {}) {
     ]) +
     card(
       "Your profile",
-      `<p class="subtext">${e(d.me.email)} ${d.me.emailVerifiedAt ? pill("Verified") : ""}</p>` +
+      `<p class="subtext">${e(d.me.email)} ${d.me.emailVerifiedAt ? pill("Verified", "success") : ""}</p>` +
         form(
           "profile",
           field(
@@ -939,7 +930,7 @@ export function profile(d, display = {}) {
             (d.invite
               ? `<p class="code">${e(d.invite.code.replace(/(.{4})(?=.)/g, "$1 "))}</p><p class="small">Valid until ${e(asLocal(d.invite.expiresAt))}. The code works once.</p><div class="actions">${canShareText() ? button("Share code", "share-invite", "primary") : ""}${button("Copy code", "copy-invite")}</div>`
               : "") +
-            `<div class="actions">${button(d.invite ? "Create a new code" : "Create invitation code", "invite", d.invite ? "secondary" : "primary")}</div><hr style="border:0;border-top:1px solid var(--line);margin:18px 0">` +
+            `<div class="actions">${button(d.invite ? "Create a new code" : "Create invitation code", "invite", d.invite ? "secondary" : "primary")}</div><hr>` +
             form(
               "join",
               field(
