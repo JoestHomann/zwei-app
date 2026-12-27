@@ -14,6 +14,10 @@ Accounts are enabled for sign-in after the email link is confirmed with the exis
 
 The remembered sign-in option stores only the opaque expected account identifier on the device. It is not a credential and cannot authenticate a user. A fresh standalone PWA view must obtain a dashboard from the server with the still-valid HttpOnly session cookie and a matching actor. Locking or signing out clears the matching remembered binding, while a stale tab cannot clear a newer account's binding. Private data is never cached by the service worker.
 
+## Meal photos
+
+Photo estimates use the ChatGPT plan of the signed-in account ([setup](CHATGPT.md)). `scripts/chatgpt.mjs` signs in on a computer and hands the connection to the server. Tokens are kept in a private file next to the database rather than in it, so that backups and exports never contain them, and they are never sent to the browser. `server/chatgpt.mjs` refreshes them and calls OpenAI; `server/meal-photo.mjs` holds the question and checks the answer. The photo is reduced on the device, passed on once and not stored. Estimates are only added after review.
+
 ## Connection loss and drafts
 
 When the server cannot be reached, the client removes private data from the page and keeps unsaved form input, running timers and the ingredient calculator in memory. They are bound to the account and pair, never include passwords, are never written to browser storage, and are discarded when the view is locked, the account or pair changes, or the app is closed. The client repeats only the dashboard request while reconnecting. Changes are sent again only when the user submits them.
