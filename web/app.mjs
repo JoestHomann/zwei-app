@@ -1,5 +1,6 @@
 import { calendarEvent } from "./calendar.mjs";
 import { request, ApiError } from "./api.mjs";
+import { createSessionBinding, deviceActorKey } from "./session.mjs";
 import {
   escape,
   highFiveText,
@@ -59,24 +60,11 @@ let data = null,
   busy = false,
   generation = 0,
   refreshInFlight = false;
-const actorKey = "zwei-actor-v1",
-  lockKey = "zwei-local-lock-v1";
-const readSession = (key) => {
-  try {
-    return sessionStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-const saveSession = (key, value) => {
-  try {
-    sessionStorage.setItem(key, value);
-    return sessionStorage.getItem(key) === value;
-  } catch {
-    return false;
-  }
-};
-const storedActor = () => readSession(actorKey);
+const sessionBinding = createSessionBinding(
+  () => sessionStorage,
+  () => localStorage,
+);
+const storedActor = sessionBinding.actor;
 const timers = new Map();
 const historyOptions = { filter: "all", editingId: null };
 let nutrition = newNutritionState();
@@ -182,11 +170,11 @@ function updateTimers() {
   }
 }
 setInterval(updateTimers, 250);
-function lock() {
+function lock({ clearRemembered = true } = {}) {
   clearView();
   locked = true;
   recovery = false;
-  saveSession(lockKey, "yes");
+  sessionBinding.lock({ clearRemembered });
   mode = "login";
   authToken = null;
   render();
@@ -202,7 +190,7 @@ function openAccountLink() {
   clearView();
   locked = true;
   recovery = false;
-  saveSession(lockKey, "yes");
+  sessionBinding.lock();
   authToken = /^[0-9a-f]{64}$/.test(match[2]) ? match[2] : null;
   mode = authToken ? match[1] : match[1] === "verify" ? "login" : "recover";
   notice(
@@ -226,7 +214,11 @@ function normalize(d) {
     encouragements: Array.isArray(d.encouragements) ? d.encouragements : [],
   };
 }
-async function load({ explicit = false, renderView = true } = {}) {
+async function load({
+  explicit = false,
+  remember = false,
+  renderView = true,
+} = {}) {
   const expected = explicit ? null : (data?.me.id ?? storedActor());
   const seq = generation;
   const next = normalize(
@@ -250,8 +242,7 @@ async function load({ explicit = false, renderView = true } = {}) {
   }
   if (!explicit && renderView && data && hasFormDraft()) return;
   if (explicit) {
-    saveSession(actorKey, next.me.id);
-    saveSession(lockKey, "no");
+    sessionBinding.signIn(next.me.id, remember);
     locked = false;
   }
   if (next.pair || (invite && Date.parse(invite.expiresAt) <= Date.now()))
@@ -291,9 +282,8 @@ async function refresh() {
     notice("");
   } catch (err) {
     if (err.status === 401) {
-      clearView();
-      recovery = false;
-      render();
+      lock();
+      notice("Your session has ended. Please sign in again.");
     } else fail(err);
   } finally {
     refreshInFlight = false;
@@ -454,19 +444,20 @@ main.addEventListener("submit", async (event) => {
       const linkForm = type === "verify-email" || type === "reset-password";
       if (linkForm && !authToken)
         throw new ApiError("Please reopen your account link.", 400);
+      const { remember, ...credentials } = v;
       const result = await request("/" + type, {
         method: "POST",
-        body: linkForm ? { ...v, token: authToken } : v,
+        body: linkForm ? { ...credentials, token: authToken } : credentials,
       });
       if (type === "login" && !result.verificationRequired) {
-        await load({ explicit: true });
+        await load({ explicit: true, remember: remember === "on" });
         location.hash = "#today";
         notice("Welcome back.");
       } else {
         clearView();
         locked = true;
         recovery = false;
-        saveSession(lockKey, "yes");
+        sessionBinding.lock();
         authToken = null;
         if (type === "recover") mode = "recover-sent";
         else if (type === "verify-email" || type === "reset-password") {
@@ -991,6 +982,20 @@ window.addEventListener("offline", () => {
     render();
   }
 });
+window.addEventListener("online", () => {
+  if (recovery && !locked && storedActor()) refresh();
+});
+window.addEventListener("storage", (event) => {
+  if (
+    event.key === deviceActorKey &&
+    storedActor() &&
+    event.newValue !== storedActor() &&
+    !locked
+  ) {
+    lock({ clearRemembered: false });
+    notice("The remembered account changed. Please sign in again.");
+  }
+});
 function hasFormDraft() {
   return Boolean(
     historyOptions.editingId ||
@@ -1023,12 +1028,14 @@ setInterval(() => {
 }, 45000);
 if (openAccountLink()) {
   // The token stays in memory only, and the previous account view is locked.
-} else if (readSession(lockKey) === "yes") {
+} else if (sessionBinding.locked()) {
   locked = true;
   render();
 } else if (storedActor()) refresh();
 else {
   render();
 }
-if ("serviceWorker" in navigator && location.protocol === "https:")
-  navigator.serviceWorker.register("/sw.js").catch(() => {});
+if ("serviceWorker" in navigator && window.isSecureContext)
+  navigator.serviceWorker
+    .register("/sw.js", { updateViaCache: "none" })
+    .catch(() => {});
