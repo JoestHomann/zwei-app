@@ -20,7 +20,7 @@ ZWEI is an installable Progressive Web App with persistent server-side storage. 
 
 ## Production deployment
 
-The Docker Compose configuration provides the Node application, a persistent private SQLite volume, a Caddy HTTPS reverse proxy and health checks. Copy `deploy/production.env.example` to `.env.production` on a Linux host and configure your real DNS name, SMTP service and private registration code. Follow the [deployment guide](docs/DEPLOYMENT.md#recommended-deployment-with-docker-and-caddy) for startup, verification, backups and updates. Hosting and DNS are yet to be provisioned.
+The private beta is deployed at [zwei-app.de](https://zwei-app.de) on a Linux VPS. Docker Compose provides the Node application, a persistent private SQLite volume, a Caddy HTTPS reverse proxy and health checks. Registration requires a private access code and verified email. Follow the [deployment guide](docs/DEPLOYMENT.md) for startup, verification, backups and updates.
 
 ## Interface design
 
