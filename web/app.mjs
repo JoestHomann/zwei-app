@@ -30,6 +30,19 @@ const main = document.querySelector("#main"),
   navNode = document.querySelector("#nav"),
   noticeNode = document.querySelector("#notice"),
   context = document.querySelector("#header-context");
+const noticeMessage = document.createElement("span");
+noticeMessage.setAttribute("role", "status");
+noticeMessage.setAttribute("aria-live", "polite");
+const noticeReload = document.createElement("button");
+noticeReload.id = "notice-reload";
+noticeReload.type = "button";
+noticeReload.className = "secondary";
+noticeReload.textContent = "Reload app";
+noticeReload.hidden = true;
+noticeReload.addEventListener("click", () => location.reload());
+noticeNode.removeAttribute("role");
+noticeNode.removeAttribute("aria-live");
+noticeNode.replaceChildren(noticeMessage, noticeReload);
 const view = { today, activity, together };
 const displayKey = "zwei-display-v1";
 let displayPreferences = { largeText: false, highContrast: false };
@@ -77,8 +90,9 @@ const clearView = () => {
   historyOptions.editingId = null;
   nutrition = newNutritionState();
 };
-function notice(message, error = false) {
-  noticeNode.textContent = message;
+function notice(message, error = false, reload = false) {
+  noticeMessage.textContent = message;
+  noticeReload.hidden = !reload;
   noticeNode.classList.toggle("error", error);
   noticeNode.hidden = !message;
 }
@@ -470,7 +484,15 @@ main.addEventListener("submit", async (event) => {
         } else mode = "check-email";
       }
     } catch (err) {
-      notice(err.message, true);
+      if (err.status === 0) {
+        notice(
+          authToken
+            ? "Connection interrupted. Reopen the original email link and try again. Your request was not repeated automatically."
+            : err.message,
+          true,
+          !authToken,
+        );
+      } else notice(err.message, true);
     } finally {
       busy = false;
       render();
