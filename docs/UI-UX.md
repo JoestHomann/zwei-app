@@ -4,18 +4,18 @@ ZWEI uses a mobile-first interface with an adaptive layout for larger screens. T
 
 ## Research and application
 
-| Principle | Implementation in ZWEI |
-| --- | --- |
-| Visibility of system status | Text feedback for saves, authentication and product searches. Progress indicators identify the goal and its current value. |
-| Match the user's mental model | Five stable, labeled destinations, each answering one question. See [Tabs](#tabs). |
-| Control and freedom | Confirm destructive actions, offer edit and remove controls and keep recovery options accessible. |
-| Consistency | Common typography, spacing, surface styles, navigation icons, form controls and primary action colors. |
-| Error prevention and recovery | Native input constraints, clear fields, meaningful error messages and explicit confirmation for clearing the calculator. |
-| Recognition over recall | Visible tab labels, and rows that show their current value before they are opened. |
-| Efficiency | Quick access to logs, shopping, plans and account settings. |
-| Minimalism and hierarchy | A single page heading, clear primary buttons, prominent measurements and grouped related information. |
-| Help | Contextual field hints, empty states and data source links. |
-| Accessibility | Keyboard focus indicators, a working skip link, labeled controls, comfortable touch targets and layouts that adapt to narrow screens. |
+| Principle                     | Implementation in ZWEI                                                                                                                |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Visibility of system status   | Text feedback for saves, authentication and product searches. Progress indicators identify the goal and its current value.            |
+| Match the user's mental model | Five stable, labeled destinations, each answering one question. See [Tabs](#tabs).                                                    |
+| Control and freedom           | Confirm destructive actions, offer edit and remove controls and keep recovery options accessible.                                     |
+| Consistency                   | Common typography, spacing, surface styles, navigation icons, form controls and primary action colors.                                |
+| Error prevention and recovery | Native input constraints, clear fields, meaningful error messages and explicit confirmation for clearing the calculator.              |
+| Recognition over recall       | Visible tab labels, and rows that show their current value before they are opened.                                                    |
+| Efficiency                    | Quick access to logs, shopping, plans and account settings.                                                                           |
+| Minimalism and hierarchy      | A single page heading, clear primary buttons, prominent measurements and grouped related information.                                 |
+| Help                          | Contextual field hints, empty states and data source links.                                                                           |
+| Accessibility                 | Keyboard focus indicators, a working skip link, labeled controls, comfortable touch targets and layouts that adapt to narrow screens. |
 
 The accessibility baseline is WCAG 2.2 Level AA, including contrast, keyboard operability, reflow, visible focus and minimum target size. Interactive controls aim for a 48 CSS pixel height where practical. The baseline requires ongoing verification across browsers, devices and assistive technologies.
 
@@ -25,19 +25,19 @@ Profile starts with the person, their last four weeks and personal bests. Settin
 
 Recording comes first in Activity: choose a type, then Start. Manual entry is the fallback behind a row. While an activity runs, only its time, distance, map and controls are visible, with large targets for use on the move.
 
-Shared entries appear in Today as posts: activities, meals with photo and nutritional values, and reached goals. A post from a partner in another time zone counts as today when the partner logged it on their own current day. Older posts stay behind Earlier posts. A meal is saved with one of two equal choices, sharing it or keeping it private, so nothing is shared by a default. A goal that is not reached yet is described as on the way.
+Shared entries appear in Today as posts: activities, meals with photo and nutritional values, reached goals, check-ins and messages. Partners answer a post where it appears, with a High Five, a heart or a short reply. Today also covers yesterday evening from 17:00, so the morning does not start empty. On Sunday and Monday it opens with the week together. Without a partner, Today is a private diary of the own entries. A post from a partner in another time zone counts as today when the partner logged it on their own current day. Older posts stay behind Earlier posts. A meal is saved with one of two equal choices, sharing it or keeping it private, so nothing is shared by a default. A goal that is not reached yet is described as on the way.
 
 A new account starts with a full-screen setup, one question per screen: weekly active minutes, current and goal weight, time zone and partner. Each step saves when it is confirmed and can be passed with Not now, and Skip setup leaves the flow at any point. If the app is closed midway, setup continues at the first step without a value. The same settings stay editable in Profile, which can also reopen setup. Users can increase text size and contrast from Profile. Date planning clearly identifies the device time zone and displays the partner's corresponding time only when they have chosen to share it. The private weight chart places recorded measurements at their actual dates, adds a smoothed trend line with a seven-day half-life, and includes a textual history.
 
 ## Tabs
 
-| Tab | Question | Contains | Leaves out |
-| --- | --- | --- | --- |
-| Today | What happened today? | Shared posts of both partners | Forms, goals, dates |
-| Activity | What am I doing? | Recording, past entries, weight, own week and log | Anything from the partner |
-| Nutrition | What am I eating? | Meal, saved products, product search | |
-| Plan | What do we have ahead? | Reunion countdown, workout and cooking dates, weekly goal, check-ins and messages | Posts, recording |
-| Profile | Who am I here? | Four-week summary, bests, settings | |
+| Tab       | Question                | Contains                                                                                                    | Leaves out                      |
+| --------- | ----------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Today     | What is new between us? | Posts since yesterday evening, reactions, replies, High Five, messages, check-ins, countdown to the reunion | Recording, goal settings, dates |
+| Activity  | What am I doing?        | Recording, past entries, weight, own week and log                                                           | Anything from the partner       |
+| Nutrition | What am I eating?       | Meal, saved products, product search                                                                        |                                 |
+| Plan      | What do we have ahead?  | Workout and cooking dates, connected days, team goal, reunion                                               | Posts, recording                |
+| Profile   | Who am I here?          | Four-week summary, bests, settings                                                                          |                                 |
 
 Links to the former Together tab open Plan.
 
@@ -47,6 +47,7 @@ Links to the former Together tab open Plan.
 - A page opens with its main measurement or action at the largest size.
 - Bordered groups are reserved for rows that open in place, as in Profile. They hold forms that are not needed every day.
 - Entries of one kind form a list with one line of facts each. Details and actions open below the line. Entries that need an answer show their buttons without being opened.
+- Sending something from Today opens in place below a compact row of actions, so the feed stays the main content.
 - Posts in Today run edge to edge on a phone, because they mix photos, activities and goals.
 
 These rules follow Apple's guidance on [layout](https://developer.apple.com/design/human-interface-guidelines/layout) (group with negative space or separators, disclose progressively) and Nielsen Norman Group's finding that [cards](https://www.nngroup.com/articles/cards-component/) suit mixed content but are harder to scan than lists for similar items.
@@ -57,18 +58,18 @@ Bold athletic type, large measurements and neutral surfaces, with orange used on
 
 ### Colour tokens
 
-| Token | Light | Dark | Use |
-| --- | --- | --- | --- |
-| `--accent` | #FC4C02 | #FC4C02 | Data highlights, progress, active tab indicator, logo |
-| `--accent-strong` | #D63D00 | #D63D00 | Primary button fill, with white text (4.6:1) |
-| `--accent-text` | #B83400 | #FF8050 | Orange text, icons and focus outlines on any surface |
-| `--accent-surface` | #FFF0E8 | #2E1C14 | Selected states |
-| `--bg` / `--surface` | #F7F7F5 / #FFFFFF | #111111 / #1C1C1B | Page and cards |
-| `--text` / `--muted` | #181818 / #686868 | #F5F5F3 / #A8A8A4 | Primary and secondary text |
-| `--border` | #E5E5E5 | #333331 | Decorative dividers |
-| `--control-border` | #8A8A86 | #7E7E7A | Input and button outlines, at least 3:1 |
-| `--data` | #B9B9B4 | #62625E | Past or comparison values in charts |
-| `--success`, `--warning`, `--danger` | #1B6E3C, #7D5000, #B3172B | #6FCF92, #F0BD55, #FF8F98 | Real status only, each with a matching `-surface` |
+| Token                                | Light                     | Dark                      | Use                                                   |
+| ------------------------------------ | ------------------------- | ------------------------- | ----------------------------------------------------- |
+| `--accent`                           | #FC4C02                   | #FC4C02                   | Data highlights, progress, active tab indicator, logo |
+| `--accent-strong`                    | #D63D00                   | #D63D00                   | Primary button fill, with white text (4.6:1)          |
+| `--accent-text`                      | #B83400                   | #FF8050                   | Orange text, icons and focus outlines on any surface  |
+| `--accent-surface`                   | #FFF0E8                   | #2E1C14                   | Selected states                                       |
+| `--bg` / `--surface`                 | #F7F7F5 / #FFFFFF         | #111111 / #1C1C1B         | Page and cards                                        |
+| `--text` / `--muted`                 | #181818 / #686868         | #F5F5F3 / #A8A8A4         | Primary and secondary text                            |
+| `--border`                           | #E5E5E5                   | #333331                   | Decorative dividers                                   |
+| `--control-border`                   | #8A8A86                   | #7E7E7A                   | Input and button outlines, at least 3:1               |
+| `--data`                             | #B9B9B4                   | #62625E                   | Past or comparison values in charts                   |
+| `--success`, `--warning`, `--danger` | #1B6E3C, #7D5000, #B3172B | #6FCF92, #F0BD55, #FF8F98 | Real status only, each with a matching `-surface`     |
 
 #FC4C02 reaches only 3.4:1 against white, so it is never used for text or behind white labels. The theme follows the device setting. The Higher contrast preference has its own light and dark values.
 
@@ -84,7 +85,7 @@ Bold athletic type, large measurements and neutral surfaces, with orange used on
 
 Headings and measurements use Barlow Condensed 700, self-hosted under the SIL Open Font License (`web/fonts/OFL.txt`) and cached for offline use. Body text and controls use the system font. Units are smaller and muted, so the number leads.
 
-The two lanes in the weekly goal are the recurring ZWEI motif: one lane per partner on a shared scale. The logo expresses the same idea.
+The two lanes in the team goal are the recurring ZWEI motif: one lane per partner. Each lane runs towards that person's own weekly goal, so partners with different fitness levels contribute equally. The logo expresses the same idea.
 
 ### Logo
 
@@ -98,13 +99,13 @@ The mark is a Z made of two identical halves, one rotated by 180 degrees. Neithe
 
 Each reference informs one discipline. None of their interfaces is reproduced.
 
-| Reference | Principle applied |
-| --- | --- |
-| Strava | Orange as a purposeful accent within an athletic identity |
-| WHOOP | Measurement first, then context, then detail |
-| MacroFactor | Smoothed weight trend over individual entries, and one-tap amounts for faster entry |
-| Nike Run Club | Bold condensed type and oversized numbers |
-| Gentler Streak | Supportive wording that never treats a quiet week or a weight change as failure |
+| Reference      | Principle applied                                                                   |
+| -------------- | ----------------------------------------------------------------------------------- |
+| Strava         | Orange as a purposeful accent within an athletic identity                           |
+| WHOOP          | Measurement first, then context, then detail                                        |
+| MacroFactor    | Smoothed weight trend over individual entries, and one-tap amounts for faster entry |
+| Nike Run Club  | Bold condensed type and oversized numbers                                           |
+| Gentler Streak | Supportive wording that never treats a quiet week or a weight change as failure     |
 
 ## References
 

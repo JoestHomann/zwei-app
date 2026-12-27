@@ -6,17 +6,18 @@ import {
 } from "./track.mjs";
 import {
   escape as e,
-  highFiveText,
   localDay,
   asDay,
   asLocal,
   asTime,
+  weekStart,
   weeklyMinutes,
   activityTrend,
   own,
   goalPercentage,
   percent,
   connectedWeek,
+  daysUntil,
   localDateTime,
   deviceTimeZone,
   scheduleTimes,
@@ -25,7 +26,14 @@ import {
   formatNumber,
   dateState,
 } from "./domain.mjs";
-import { avatar, feed, photoFrame, reportedGoals } from "./feed.mjs";
+import {
+  avatar,
+  composer,
+  feed,
+  photoFrame,
+  reunionLine,
+  weekReview,
+} from "./feed.mjs";
 import { entryRow, row, rowGroup, section } from "./layout.mjs";
 import { canShareText } from "./share.mjs";
 const heading = (title, description) =>
@@ -63,12 +71,6 @@ const dateField = (label = "Date", name = "date") =>
 const nameOf = (d, id) =>
   id === d.me.id ? "You" : (d.pair?.partner?.name ?? "Partner");
 const isShared = (w) => w.shared === true || w.shared === 1;
-const moodLabels = {
-  good: "I'm feeling good",
-  motivation: "I could use some motivation",
-  together: "I'd love to do something together",
-  support: "I need some support today",
-};
 const sportStatus = {
   pending: "Proposed",
   proposed: "Proposed",
@@ -89,19 +91,14 @@ const mealStatus = {
   skipped: "Not today",
   undecided: "Undecided",
 };
-const dayCount = (iso) => {
-  const [y, m, d] = String(iso).split("-").map(Number);
-  const now = new Date();
-  return Math.round(
-    (Date.UTC(y, m - 1, d) -
-      Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) /
-      86400000,
-  );
-};
 const phoneInstallHelp = () =>
   `<p class="subtext">Use the same secure HTTPS address on both phones.</p><ol class="install-steps"><li>Open ZWEI in Safari on your iPhone.</li><li>Tap Share, then Add to Home Screen.</li><li>Enable Open as Web App if offered, then tap Add.</li><li>Open the ZWEI icon and sign in to your own verified account.</li></ol><p class="note">Select Keep me signed in on your personal phone if you want to resume your session. On Android, open Chrome and choose Install app from the browser menu.</p>`;
-export function connectionProblem({ offline = false, draftKept = false } = {}) {
-  return `<section class="card"><h1>${offline ? "You're offline" : "ZWEI can't be reached"}</h1><p class="subtext">Your private data is hidden until the connection is confirmed. ZWEI reconnects automatically while the app is open.</p>${draftKept ? '<p class="draft-kept"><strong>Your unsaved entry is kept.</strong> It will reappear after reconnecting. Keep the app open until then.</p>' : ""}<p class="note">Changes are never sent again without you.</p><div class="actions">${button("Try again", "refresh", "primary")}${button("Lock view", "lock")}</div></section>`;
+export function connectionProblem({
+  offline = false,
+  draftKept = false,
+  canRecord = false,
+} = {}) {
+  return `<section class="card"><h1>${offline ? "You're offline" : "ZWEI can't be reached"}</h1><p class="subtext">Your private data is hidden until the connection is confirmed. ZWEI reconnects automatically while the app is open.</p>${draftKept ? '<p class="draft-kept"><strong>Your unsaved entry is kept.</strong> It will reappear after reconnecting. Keep the app open until then.</p>' : ""}<p class="note">Changes are never sent again without you.</p><div class="actions">${button("Try again", "refresh", canRecord ? "solid" : "primary")}${button("Lock view", "lock")}</div></section>${canRecord ? `<section class="section record" data-section="Record activity"><h2>Record without a connection</h2><p class="subtext">Your recording stays on this device until ZWEI can save it.</p>${kindPicker(workoutKinds[0])}${button("Start", "start-recording", "primary full start")}</section>` : ""}`;
 }
 export function auth(mode, locked = false, registration = null) {
   const back = button("Back to sign-in", "login-mode", "secondary full");
@@ -207,7 +204,7 @@ export function auth(mode, locked = false, registration = null) {
           "text",
           `${registration ? "required " : ""}autocomplete="off" autocapitalize="none" spellcheck="false"`,
         );
-  return `<div class="auth-intro"><section class="card hero"><h1>Two cities.<br>One team.</h1><p class="subtext">Stay active together, support each other, and follow your own path. No comparisons or pressure.</p></section><div class="auth-options">${button("Sign in", "login-mode", signup ? "secondary" : "selected", "", !signup)}${button("Register", "signup-mode", signup ? "selected" : "secondary", "", signup)}</div>${closed ? card("Registration is closed", '<p class="subtext">New accounts cannot be created right now. If you already have an account, sign in instead.</p>') : card(signup ? "Create your account" : "Welcome back", form(signup ? "register" : "login", (signup ? field("Your name", "name", "text", 'required maxlength="80" autocomplete="given-name"') : "") + field("Email", "email", "email", 'required autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254"') + field("Password", "password", "password", `required minlength="${signup ? "12" : "1"}" maxlength="128" autocomplete="${signup ? "new-password" : "current-password"}"`) + (signup ? accessCode : '<label class="check"><input type="checkbox" name="remember"><span>Keep me signed in on this device<br><span class="field-hint">Only use this on your personal device.</span></span></label>') + submit(signup ? "Create account" : "Sign in", "primary")) + (signup ? '<p class="note">Verify your email address before signing in.</p>' : `<div class="actions">${button("Forgot your password?", "recover-mode", "secondary full")}</div>`) + `<p class="note">${locked ? "The previous view was locked. Please sign in again." : "Each person has their own account. Weight records stay private."}</p>`)}<details class="card install-help"><summary>Install ZWEI on your phone</summary>${phoneInstallHelp()}</details></div>`;
+  return `<div class="auth-intro"><section class="card hero"><h1>Two cities.<br>One team.</h1><p class="subtext">Stay active together, support each other, and follow your own path. No comparisons or pressure.</p></section><div class="auth-options">${button("Sign in", "login-mode", signup ? "secondary" : "selected", "", !signup)}${button("Register", "signup-mode", signup ? "selected" : "secondary", "", signup)}</div>${closed ? card("Registration is closed", '<p class="subtext">New accounts cannot be created right now. If you already have an account, sign in instead.</p>') : card(signup ? "Create your account" : "Welcome back", form(signup ? "register" : "login", (signup ? field("Your name", "name", "text", 'required maxlength="80" autocomplete="given-name"') : "") + field("Email", "email", "email", 'required autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254"') + `<label>Password<input name="password" type="password" required minlength="${signup ? "12" : "1"}" maxlength="128" autocomplete="${signup ? "new-password" : "current-password"}">${signup ? '<span class="field-hint">At least 12 characters.</span>' : ""}</label>` + (signup ? accessCode : '<label class="check"><input type="checkbox" name="remember"><span>Keep me signed in on this device<br><span class="field-hint">Only use this on your personal device.</span></span></label>') + submit(signup ? "Create account" : "Sign in", "primary")) + (signup ? '<p class="note">Verify your email address before signing in.</p>' : `<div class="actions">${button("Forgot your password?", "recover-mode", "secondary full")}</div>`) + `<p class="note">${locked ? "The previous view was locked. Please sign in again." : "Each person has their own account. Weight records stay private."}</p>`)}<details class="card install-help"><summary>Install ZWEI on your phone</summary>${phoneInstallHelp()}</details></div>`;
 }
 // "waiting" counts the partner's proposals that still need an answer.
 export function nav(active, waiting = 0) {
@@ -242,6 +239,21 @@ const usualKind = (d) =>
   own(d, d.workouts)
     .sort((a, b) => b.date.localeCompare(a.date))
     .find((w) => workoutKinds.includes(w.kind))?.kind;
+const plannedKinds = [
+  [/walk/i, "Walking"],
+  [/run|jog/i, "Running"],
+  [/cycl|bike|ride/i, "Cycling"],
+  [/strength|gym|weights/i, "Strength training"],
+  [/yoga|mobility|stretch/i, "Yoga / Mobility"],
+  [/swim/i, "Swimming"],
+];
+// The most likely activity of a planned date. It can be changed before saving.
+export const dateKind = (d, date) =>
+  plannedKinds.find(([words]) => words.test(date.title))?.[1] ??
+  usualKind(d) ??
+  "Other";
+const kindPicker = (selected) =>
+  `<fieldset class="kinds"><legend class="sr-only">Activity</legend>${workoutKinds.map((kind) => `<label class="kind"><input type="radio" name="record-kind" value="${e(kind)}" data-record-kind${kind === selected ? " checked" : ""}><span>${e(kind)}</span></label>`).join("")}</fieldset>`;
 const kindOptions = (kinds, selected) =>
   kinds
     .map(
@@ -286,11 +298,16 @@ function workoutForm(d, workout = null) {
         "date",
         `required value="${e(workout?.date ?? localDay())}"`,
       ) +
+      // A recorded route already contains the distance.
+      (workout?.hasRoute
+        ? ""
+        : `<label>Distance in km (optional)<input name="km" type="number" min="0.01" max="1000" step="0.01" inputmode="decimal" value="${e(workout?.meters ? workout.meters / 1000 : "")}"></label>`) +
+      `<label>Note (optional)<textarea name="note" maxlength="280" placeholder="Rainy, but worth it">${e(workout?.note ?? "")}</textarea></label>` +
       `<label>Active calories (optional)<input name="kcal" type="number" min="1" max="20000" inputmode="numeric" value="${e(workout && !workout.kcalEstimated ? (workout.kcal ?? "") : "")}"><span class="field-hint">For example from your watch. Otherwise ZWEI estimates them from your weight. Only visible to you.</span></label>` +
       (workout
         ? `<p class="note">${isShared(workout) ? "Shared · Changes are also visible to your partner." : "Private · Only you can see this entry."}</p>`
         : d.pair
-          ? `<label class="check"><input type="checkbox" name="shared"><span>Share with ${e(d.pair.partner.name)}<br><span class="field-hint">Only this activity contributes to your shared progress.</span></span></label>`
+          ? `<label class="check"><input type="checkbox" name="shared"><span>Share with ${e(d.pair.partner.name)}<br><span class="field-hint">Shares type, time, distance, note and photo. Never calories.</span></span></label>`
           : '<p class="note">This activity is private.</p>') +
       (workout
         ? `<div class="actions">${submit("Save changes")}${button("Cancel", "cancel-workout-edit")}</div>`
@@ -306,40 +323,70 @@ function progressBar(total, target, label, unit = "min") {
   const fill = percent(total, target);
   return `<div class="progress" role="progressbar" aria-label="${e(label)}" aria-valuenow="${fill}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="${e(`${total} of ${target} ${unit} (${goalPercentage(total, target)} %)`)}"><span style="width:${fill}%"></span></div>`;
 }
-// One lane per partner. Both use the same scale, so lengths can be compared.
-function lanes(d) {
-  const people = [d.me, d.pair.partner].map((person) => ({
-    name: nameOf(d, person.id),
-    minutes: weeklyMinutes(d.activityTotals ?? d.workouts, {
-      ownerId: person.id,
-      sharedOnly: true,
-    }),
-  }));
-  const scale = Math.max(1, ...people.map((person) => person.minutes));
-  return `<div class="lanes">${people.map((person, i) => `<div class="lane ${i ? "lane-partner" : ""}"><div class="row"><span>${e(person.name)}</span>${metric(person.minutes)}</div><div class="lane-track" aria-hidden="true"><span style="width:${percent(person.minutes, scale)}%"></span></div></div>`).join("")}</div>`;
-}
-// Goals the partner has chosen to share or report.
-function partnerGoals(d) {
-  const { id, sharedGoalMinutes } = d.pair.partner;
-  const shared = weeklyMinutes(d.activityTotals ?? d.workouts, {
-    ownerId: id,
+// Two lanes, one per partner. Each one runs towards the person's own goal, so a runner
+// and a beginner contribute equally. The partner's minutes stay private.
+function teamGoal(d) {
+  const { partner } = d.pair;
+  const week = localDay(weekStart());
+  const reached = (id) =>
+    (d.goalResults ?? []).some((x) => x.ownerId === id && x.week === week);
+  const totals = d.activityTotals ?? d.workouts;
+  const goal = d.me.personalGoalMinutes;
+  const mine = weeklyMinutes(totals, { ownerId: d.me.id });
+  const shared = weeklyMinutes(totals, {
+    ownerId: partner.id,
     sharedOnly: true,
   });
+  const done = { me: reached(d.me.id), partner: reached(partner.id) };
+  const lane = (name, value, fill, cls = "") =>
+    `<div class="lane ${cls}"><div class="row"><span>${e(name)}</span>${value}</div><div class="lane-track" aria-hidden="true"><span style="width:${fill}%"></span></div></div>`;
+  const status = (isDone, open) =>
+    isDone ? pill("✓ Reached", "success") : pill(open);
   return (
-    (sharedGoalMinutes
-      ? `<div class="goal-state"><span>${e(nameOf(d, id))}</span><span>Shared goal ${e(sharedGoalMinutes)} min · ${goalPercentage(shared, sharedGoalMinutes)} %</span></div>`
-      : "") + reportedGoals(d)
+    `<h3 class="team-heading">Team goal</h3><p class="subtext">${done.me && done.partner ? "You did it. Both of you reached your own goal this week." : "Your team wins the week when both of you reach your own goal."}</p>` +
+    `<div class="lanes">${lane(
+      "You",
+      goal
+        ? done.me
+          ? status(true)
+          : metric(mine, `of ${goal} min`)
+        : pill("No goal yet"),
+      done.me ? 100 : percent(mine, goal),
+    )}${lane(
+      partner.name,
+      status(done.partner, partner.reportsGoal ? "On the way" : "Not shared"),
+      done.partner ? 100 : percent(shared, partner.sharedGoalMinutes ?? 0),
+      "lane-partner",
+    )}</div>` +
+    (goal && !d.me.activityResultShared
+      ? `<p class="note">${e(partner.name)} cannot see yet whether you reach your goal. You can change this below.</p>`
+      : "")
   );
 }
-function goal(d) {
-  const total = weeklyMinutes(d.activityTotals ?? d.workouts, {
-      sharedOnly: true,
-    }),
-    target = Number(d.pair?.goalMinutes) || 0;
-  return section(
-    "Our weekly goal",
-    `<div class="big">${total} <small>${target ? `of ${target} min` : "min"}</small></div>${target ? `${progressBar(total, target, "Shared activity time")}<div class="goal-line"><span>${goalPercentage(total, target)} %</span><span>${total >= target ? "Goal reached" : total ? `${target - total} min to go` : "A short walk is a good start"}</span></div>` : ""}${lanes(d)}${partnerGoals(d)}${connectedDays(d)}<p class="note">${target ? "" : "No goal set. A shared goal is optional. "}Only explicitly shared activities count. A day is connected when both of you share one.</p>`,
-    "goal",
+function personalGoalForm(d) {
+  const partner = d.pair?.partner;
+  return form(
+    "personal-goal",
+    field(
+      "Active minutes per week (optional)",
+      "minutes",
+      "number",
+      `min="1" max="10080" inputmode="numeric" value="${e(d.me.personalGoalMinutes ?? "")}"`,
+    ) +
+      (partner
+        ? shareChoice(
+            d.me.activityResultShared,
+            `Tell ${e(partner.name)} whether I reach it`,
+            "Counts towards your team goal and appears in Today. All your minutes count, but the private ones are not shown.",
+            "resultShared",
+          ) +
+          shareChoice(
+            d.me.personalGoalShared,
+            `Share goal with ${e(partner.name)}`,
+            "Only the goal value is shared. Private activities and minutes stay private.",
+          )
+        : '<p class="note">Your weekly goal is private.</p>') +
+      submit("Save personal goal"),
   );
 }
 function dateTimeLabels(d, date) {
@@ -349,22 +396,20 @@ function dateTimeLabels(d, date) {
 function scheduleField(label, extra = "") {
   return `<label>${e(label)}<input name="date" type="datetime-local" required ${extra}><span class="field-hint">Device time zone: ${e(deviceTimeZone())}.</span></label><p class="schedule-preview note" data-schedule-preview role="status"></p>`;
 }
+const shareChoice = (checked, label, hint, name = "shared") =>
+  `<label class="check"><input type="checkbox" name="${name}"${checked ? " checked" : ""}><span>${label}<br><span class="field-hint">${hint}</span></span></label>`;
 const kgLabel = (kg) => Number(kg).toLocaleString("en-GB") + " kg";
 // The person's own week, including private activities.
 function weekSection(d) {
   const totals = d.activityTotals ?? d.workouts;
   const my = weeklyMinutes(totals, { ownerId: d.me.id });
   const goal = d.me.personalGoalMinutes;
-  const kcalGoal = d.me.exerciseGoalKcal;
-  const week = own(d, d.workouts).filter((w) => inWeek(w.date));
-  const burned = week.reduce((sum, w) => sum + (w.kcal ?? 0), 0);
-  const open = week.filter((w) => w.kcal == null).length;
-  const exercise = kcalGoal
-    ? `<div class="small">Exercise calories · ${formatNumber(burned)} of ${formatNumber(kcalGoal)} kcal · ${goalPercentage(burned, kcalGoal)} %</div>${progressBar(burned, kcalGoal, "Your exercise calorie goal", "kcal")}${open ? `<p class="note">${open} ${open === 1 ? "activity has" : "activities have"} no calories yet. Add your weight or enter them.</p>` : ""}`
-    : "";
+  const burned = own(d, d.workouts)
+    .filter((w) => inWeek(w.date))
+    .reduce((sum, w) => sum + (w.kcal ?? 0), 0);
   return section(
     "Your week",
-    `<div class="big">${my} <small>${goal ? `of ${e(goal)} min` : "min"}</small></div>${goal ? `${progressBar(my, goal, "Your weekly goal")}<div class="goal-line"><span>${goalPercentage(my, goal)} %</span></div>` : ""}${exercise}<div class="week-history">${trend(totals, { ownerId: d.me.id })}</div>`,
+    `<div class="big">${my} <small>${goal ? `of ${e(goal)} min` : "min"}</small></div>${goal ? `${progressBar(my, goal, "Your weekly goal")}<div class="goal-line"><span>${goalPercentage(my, goal)} %</span></div>` : ""}${burned ? `<p class="small">About ${formatNumber(burned)} active kcal, only visible to you</p>` : ""}<div class="week-history">${trend(totals, { ownerId: d.me.id })}</div>`,
     "week",
   );
 }
@@ -376,89 +421,25 @@ const routineLabels = {
 function connectedDays(d) {
   const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const days = connectedWeek(d.pair.connectedDays ?? []),
-    count = days.filter((x) => x.connected).length;
-  return `<div class="connected"><div class="row"><strong>Connected days this week</strong>${metric(count, `of ${d.pair.goalDays ?? 7}`)}</div><div class="week-dots" role="img" aria-label="${e(days.map((day, i) => `${names[i]}: ${day.connected ? "both connected" : "not yet"}`).join(", "))}">${days.map((day, i) => `<span><b class="${day.connected ? "connected" : ""}">${day.connected ? "✓" : "·"}</b>${names[i]}</span>`).join("")}</div></div>`;
+    count = days.filter((x) => x.connected).length,
+    target = d.pair.goalDays;
+  return `<div class="big">${count} <small>${target ? `of ${e(target)} ` : ""}connected ${(target ?? count) === 1 ? "day" : "days"}</small></div><div class="week-dots" role="img" aria-label="${e(days.map((day, i) => `${names[i]}: ${day.connected ? "both active" : "not yet"}`).join(", "))}">${days.map((day, i) => `<span><b class="${day.connected ? "is-connected" : ""}">${day.connected ? "✓" : "·"}</b>${names[i]}</span>`).join("")}</div><p class="note">A day is connected when both of you share an activity. How long it was does not matter.</p>`;
 }
-const messageList = (d, items, text) =>
-  list(
-    items,
-    (x) =>
-      `<div><strong>${e(nameOf(d, x.ownerId))}</strong> · ${e(text(x))}<div class="small">${e(asDay(x.date))}</div></div>`,
-    "",
-  );
-// Check-ins and messages between the two partners.
-function supportGroup(d) {
-  const { id, name } = d.pair.partner;
-  const day = localDay();
-  const latest = (ownerId) => d.checkins.find((x) => x.ownerId === ownerId);
-  const mine = latest(d.me.id);
-  const current = mine?.date === day ? mine : null;
-  // The partner's civil date can differ, so recent check-ins show their own date.
-  const theirs = latest(id);
-  const recent = theirs && dayCount(theirs.date) >= -1 ? theirs : null;
-  const incoming = d.encouragements.find((signal) => signal.ownerId === id);
-  const signals = d.encouragements.slice(0, 8);
-  const checkins = d.checkins.slice(0, 10);
-  return (
-    section(
-      `You and ${name}`,
-      (recent
-        ? `<p class="partner-mood"><strong>${e(name)}</strong>: ${e(moodLabels[recent.mood] ?? recent.mood)}<br><span class="small">${recent.date === day ? "Today" : e(asDay(recent.date))}</span></p>`
-        : "") +
-        (incoming
-          ? `<p class="partner-mood"><strong>${e(incoming.text)}</strong><br><span class="small">Latest message from ${e(name)} · ${e(asLocal(incoming.date))}</span></p>`
-          : `<p class="subtext">Let ${e(name)} know you're thinking of your shared wins.</p>`) +
-        `<div class="actions">${button("Send High Five", "high-five", "solid full")}</div>`,
-      "support",
-    ) +
-    `<div class="card rows">${row(
-      "How are you feeling today?",
-      current ? "Shared" : "",
-      form(
-        "checkin",
-        `<label>Visible to ${e(name)}<select name="mood">${Object.entries(
-          moodLabels,
-        )
-          .map(
-            ([v, t]) =>
-              `<option value="${v}"${v === current?.mood ? " selected" : ""}>${e(t)}</option>`,
-          )
-          .join("")}</select></label>` +
-          submit(current ? "Update check-in" : "Share check-in"),
-      ) +
-        (checkins.length
-          ? `<h3 class="form-heading">Recent check-ins</h3>${messageList(d, checkins, (x) => moodLabels[x.mood] ?? x.mood)}`
-          : ""),
-    )}${row(
-      "Send a message",
-      "",
-      form(
-        "encouragement",
-        `<label>Message<select name="text"><option>I'm proud of you!</option><option>You've got this.</option><option>${e(highFiveText)}</option><option>I'm thinking of you.</option></select></label>` +
-          submit("Send encouragement"),
-      ) +
-        (signals.length
-          ? `<h3 class="form-heading">Recent messages</h3>${messageList(d, signals, (x) => x.text)}`
-          : ""),
-    )}</div>`
-  );
-}
-// Today only shows what happened. Recording belongs to Activity, and goals and dates to Plan.
-export function today(d) {
-  const date = new Date().toLocaleDateString("en-GB", {
+// Today shows what happened and lets partners answer each other. Recording belongs to
+// Activity, and goals and dates to Plan.
+export function today(d, { now = new Date() } = {}) {
+  const date = now.toLocaleDateString("en-GB", {
     weekday: "long",
     day: "numeric",
     month: "long",
   });
   return (
-    `<div class="heading"><p class="eyebrow">${e(date)}</p><h1>Today</h1></div>` +
+    `<div class="heading"><p class="eyebrow">${e(date)}</p><h1>Today</h1>${reunionLine(d, now)}</div>` +
+    (d.pair ? composer(d) + weekReview(d, now) : "") +
+    feed(d, now) +
     (d.pair
-      ? feed(d)
-      : card(
-          "Two cities. One team.",
-          `<p class="subtext">Your day fills with the activities, meals and goals you share with your favourite person.</p><div class="actions">${go("profile", "Connect with your partner")}</div>`,
-          "hero",
-        ))
+      ? ""
+      : `<section class="section" data-section="Connect"><h2>Two cities. One team.</h2><p class="subtext">Share your day with your favourite person once your accounts are connected.</p><div class="actions">${go("profile", "Connect with your partner")}</div></section>`)
   );
 }
 const kg = (value) => (Math.round(value * 10) / 10).toLocaleString("en-GB");
@@ -534,6 +515,7 @@ function workoutDetails(d, w, { editingId, openRoutes }) {
   return (
     photoFrame(w.photoId, w.kind) +
     (facts.length ? `<p class="small">${e(facts.join(" · "))}</p>` : "") +
+    (w.note ? `<p class="post-text">${e(w.note)}</p>` : "") +
     (w.hasRoute
       ? `<details class="route" data-route="${e(w.id)}"${openRoutes.has(w.id) ? " open" : ""}><summary>Show map</summary><div class="map" data-route-map></div></details>`
       : "") +
@@ -548,7 +530,7 @@ export function activity(d, historyOptions = {}) {
   const usual = usualKind(d) ?? workoutKinds[0];
   return (
     `<div class="heading"><h1>Activity</h1></div>` +
-    `<section class="record" data-section="Record activity" tabindex="-1"><fieldset class="kinds"><legend class="sr-only">Activity</legend>${workoutKinds.map((kind) => `<label class="kind"><input type="radio" name="record-kind" value="${e(kind)}" data-record-kind${kind === usual ? " checked" : ""}><span>${e(kind)}</span></label>`).join("")}</fieldset>${button("Start", "start-recording", "primary full start")}<p class="note">Walking, running and cycling also record your route. The map is only visible to you.</p></section>` +
+    `<section class="record" data-section="Record activity" tabindex="-1">${kindPicker(usual)}${button("Start", "start-recording", "primary full start")}<p class="note">Walking, running and cycling also record your route. The map is only visible to you.</p></section>` +
     `<div class="card rows">${row("Add a past activity", "", workoutForm(d))}${row(
       "Weight · only for you",
       weights.length ? e(kgLabel(weights[0].kg)) : "Not recorded",
@@ -586,11 +568,34 @@ const answerable = (d, x) =>
   ["pending", "proposed"].includes(x.status) &&
   x.creatorId !== d.me.id &&
   dateState(x) !== "past";
+const undecided = (d, x) =>
+  x.creatorId !== d.me.id &&
+  (x.state ?? "undecided") === "undecided" &&
+  x.date >= localDay();
+// Weeks of one series count as a single proposal.
 export const waitingProposals = (d) =>
-  d.pair ? d.dates.filter((x) => answerable(d, x)).length : 0;
-const answerButtons = (x) =>
-  button("Accept", "date-accept", "solid", x.id) +
-  button("Decline", "date-decline", "secondary", x.id);
+  d.pair
+    ? new Set(
+        d.dates.filter((x) => answerable(d, x)).map((x) => x.seriesId ?? x.id),
+      ).size + d.meals.filter((x) => undecided(d, x)).length
+    : 0;
+const answerButtons = (x, weeks) =>
+  button(
+    weeks > 1 ? `Accept all ${weeks} weeks` : "Accept",
+    "date-accept",
+    "solid",
+    x.id,
+  ) + button("Decline", "date-decline", "secondary", x.id);
+// Turns addresses in a note into links. Everything else stays plain text.
+const linked = (text) =>
+  String(text)
+    .split(/(https?:\/\/[^\s<>"]+)/)
+    .map((part, i) =>
+      i % 2
+        ? `<a href="${e(part)}" target="_blank" rel="noopener noreferrer">${e(part.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</a>`
+        : e(part),
+    )
+    .join("");
 const dateBlock = (iso) => {
   const date = new Date(iso.length === 10 ? `${iso}T12:00:00` : iso);
   const part = (options) => e(date.toLocaleDateString("en-GB", options));
@@ -601,18 +606,30 @@ function agenda(d) {
   const ordered = [...d.dates].sort((a, b) => a.date.localeCompare(b.date));
   const open = (x) => ["pending", "proposed", "accepted"].includes(x.status);
   const active = ordered.filter((x) => open(x) && dateState(x) !== "past");
+  // Only the next open week of a series is listed. The later ones wait behind it.
+  const firsts = [];
+  for (const x of active) {
+    const known =
+      x.seriesId &&
+      firsts.find(
+        ({ first }) =>
+          first.seriesId === x.seriesId &&
+          first.status === x.status &&
+          first.creatorId === x.creatorId,
+      );
+    if (known) known.later.push(x);
+    else firsts.push({ first: x, later: [] });
+  }
   const pastDates = ordered.filter((x) => !active.includes(x)).reverse();
   const byDate = [...d.meals].sort((a, b) => a.date.localeCompare(b.date));
   const pastMeals = byDate
     .filter((x) => x.date < localDay())
     .reverse()
     .slice(0, 30);
-  function sport(x) {
+  function sport(x, later = [], nested = false) {
     const mine = x.creatorId === d.me.id,
       complete = (x.completedBy ?? []).includes(d.me.id),
       partnerComplete = (x.completedBy ?? []).includes(d.pair.partner.id),
-      ready = (x.readyBy ?? []).includes(d.me.id),
-      bothReady = (x.readyBy ?? []).length === 2,
       pending = ["pending", "proposed"].includes(x.status),
       expired = pending && dateState(x) === "past";
     let actions = "";
@@ -620,17 +637,19 @@ function agenda(d) {
       (pending && mine) ||
       (x.status === "accepted" && !complete && !partnerComplete)
     )
-      actions += button("Cancel date", "date-cancel", "danger", x.id);
-    if (x.status === "accepted" && !complete) {
-      if (new Date(x.date) > new Date())
-        actions += button(
-          ready ? "Clear readiness" : "I'm ready",
-          ready ? "date-unready" : "date-ready",
-          "secondary",
-          x.id,
-        );
-      actions += button("Mark as complete", "date-complete", "solid", x.id);
-    }
+      actions +=
+        button("Cancel date", "date-cancel", "danger", x.id) +
+        (later.length
+          ? button("Cancel all weeks", "date-cancel-series", "danger", x.id)
+          : "");
+    // Logging the activity completes the date, so nothing is entered twice.
+    const started =
+      x.status === "accepted" &&
+      !complete &&
+      Date.parse(x.date) - 15 * 60000 <= Date.now();
+    const log = started
+      ? `<div class="actions">${button("Start recording", "date-start", "primary", x.id)}</div><details><summary>Log it without recording</summary>${form("date-workout", `<input type="hidden" name="id" value="${e(x.id)}"><label>What did you do?<select name="kind" required>${kindOptions(workoutKinds, dateKind(d, x))}</select></label>${field("Duration in minutes", "minutes", "number", `required min="1" max="1440" inputmode="numeric" value="${x.minutes}"`)}<button type="submit" class="solid full" value="share">Share with ${e(d.pair.partner.name)}</button><button type="submit" class="secondary full" value="private">Save only for me</button>`)}</details>`
+      : "";
     const canShift =
       ["proposed", "accepted"].includes(x.status) &&
       !complete &&
@@ -650,10 +669,10 @@ function agenda(d) {
         title: e(x.title),
         meta: `${e(asTime(x.date))} · ${e(x.minutes)} min`,
         value: pill(status, expired ? "" : statusKind(x.status)),
-        body: `<div class="date-times">${dateTimeLabels(d, x.date)}</div><p class="small">Suggested by ${mine ? "you" : e(d.pair.partner.name)}</p>${complete || partnerComplete ? `<p class="note">${complete ? "You: done" : "You: pending"} · ${e(d.pair.partner.name)}: ${partnerComplete ? "done" : "pending"}</p>` : ""}${bothReady ? '<p class="tag success">You are both ready!</p>' : ""}${x.status === "accepted" && !complete && dateState(x) !== "past" ? `<div class="timer" data-timer-id="${e(x.id)}" data-scheduled="${e(x.date)}" data-minutes="${Number(x.minutes)}"><div class="meter" data-timer-display>${String(x.minutes).padStart(2, "0")}:00</div><div class="actions">${button("Start / Pause", "timer-toggle", "secondary", x.id)}${button("Reset", "timer-reset", "secondary", x.id)}</div><p class="note">Your local timer. It starts manually and does not record activity time.</p></div>` : ""}<div class="actions">${actions}</div>${shift}`,
+        body: `<div class="date-times">${dateTimeLabels(d, x.date)}</div><p class="small">Suggested by ${mine ? "you" : e(d.pair.partner.name)}${later.length ? ` · Weekly, ${later.length} more until ${e(asDay(localDay(new Date(later.at(-1).date))))}` : ""}</p>${complete || partnerComplete ? `<p class="note">${complete ? "You: done" : "You: pending"} · ${e(d.pair.partner.name)}: ${partnerComplete ? "done" : "pending"}</p>` : ""}${log}<div class="actions">${actions}</div>${shift}${later.length ? `<details><summary>Later weeks (${later.length})</summary><div class="entries">${later.map((next) => sport(next, [], true)).join("")}</div></details>` : ""}`,
       }) +
-      (answerable(d, x)
-        ? `<div class="actions entry-answer">${answerButtons(x)}</div>`
+      (answerable(d, x) && !nested
+        ? `<div class="actions entry-answer">${answerButtons(x, 1 + later.length)}</div>`
         : "")
     );
   }
@@ -662,9 +681,9 @@ function agenda(d) {
       attributes: `data-entry="${e(x.id)}"`,
       lead: dateBlock(x.date),
       title: e(x.title),
-      meta: "Cooking date",
+      meta: `Cooking date${x.startsAt ? ` · ${e(asTime(x.startsAt))}` : ""}`,
       value: pill(mealStatus[x.state] ?? "Undecided"),
-      body: `${x.notes ? `<p class="subtext">${e(x.notes)}</p>` : ""}<p class="small">You: ${e(mealStatus[x.state] ?? x.state ?? "Undecided")} · ${e(d.pair.partner.name)}: ${e(mealStatus[x.partnerState] ?? x.partnerState ?? "Undecided")}</p><div class="actions">${Object.entries(
+      body: `${x.startsAt ? `<div class="date-times">${dateTimeLabels(d, x.startsAt)}</div>` : ""}${x.notes ? `<p class="subtext meal-notes">${linked(x.notes)}</p>` : ""}<p class="small">You: ${e(mealStatus[x.state] ?? x.state ?? "Undecided")} · ${e(d.pair.partner.name)}: ${e(mealStatus[x.partnerState] ?? x.partnerState ?? "Undecided")}</p><div class="actions">${Object.entries(
         mealStatus,
       )
         .filter(([v]) => v !== "undecided")
@@ -680,13 +699,19 @@ function agenda(d) {
         .join(
           "",
         )}${x.creatorId === d.me.id ? button("Delete plan", "meal-delete", "danger", x.id) : ""}</div>`,
-    });
+    }) +
+    (undecided(d, x)
+      ? `<div class="actions entry-answer">${button("I'm in", "meal-planned", "solid", x.id)}${button("Not today", "meal-skipped", "secondary", x.id)}</div>`
+      : "");
   const upcoming = [
-    ...active.map((x) => [Date.parse(x.date), sport(x)]),
-    // A cooking date has no time, so it follows the workouts of its day.
+    ...firsts.map(({ first, later }) => [
+      Date.parse(first.date),
+      sport(first, later),
+    ]),
+    // Without a time, a cooking date follows the workouts of its day.
     ...byDate
       .filter((x) => x.date >= localDay())
-      .map((x) => [Date.parse(`${x.date}T23:59:59`), meal(x)]),
+      .map((x) => [Date.parse(x.startsAt ?? `${x.date}T23:59:59`), meal(x)]),
   ]
     .sort((a, b) => a[0] - b[0])
     .map(([, html]) => html);
@@ -706,47 +731,44 @@ function agenda(d) {
 // The countdown opens the page once a date is set.
 function reunion(d) {
   const date = d.pair.reunionDate;
-  const days = date ? dayCount(date) : -1;
+  const days = date ? daysUntil(date) : -1;
   if (days < 0) return "";
   return `<section class="countdown"><div class="big">${days || "Today"}${days ? ` <small>${days === 1 ? "day" : "days"}</small>` : ""}</div><p class="subtext">${days ? `Until you see each other · ${e(asDay(date))}` : "Your reunion. Enjoy your time together."}</p></section>`;
 }
-function journeyRow(d) {
-  const j = d.pair.journey;
-  const progress = j ? percent(j.totalMinutes, j.targetMinutes) : 0;
-  return row(
-    "Bridge the distance",
-    j ? `${goalPercentage(j.totalMinutes, j.targetMinutes)} %` : "Not started",
-    `<p class="subtext">A symbolic journey to your reunion. Each explicitly shared activity minute moves your team forward without GPS or distance estimates.</p>${j ? `<div class="journey-road" aria-hidden="true"><span>●</span><div class="journey-line"><div style="width:${progress}%"></div><span class="journey-dot" style="left:${progress}%"></span></div><span>♥</span></div>${metric(j.totalMinutes, `of ${j.targetMinutes} min`)}<p class="note">Since ${e(asDay(j.startDay))}</p>` : ""}${form("journey", field("Start date", "startDay", "date", `required value="${e(j?.startDay ?? localDay())}"`) + field("Shared minute goal (optional)", "targetMinutes", "number", `min="1" max="100000" value="${e(j?.targetMinutes ?? "")}"`) + submit(j ? "Update journey" : "Start journey"))}<p class="note">Choose a goal that suits you, or leave it blank if you do not want to track a journey.</p>`,
-  );
-}
 function goalSettings(d) {
-  const { goalMinutes, reunionDate, goalUpdatedAt } = d.pair;
+  const { goalDays, reunionDate, goalUpdatedAt } = d.pair;
   return row(
-    "Shared goals and reunion",
-    goalMinutes ? `${e(goalMinutes)} min` : reunionDate ? "" : "Not set",
+    "Reunion and connected days",
+    goalDays ? `${e(goalDays)} ${goalDays === 1 ? "day" : "days"}` : "",
     form(
       "goal",
       field(
-        "Weekly goal in minutes (optional)",
-        "goalMinutes",
-        "number",
-        `min="1" max="10080" value="${e(goalMinutes ?? "")}"`,
+        "Next reunion (optional)",
+        "reunionDate",
+        "date",
+        `value="${e(reunionDate ?? "")}"`,
       ) +
         field(
           "Connected days per week (optional)",
           "goalDays",
           "number",
-          `min="1" max="7" value="${e(d.pair.goalDays ?? "")}"`,
+          `min="1" max="7" inputmode="numeric" value="${e(goalDays ?? "")}"`,
         ) +
-        field(
-          "Next reunion (optional)",
-          "reunionDate",
-          "date",
-          `value="${e(reunionDate ?? "")}"`,
-        ) +
-        submit("Save goals"),
+        submit("Save"),
     ) +
-      `<p class="note">Both of you can change the shared goals.${goalUpdatedAt ? ` Last saved: ${e(asLocal(goalUpdatedAt))}.` : ""}</p>`,
+      `<p class="note">Both of you can change this.${goalUpdatedAt ? ` Last saved: ${e(asLocal(goalUpdatedAt))}.` : ""}</p>`,
+  );
+}
+export const shareTimeZone = (d) =>
+  `<div class="actions">${button(`Share my time zone with ${d.pair.partner.name}`, "share-time-zone")}</div>`;
+// Times of both cities only appear once each person has shared a time zone.
+function timeZoneHint(d) {
+  const { name, timeZone } = d.pair.partner;
+  return (
+    (d.me.timeZoneShared ? "" : shareTimeZone(d)) +
+    (timeZone
+      ? ""
+      : `<p class="note">${e(name)} has not shared a time zone yet, so only your time is shown.</p>`)
   );
 }
 export function plan(d) {
@@ -784,8 +806,10 @@ export function plan(d) {
               "number",
               'required min="1" max="240" value="20"',
             ) +
+            `<label>Repeat<select name="weeks"><option value="1">Just once</option><option value="4">Weekly, 4 times</option><option value="8">Weekly, 8 times</option><option value="12">Weekly, 12 times</option></select></label>` +
             submit("Propose date", "primary"),
-        ),
+        ) +
+        timeZoneHint(d),
     )}${row(
       "Suggest a cooking date",
       "",
@@ -799,13 +823,19 @@ export function plan(d) {
             'required maxlength="100" placeholder="Colourful vegetable bowl"',
           ) +
             dateField() +
-            `<label>Recipe or shopping note<textarea name="notes" maxlength="500" placeholder="Ingredients, idea or recipe link"></textarea></label>` +
+            field("Time (optional)", "time", "time") +
+            `<label>Recipe or shopping note<textarea name="notes" maxlength="1000" placeholder="Ingredients, idea or recipe link"></textarea></label>` +
             submit("Propose cooking date", "primary"),
         ),
     )}</div>` +
-    goal(d) +
-    `<div class="card rows">${goalSettings(d)}${row("Shared minutes by week", "", trend(d.activityTotals ?? d.workouts, { sharedOnly: true }))}${journeyRow(d)}</div>` +
-    supportGroup(d)
+    section("Our week", connectedDays(d) + teamGoal(d), "team") +
+    `<div class="card rows">${row(
+      "Your weekly goal",
+      d.me.personalGoalMinutes
+        ? `${e(d.me.personalGoalMinutes)} min`
+        : "No goal",
+      personalGoalForm(d),
+    )}${goalSettings(d)}${row("Shared minutes by week", "", trend(d.activityTotals ?? d.workouts, { sharedOnly: true }))}</div>`
   );
 }
 // Shown in Profile so that people can always see whether their app is up to date.
@@ -827,7 +857,7 @@ export function connectPartner(d) {
   return (
     `<p class="subtext">Create a time-limited invitation code or enter the code from your favourite person.</p>` +
     (d.invite
-      ? `<p class="code">${e(d.invite.code.replace(/(.{4})(?=.)/g, "$1 "))}</p><p class="small">Valid until ${e(asLocal(d.invite.expiresAt))}. The code works once.</p><div class="actions">${canShareText() ? button("Share code", "share-invite", "primary") : ""}${button("Copy code", "copy-invite")}</div>`
+      ? `<p class="code">${e(d.invite.code.replace(/(.{4})(?=.)/g, "$1 "))}</p><p class="small">Valid until ${e(asLocal(d.invite.expiresAt))}. The code works once.</p><div class="actions">${canShareText() ? button("Share code", "share-invite", "primary") : ""}${button("Copy code", "copy-invite")}</div>${d.codeRequired ? '<p class="note">New accounts also need the access code for registration. Send it separately.</p>' : ""}`
       : "") +
     `<div class="actions">${button(d.invite ? "Create a new code" : "Create invitation code", "invite", d.invite ? "secondary" : "primary")}</div><hr>` +
     form(
@@ -901,8 +931,6 @@ export function profile(d, display = {}, update = {}) {
   const sharedRoutines = (d.routines ?? []).filter(
     (entry) => entry.ownerId === d.me.id && entry.checked && entry.shared,
   );
-  const share = (checked, label, hint, name = "shared") =>
-    `<label class="check"><input type="checkbox" name="${name}"${checked ? " checked" : ""}><span>${label}<br><span class="field-hint">${hint}</span></span></label>`;
   return (
     profileHeader(d, mine) +
     (partner ? "" : card("Connect with your partner", connectPartner(d))) +
@@ -913,53 +941,7 @@ export function profile(d, display = {}, update = {}) {
         d.me.personalGoalMinutes
           ? `${e(d.me.personalGoalMinutes)} min`
           : "No goal",
-        form(
-          "personal-goal",
-          field(
-            "Active minutes per week (optional)",
-            "minutes",
-            "number",
-            `min="1" max="10080" inputmode="numeric" value="${e(d.me.personalGoalMinutes ?? "")}"`,
-          ) +
-            (partner
-              ? share(
-                  d.me.personalGoalShared,
-                  `Share goal with ${e(partner.name)}`,
-                  "Only the goal value is shared. Private activities and minutes stay private.",
-                ) +
-                share(
-                  d.me.activityResultShared,
-                  `Tell ${e(partner.name)} whether I reach it`,
-                  "Appears in your shared feed. All your minutes count, but the private ones are not shown.",
-                  "resultShared",
-                )
-              : '<p class="note">Your weekly goal is private.</p>') +
-            submit("Save personal goal"),
-        ),
-      ),
-      setting(
-        "Exercise calories",
-        d.me.exerciseGoalKcal
-          ? `${formatNumber(d.me.exerciseGoalKcal)} kcal`
-          : "No goal",
-        form(
-          "exercise-goal",
-          field(
-            "Active calories per week (optional)",
-            "kcal",
-            "number",
-            `min="1" max="100000" inputmode="numeric" value="${e(d.me.exerciseGoalKcal ?? "")}"`,
-          ) +
-            '<p class="note">Calories burned through your activities. ZWEI estimates them from type, duration and your latest weight, unless you enter them yourself.</p>' +
-            (partner
-              ? share(
-                  d.me.exerciseGoalShared,
-                  `Tell ${e(partner.name)} whether I reach it`,
-                  "Appears in your shared feed. Calories and weight stay private.",
-                )
-              : "") +
-            submit("Save calorie goal"),
-        ),
+        personalGoalForm(d),
       ),
       setting(
         "Weight",
@@ -1002,7 +984,7 @@ export function profile(d, display = {}, update = {}) {
             "time-zone",
             timeZoneField(d.me.timeZone ?? "") +
               (partner
-                ? share(
+                ? shareChoice(
                     d.me.timeZoneShared,
                     `Share this time zone with ${e(partner.name)}`,
                     "Sharing applies to your current pairing and can be turned off here.",

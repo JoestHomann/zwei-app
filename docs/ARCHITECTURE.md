@@ -24,13 +24,17 @@ The feed combines three kinds of explicitly shared entries: activities, eaten me
 
 Photos are stored in the database (`server/photos.mjs`), so that one backup covers everything and deleting an account removes them. They are reduced to 1080 px on the device, which also drops location data. A photo has no sharing state of its own: it is readable for a partner only while an entry using it is shared. New kinds of entries with photos extend that one rule. The app keeps loaded photos in memory only and discards them with the private view. At roughly 200 KB per photo, a few meals a day add a few hundred megabytes a year to the database and each backup.
 
-Weekly goals are evaluated on the server whenever an activity, weight or goal changes. A reached goal is stored with its week, follows later corrections and is withdrawn if the activities no longer add up. Results older than the previous week are not announced.
+Answers to posts (`server/reactions.mjs`) refer to a post by type and ID. Every write checks that the post is currently shared with the pair, and answers are deleted once it is not. A repeated workout date (`server/dates.mjs`) is stored as separate dates with a common series, so that one week can move or be cancelled without the others.
 
-Exercise calories are estimated as `(MET - 1) × weight × hours`, with MET values from the [2024 Adult Compendium of Physical Activities](https://pacompendium.com/), unless the person enters a value from their watch. Together with type and duration, such a value would reveal the weight. Calories and the calorie goal are therefore never sent to the partner, only the fact that the goal was reached.
+Releases before the team goal stored a joint minute goal, a symbolic journey and an exercise calorie goal. Their tables and columns remain in existing databases but are no longer read, so an older release can still be restored.
+
+Weekly goals are evaluated on the server whenever an activity or goal changes. A reached goal is stored with its week, follows later corrections and is withdrawn if the activities no longer add up. Results older than the previous week are not announced.
+
+Exercise calories are estimated as `(MET - 1) × weight × hours`, with MET values from the [2024 Adult Compendium of Physical Activities](https://pacompendium.com/), unless the person enters a value from their watch. Together with type and duration, such a value would reveal the weight. Calories are therefore never sent to the partner.
 
 ## Connection loss and drafts
 
-When the server cannot be reached, the client removes private data from the page and keeps unsaved form input, running timers and the ingredient calculator in memory. They are bound to the account and pair, never include passwords, are never written to browser storage, and are discarded when the view is locked, the account or pair changes, or the app is closed. The client repeats only the dashboard request while reconnecting. Changes are sent again only when the user submits them.
+When the server cannot be reached, the client removes private data from the page and keeps unsaved form input and the ingredient calculator in memory. They are bound to the account and pair, never include passwords, are never written to browser storage, and are discarded when the view is locked, the account or pair changes, or the app is closed. The client repeats only the dashboard request while reconnecting. Changes are sent again only when the user submits them.
 
 Each new entry carries a random submission identifier that becomes its row ID. After reconnecting, the client compares unsaved drafts with the dashboard to recognize entries that were stored before the response was lost, and the server rejects duplicates independently. This avoids a separate idempotency table and a schema migration. A conflict (409) reloads the latest state and keeps the user's input for review.
 

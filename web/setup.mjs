@@ -4,6 +4,7 @@ import {
   connectPartner,
   field,
   form,
+  shareTimeZone,
   submit,
   timeZoneField,
 } from "./views.mjs";
@@ -75,7 +76,7 @@ const steps = [
     isSet: (d) => Boolean(d.pair),
     body: (d) =>
       d.pair
-        ? `<p class="setup-connected"><strong>You're connected with ${e(d.pair.partner.name)}.</strong><br>You each choose what to share.</p>`
+        ? `<p class="setup-connected"><strong>You're connected with ${e(d.pair.partner.name)}.</strong><br>You each choose what to share.</p>${d.me.timeZoneShared ? "" : `<p class="subtext">Share your time zone to see planned dates in both of your local times.</p>${shareTimeZone(d)}`}`
         : connectPartner(d),
   },
 ];

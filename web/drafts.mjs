@@ -1,6 +1,7 @@
 // Form drafts live in memory only. They are never written to browser storage.
 export const isDirty = (el) => {
-  if (el.type === "checkbox") return el.checked !== el.defaultChecked;
+  if (el.type === "checkbox" || el.type === "radio")
+    return el.checked !== el.defaultChecked;
   if (el.tagName === "SELECT") {
     const initial = Array.from(el.options).findIndex((o) => o.defaultSelected);
     return el.selectedIndex !== Math.max(0, initial);
@@ -25,10 +26,12 @@ export function captureDrafts(root) {
       key: formKey(form),
       submissionId: form.dataset.submissionId,
       values: Object.fromEntries(
-        namedFields(form).map((el) => [
-          el.name,
-          el.type === "checkbox" ? el.checked : el.value,
-        ]),
+        namedFields(form)
+          .filter((el) => el.type !== "radio" || el.checked)
+          .map((el) => [
+            el.name,
+            el.type === "checkbox" ? el.checked : el.value,
+          ]),
       ),
     }));
 }
@@ -43,6 +46,8 @@ export function applyDrafts(root, drafts) {
     for (const el of namedFields(form)) {
       if (!Object.hasOwn(draft.values, el.name)) continue;
       if (el.type === "checkbox") el.checked = draft.values[el.name];
+      else if (el.type === "radio")
+        el.checked = el.value === draft.values[el.name];
       else el.value = draft.values[el.name];
     }
     const details = form.closest("details");
@@ -70,6 +75,7 @@ export function reconcileDrafts(drafts, data) {
       "meals",
       "mealPosts",
       "encouragements",
+      "reactions",
     ].flatMap((collection) =>
       (data[collection] ?? []).map((entry) => entry.id),
     ),

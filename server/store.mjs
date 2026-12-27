@@ -1,5 +1,4 @@
 import { DatabaseSync } from "node:sqlite";
-import { journeyStore, migrateJourney } from "./journey.mjs";
 import { habits, migrateHabits, routineKinds } from "./habits.mjs";
 import { randomBytes } from "node:crypto";
 
@@ -21,6 +20,8 @@ import { migrateBase } from "./schema.mjs";
 import { migrateTracks, parseTrack } from "./tracks.mjs";
 import { foodStore, migrateFoods } from "./foods.mjs";
 import { goalStore, migrateGoals } from "./goals.mjs";
+import { dateStore } from "./dates.mjs";
+import { migrateReactions, reactionStore } from "./reactions.mjs";
 import { mealPostStore, migrateMealPosts } from "./meal-posts.mjs";
 import {
   migratePhotos,
@@ -40,13 +41,12 @@ export function openStore(
   const one = (sql, ...args) => db.prepare(sql).get(...args);
   const run = (sql, ...args) => db.prepare(sql).run(...args);
   migrateHabits(db);
-  migrateJourney(db);
   migrateTracks(db);
   migrateFoods(db);
   migrateGoals(db);
   migratePhotos(db);
   migrateMealPosts(db);
-  const journey = journeyStore({ one, run });
+  migrateReactions(db);
   const habitStore = habits({ query, one, run });
   const goals = goalStore({
     query,
@@ -106,6 +106,8 @@ export function openStore(
   const foods = foodStore({ query, one, run, createOnce });
   const photos = photoStore({ one, run, limit: photoStorage });
   const mealPosts = mealPostStore({ query, one, run, createOnce, photos });
+  const reactions = reactionStore({ query, one, run, createOnce });
+  const dates = dateStore({ query, one, run, createOnce });
   const user = (value) => {
     const row = one(
       `SELECT u.id,u.name,u.email,u.email_verified_at AS emailVerifiedAt,
@@ -138,7 +140,7 @@ export function openStore(
   // An invite's plaintext is returned at creation only; no recoverable secret is stored.
   const workoutRows = (uid, pairId) => {
     const fields =
-      "id,user_id AS ownerId,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,created_at AS createdAt,photo_id AS photoId";
+      "id,user_id AS ownerId,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,created_at AS createdAt,photo_id AS photoId,note";
     const source =
       "workouts LEFT JOIN workout_tracks ON workout_tracks.workout_id=id LEFT JOIN workout_photos ON workout_photos.workout_id=id";
     const ownRows = goals.withEnergy(
@@ -173,24 +175,6 @@ export function openStore(
       "SELECT id,grams/1000.0 AS kg,date FROM weights WHERE user_id=? ORDER BY date DESC,id LIMIT 500",
       uid,
     );
-  const getDates = (pairId) =>
-    query(
-      "SELECT id,creator_id AS creatorId,title,date,minutes,status,schedule_revision AS scheduleRevision FROM dates WHERE pair_id=? ORDER BY CASE WHEN status IN ('proposed','accepted') AND date>=? THEN 0 ELSE 1 END, CASE WHEN status IN ('proposed','accepted') AND date>=? THEN date END ASC, date DESC LIMIT 100",
-      pairId,
-      now(),
-      now(),
-    ).map((d) => ({
-      ...d,
-      completedBy: query(
-        "SELECT user_id FROM participation WHERE date_id=? AND completed=1",
-        d.id,
-      ).map((x) => x.user_id),
-      readyBy: query(
-        "SELECT user_id FROM participation WHERE date_id=? AND ready_until>? AND completed=0",
-        d.id,
-        now(),
-      ).map((x) => x.user_id),
-    }));
   function dashboard(uid) {
     const pairId = getPair(uid);
     const partner = pairId
@@ -205,10 +189,9 @@ export function openStore(
     const pair = pairId
       ? {
           ...one(
-            "SELECT id,CASE WHEN goal_enabled=1 THEN goal_minutes END AS goalMinutes,reunion_date AS reunionDate,goal_updated_at AS goalUpdatedAt FROM pairs WHERE id=?",
+            "SELECT id,reunion_date AS reunionDate,goal_updated_at AS goalUpdatedAt FROM pairs WHERE id=?",
             pairId,
           ),
-          journey: journey.get(pairId),
           goalDays: habitStore.dayGoal(pairId),
           connectedDays: habitStore.connectedDays(pairId),
           partner: {
@@ -217,7 +200,7 @@ export function openStore(
               partner.id,
               pairId,
             ),
-            reportedGoals: goals.reported(partner.id, pairId),
+            reportsGoal: goals.reports(partner.id, pairId),
           },
         }
       : null;
@@ -235,9 +218,9 @@ export function openStore(
       mealPosts: mealPosts.list(uid, pairId),
       goalResults: goals.results(uid, pairId),
       routines: habitStore.routineRows(uid, pairId),
-      dates: getDates(pairId),
+      dates: dates.list(pairId),
       meals: query(
-        "SELECT id,creator_id AS creatorId,title,date,notes FROM meals WHERE pair_id=? ORDER BY date DESC LIMIT 100",
+        "SELECT id,creator_id AS creatorId,title,date,notes,starts_at AS startsAt FROM meals WHERE pair_id=? ORDER BY date DESC LIMIT 100",
         pairId,
       ).map((m) => ({
         ...m,
@@ -261,17 +244,33 @@ export function openStore(
           )?.state ?? "undecided",
       })),
       checkins: query(
-        "SELECT id,user_id AS ownerId,mood,date FROM checkins WHERE pair_id=? ORDER BY date DESC LIMIT 100",
+        "SELECT id,user_id AS ownerId,mood,date,created_at AS createdAt FROM checkins WHERE pair_id=? ORDER BY date DESC LIMIT 100",
         pairId,
       ),
       encouragements: query(
         "SELECT id,user_id AS ownerId,text,date FROM encouragements WHERE pair_id=? ORDER BY date DESC LIMIT 100",
         pairId,
       ),
+      reactions: pairId ? reactions.list(pairId) : [],
     };
   }
   const energy = (value) =>
     value === undefined || value === null ? null : number(value, 1, 20000);
+  const note = (value) =>
+    value === undefined || value === null || value === ""
+      ? null
+      : text(value, 280);
+  // A distance entered by hand uses the duration of the activity and has no route.
+  const setDistance = (workoutId, minutes, meters) => {
+    run("DELETE FROM workout_tracks WHERE workout_id=?", workoutId);
+    if (meters !== null)
+      run(
+        "INSERT INTO workout_tracks(workout_id,seconds,meters) VALUES(?,?,?)",
+        workoutId,
+        minutes * 60,
+        number(meters, 1, 1000000),
+      );
+  };
   // The civil date of the person, which can differ from the server's.
   const today = (b) =>
     b.date === undefined ? now().slice(0, 10) : activityDay(b.date);
@@ -347,16 +346,12 @@ export function openStore(
       } else if (path === "/api/pair/disconnect" && verb === "POST") {
         run("DELETE FROM pairs WHERE id=?", requirePair(pairId));
       } else if (path === "/api/pair/goal" && verb === "POST") {
-        const minutes =
-            b.goalMinutes === null ? null : number(b.goalMinutes, 1, 10080),
-          reunion =
-            b.reunionDate == null || b.reunionDate === ""
-              ? null
-              : day(b.reunionDate);
+        const reunion =
+          b.reunionDate == null || b.reunionDate === ""
+            ? null
+            : day(b.reunionDate);
         run(
-          "UPDATE pairs SET goal_minutes=COALESCE(?,goal_minutes),goal_enabled=?,reunion_date=?,goal_updated_at=? WHERE id=?",
-          minutes,
-          minutes == null ? 0 : 1,
+          "UPDATE pairs SET reunion_date=?,goal_updated_at=? WHERE id=?",
           reunion,
           now(),
           requirePair(pairId),
@@ -366,15 +361,6 @@ export function openStore(
             pairId,
             b.goalDays == null ? null : number(b.goalDays, 1, 7),
           );
-      } else if (path === "/api/journey" && verb === "POST") {
-        requirePair(pairId);
-        const target =
-          b.targetMinutes == null ? null : number(b.targetMinutes, 1, 100000);
-        journey.set(
-          pairId,
-          target == null ? null : activityDay(b.startDay),
-          target,
-        );
       } else if (path === "/api/personal-goal" && verb === "POST") {
         validate(!Object.hasOwn(b, "shared") || typeof b.shared === "boolean");
         if (Object.hasOwn(b, "expected")) {
@@ -406,18 +392,8 @@ export function openStore(
         );
         // Without the field, the existing choice stays as it is.
         if (minutes === null || b.resultShared === false)
-          goals.share(uid, "activity", null);
-        else if (b.resultShared)
-          goals.share(uid, "activity", requirePair(pairId));
-        goals.sync(uid, today(b), { goalChanged: true });
-      } else if (path === "/api/exercise-goal" && verb === "POST") {
-        validate(Object.hasOwn(b, "kcal") && typeof b.shared === "boolean");
-        const kcal = b.kcal === null ? null : number(b.kcal, 1, 100000);
-        goals.setExerciseGoal(
-          uid,
-          kcal,
-          kcal !== null && b.shared ? requirePair(pairId) : null,
-        );
+          goals.share(uid, null);
+        else if (b.resultShared) goals.share(uid, requirePair(pairId));
         goals.sync(uid, today(b), { goalChanged: true });
       } else if (path === "/api/weight-goal" && verb === "POST") {
         validate(Object.hasOwn(b, "kg"));
@@ -452,7 +428,6 @@ export function openStore(
             });
         }
         habitStore.setWeightGoal(uid, goal);
-        goals.syncWeight(uid);
       } else if (path === "/api/routines/revoke" && verb === "POST") {
         validate(Object.hasOwn(b, "id"));
         habitStore.revokeRoutineSharing(
@@ -489,9 +464,14 @@ export function openStore(
             kind: text(b.kind, 80),
             minutes: number(b.minutes, 1, 1440),
             date: activityDay(b.date),
+            note: note(b.note),
           },
           { created_at: now() },
         );
+        // An activity logged for a planned date completes it for this person.
+        // A recording is never lost because its date was cancelled in the meantime.
+        if (workoutId && pairId && b.dateId !== undefined)
+          dates.completeIfOpen(uid, pairId, b.dateId);
         if (workoutId && kcal !== null) goals.setEnergy(workoutId, kcal);
         if (workoutId && track)
           run(
@@ -501,6 +481,8 @@ export function openStore(
             track.meters,
             track.route,
           );
+        else if (workoutId && b.meters !== undefined)
+          setDistance(workoutId, b.minutes, b.meters);
         goals.sync(uid, b.date);
       } else if (workoutPhotoPath.test(path) && verb === "POST") {
         validate(Object.hasOwn(b, "photo"));
@@ -512,7 +494,7 @@ export function openStore(
       } else if (path.startsWith("/api/workouts/") && verb === "POST") {
         const workoutId = path.split("/").at(-1);
         const current = one(
-          "SELECT kind,minutes,date,pair_id IS NOT NULL AS shared,kcal FROM workouts LEFT JOIN workout_energy ON workout_id=id WHERE id=? AND user_id=?",
+          "SELECT kind,minutes,date,pair_id IS NOT NULL AS shared,kcal,note,route IS NOT NULL AS hasRoute FROM workouts LEFT JOIN workout_energy ON workout_energy.workout_id=id LEFT JOIN workout_tracks ON workout_tracks.workout_id=id WHERE id=? AND user_id=?",
           workoutId,
           uid,
         );
@@ -525,6 +507,7 @@ export function openStore(
             workoutId,
             uid,
           );
+          if (!b.shared) reactions.forget("workout", workoutId);
         } else {
           validate(
             b.expected &&
@@ -546,15 +529,18 @@ export function openStore(
               "This activity was changed elsewhere. Check the latest details and try again.",
             );
           run(
-            "UPDATE workouts SET kind=?,minutes=?,date=? WHERE id=? AND user_id=?",
+            "UPDATE workouts SET kind=?,minutes=?,date=?,note=? WHERE id=? AND user_id=?",
             text(b.kind, 80),
             number(b.minutes, 1, 1440),
             activityDay(b.date),
+            Object.hasOwn(b, "note") ? note(b.note) : current.note,
             workoutId,
             uid,
           );
           if (Object.hasOwn(b, "kcal"))
             goals.setEnergy(workoutId, energy(b.kcal));
+          if (Object.hasOwn(b, "meters") && !current.hasRoute)
+            setDistance(workoutId, b.minutes, b.meters);
           goals.sync(uid, current.date);
           goals.sync(uid, b.date);
         }
@@ -566,6 +552,7 @@ export function openStore(
           workoutId,
           uid,
         );
+        reactions.forget("workout", workoutId);
         goals.sync(uid, removed.date);
       } else if (path === "/api/weights" && verb === "POST") {
         createOnce("weights", b.id, {
@@ -573,7 +560,6 @@ export function openStore(
           grams: Math.round(number(b.kg, 20, 500, false) * 1000),
           date: activityDay(b.date),
         });
-        goals.syncWeight(uid);
       } else if (path.startsWith("/api/weights/") && verb === "DELETE") {
         if (
           !run(
@@ -597,16 +583,23 @@ export function openStore(
           path.split("/").at(-1),
           b.shared ? requirePair(pairId) : null,
         );
+        if (!b.shared) reactions.forget("meal", path.split("/").at(-1));
       } else if (path.startsWith("/api/meal-posts/") && verb === "DELETE") {
         mealPosts.remove(uid, path.split("/").at(-1));
+        reactions.forget("meal", path.split("/").at(-1));
+      } else if (path === "/api/reactions" && verb === "POST") {
+        reactions.add(uid, requirePair(pairId), b);
+      } else if (path.startsWith("/api/reactions/") && verb === "DELETE") {
+        reactions.remove(uid, path.split("/").at(-1));
       } else if (path === "/api/checkins" && verb === "POST") {
         run(
-          "INSERT INTO checkins VALUES(?,?,?,?,?) ON CONFLICT(pair_id,user_id,date) DO UPDATE SET mood=excluded.mood",
+          "INSERT INTO checkins(id,pair_id,user_id,mood,date,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(pair_id,user_id,date) DO UPDATE SET mood=excluded.mood,created_at=excluded.created_at",
           id(),
           requirePair(pairId),
           uid,
           text(b.mood, 80),
           day(b.date),
+          now(),
         );
       } else if (path === "/api/encouragements" && verb === "POST") {
         const timestamp = Date.now();
@@ -617,7 +610,8 @@ export function openStore(
         };
         createOnce("encouragements", b.id, row, () => {
           const recent = one(
-            "SELECT COUNT(*) AS count,MAX(date) AS latest FROM encouragements WHERE pair_id=? AND user_id=? AND date>=?",
+            "SELECT COUNT(*) AS count,MAX(CASE WHEN text=? THEN date END) AS latest FROM encouragements WHERE pair_id=? AND user_id=? AND date>=?",
+            row.text,
             row.pair_id,
             uid,
             new Date(timestamp - 864e5).toISOString(),
@@ -630,125 +624,23 @@ export function openStore(
           if (recent.latest && Date.parse(recent.latest) > timestamp - 30000)
             fail(
               429,
-              "Please wait a moment before sending another encouragement.",
+              "Please wait a moment before sending the same message again.",
             );
           return { date: new Date(timestamp).toISOString() };
         });
       } else if (path === "/api/dates" && verb === "POST") {
-        createOnce(
-          "dates",
-          b.id,
-          {
-            pair_id: requirePair(pairId),
-            creator_id: uid,
-            title: text(b.title, 100),
-            date: instant(b.date),
-            minutes: number(b.minutes, 1, 240),
-          },
-          { status: "proposed" },
-        );
+        dates.propose(uid, requirePair(pairId), b);
       } else if (path.startsWith("/api/dates/") && verb === "POST") {
-        const did = path.split("/").at(-1),
-          d = one(
-            "SELECT * FROM dates WHERE id=? AND pair_id=?",
-            did,
-            requirePair(pairId),
-          );
-        if (!d) fail(404, "Workout date not found");
-        if (
-          b.expectedDate !== d.date ||
-          b.expectedRevision !== d.schedule_revision
-        )
-          fail(
-            409,
-            "This date was changed. Check the latest details and try again.",
-          );
-        const completed = one(
-          "SELECT count(*) AS n FROM participation WHERE date_id=? AND completed=1",
-          did,
-        ).n;
-        if (b.action === "reschedule") {
-          if (completed || !["proposed", "accepted"].includes(d.status))
-            fail(409, "This action is no longer available for this date.");
-          const newDate = instant(b.date);
-          const minutes = number(b.minutes, 1, 240);
-          validate(
-            newDate !== d.date || minutes !== d.minutes,
-            "The date is unchanged",
-          );
-          run(
-            "UPDATE dates SET creator_id=?,date=?,minutes=?,status='proposed',schedule_revision=schedule_revision+1 WHERE id=?",
-            uid,
-            newDate,
-            minutes,
-            did,
-          );
-          run("DELETE FROM participation WHERE date_id=?", did);
-        } else if (b.action === "accept" || b.action === "decline") {
-          if (d.creator_id === uid || d.status !== "proposed")
-            fail(409, "This action is no longer available for this date.");
-          if (
-            b.action === "accept" &&
-            Date.parse(d.date) + d.minutes * 60000 < Date.now()
-          )
-            fail(409, "This date has passed. Suggest a new time instead.");
-          run(
-            "UPDATE dates SET status=? WHERE id=?",
-            b.action === "accept" ? "accepted" : "declined",
-            did,
-          );
-        } else if (b.action === "cancel") {
-          if (completed || !["proposed", "accepted"].includes(d.status))
-            fail(409, "This action is no longer available for this date.");
-          run("UPDATE dates SET status='cancelled' WHERE id=?", did);
-          run("DELETE FROM participation WHERE date_id=?", did);
-        } else if (["ready", "unready", "complete"].includes(b.action)) {
-          if (d.status !== "accepted")
-            fail(409, "This action is no longer available for this date.");
-          if (b.action === "complete") {
-            run(
-              "INSERT INTO participation VALUES(?,?,1,NULL) ON CONFLICT(date_id,user_id) DO UPDATE SET completed=1,ready_until=NULL",
-              did,
-              uid,
-            );
-            if (
-              one(
-                "SELECT count(*) AS n FROM participation WHERE date_id=? AND completed=1",
-                did,
-              ).n === 2
-            )
-              run("UPDATE dates SET status='completed' WHERE id=?", did);
-          } else {
-            if (
-              one(
-                "SELECT completed FROM participation WHERE date_id=? AND user_id=?",
-                did,
-                uid,
-              )?.completed
-            )
-              fail(409, "Already completed");
-            if (
-              b.action === "ready" &&
-              new Date(d.date).getTime() + d.minutes * 60000 < Date.now()
-            )
-              fail(409, "The workout date has passed");
-            run(
-              "INSERT INTO participation VALUES(?,?,0,?) ON CONFLICT(date_id,user_id) DO UPDATE SET ready_until=excluded.ready_until",
-              did,
-              uid,
-              b.action === "ready"
-                ? new Date(Date.now() + 15 * 60000).toISOString()
-                : null,
-            );
-          }
-        } else fail(400, "Unknown action");
+        dates.act(uid, requirePair(pairId), path.split("/").at(-1), b);
       } else if (path === "/api/meals" && verb === "POST") {
+        const startsAt = b.startsAt == null ? null : instant(b.startsAt);
         const mid = createOnce("meals", b.id, {
           pair_id: requirePair(pairId),
           creator_id: uid,
           title: text(b.title, 100),
           date: planDay(b.date),
           notes: b.notes == null || b.notes === "" ? "" : text(b.notes, 1000),
+          starts_at: startsAt,
         });
         if (mid)
           run(
@@ -819,7 +711,7 @@ export function openStore(
       goalResults: goals.exportResults(uid),
       mealPosts: mealPosts.all(uid),
       workouts: query(
-        "SELECT id,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,route,kcal,photo_id AS photoId FROM workouts LEFT JOIN workout_tracks ON workout_tracks.workout_id=id LEFT JOIN workout_photos ON workout_photos.workout_id=id LEFT JOIN workout_energy ON workout_energy.workout_id=id WHERE user_id=?",
+        "SELECT id,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,route,kcal,photo_id AS photoId,note FROM workouts LEFT JOIN workout_tracks ON workout_tracks.workout_id=id LEFT JOIN workout_photos ON workout_photos.workout_id=id LEFT JOIN workout_energy ON workout_energy.workout_id=id WHERE user_id=?",
         uid,
       ).map(({ seconds, meters, route, ...w }) => ({
         ...w,
@@ -843,9 +735,10 @@ export function openStore(
         uid,
       ),
       meals: query(
-        "SELECT title,date,notes FROM meals WHERE creator_id=?",
+        "SELECT title,date,notes,starts_at AS startsAt FROM meals WHERE creator_id=?",
         uid,
       ),
+      reactions: reactions.exportOwn(uid),
       mealParticipation: query(
         "SELECT m.date,s.state FROM meal_state s JOIN meals m ON m.id=s.meal_id WHERE s.user_id=?",
         uid,

@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createSessionBinding, deviceActorKey } from "./session.mjs";
+import {
+  createInviteKeeper,
+  createSessionBinding,
+  deviceActorKey,
+} from "./session.mjs";
 
 function storage() {
   const values = new Map();
@@ -46,4 +50,23 @@ test("denied browser storage still supports an isolated in-memory session", () =
   assert.equal(binding.actor(), "account-a");
   binding.lock();
   assert.equal(binding.locked(), true);
+});
+
+test("an invitation code survives a restart for its own account only", () => {
+  const values = new Map();
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  };
+  const keeper = createInviteKeeper(() => storage);
+  const invite = { code: "ABCD", expiresAt: "2030-01-01T00:00:00.000Z" };
+  const now = Date.parse("2029-12-31T00:00:00.000Z");
+  keeper.keep("a", invite);
+  assert.deepEqual(keeper.read("a", now), invite);
+  assert.equal(keeper.read("b", now), null);
+  assert.equal(values.size, 0);
+  keeper.keep("a", invite);
+  assert.equal(keeper.read("a", Date.parse(invite.expiresAt)), null);
+  assert.equal(values.size, 0);
 });

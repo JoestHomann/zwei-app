@@ -34,19 +34,19 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 - Guided first-run setup for new accounts: weekly active minutes, current and goal weight, time zone and pairing. Every step is optional and can be revisited from Profile.
 - Device-specific larger text and higher contrast preferences, plus a feed of the day's shared posts on Today.
 - Optional estimate of a dish from a photo with your own ChatGPT Plus or Pro plan. See [Meal photos with ChatGPT](docs/CHATGPT.md).
-- Shared feed with activities, meals including photo and nutritional values, and reached weekly activity and exercise calorie goals. Each person decides what to share.
+- Shared feed with activities, meals including photo and nutritional values, reached weekly goals, check-ins and messages. Partners answer posts with a High Five, a heart or a short reply. Each person decides what to share.
 - Meal calculator with basics, scanned products and package labels. Products are recognized by barcode, saved per account and searchable for German stores using Open Food Facts.
-- Live recording of activities with time, distance, pace and a private route map. Strength, yoga and swimming are timed. Any activity can have a photo.
+- Live recording of activities with time, distance, pace and a private route map, also when it starts without a connection. Strength, yoga and swimming are timed. Any activity can have a photo and a note.
 - Personal workout journal with manual entry, editing and filters for the current week and shared/private entries. Optional private weight records.
 - Two independent accounts, pairing with a time-limited single-use invitation code, and the ability to disconnect.
 - Email verification before sign-in, time-limited password recovery via email, and revocation of previous sessions after a password change.
-- Shared activity minutes, an optional joint weekly goal, connected days, and an optional reunion date. A symbolic journey to the reunion counts explicitly shared minutes.
+- Connected days, a team goal that is won when both partners reach their own weekly goal, a weekly review, and an optional reunion date.
 - Individual or bulk privacy controls for daily routines shared earlier. A personal weekly goal can be shared explicitly while private activity minutes remain private.
 - Optional, exclusively private weight goal and editable profile display name.
-- Workout dates with templates, proposals and renewed confirmation after changes, readiness signals, independent completion, local timer, and calendar file.
+- Workout dates with templates, weekly repetition, proposals and renewed confirmation after changes, calendar file, and starting or logging the activity directly from the date.
 - Time-zone-aware workout date previews with explicitly shared planning time zones, including daylight saving offsets.
-- Cooking dates with recipe or shopping notes and independent participation.
-- Shared check-ins and supportive messages, including a one-tap High Five in Plan with sending limits.
+- Cooking dates with an optional time, recipe or shopping notes and independent participation. A shared meal can become a cooking date.
+- Shared check-ins and supportive messages, including a one-tap High Five on Today with sending limits.
 - Connection recovery that hides private data, reconnects automatically, restores unsaved entries and prevents duplicate saves.
 - Privacy controls for revoking activity sharing, keeping weight private, and exporting personal data. Password-confirmed account deletion.
 

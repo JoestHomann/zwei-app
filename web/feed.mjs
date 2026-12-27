@@ -2,8 +2,11 @@ import {
   asDay,
   asTime,
   escape as e,
+  connectedWeek,
+  daysUntil,
   formatNumber,
   localDay,
+  moodLabels,
   weekStart,
 } from "./domain.mjs";
 import { formatKm } from "./track.mjs";
@@ -11,11 +14,6 @@ import { formatKm } from "./track.mjs";
 const initial = (name) => e(Array.from(name.trim())[0]?.toUpperCase() ?? "?");
 export const avatar = (name, cls = "") =>
   `<span class="avatar ${cls}" aria-hidden="true">${initial(name)}</span>`;
-
-const goalNames = {
-  activity: "Weekly activity goal",
-  exercise: "Exercise calorie goal",
-};
 
 // Days are the civil dates people entered. The time is shown when it belongs to that day.
 export function postTime(date, at, now = new Date()) {
@@ -57,9 +55,14 @@ const content = {
   meal: mealContent,
   workout: (w) =>
     photoFrame(w.photoId, w.kind) +
-    `<strong class="list-title">${e(w.kind)}</strong><div class="post-figures"><span class="big">${e(w.minutes)} <small>min</small></span>${w.meters ? `<span class="big">${formatKm(w.meters)} <small>km</small></span>` : ""}</div>`,
-  goal: (result) =>
-    `<p class="post-goal"><span class="goal-check" aria-hidden="true">✓</span>${goalNames[result.kind]} reached</p>`,
+    `<strong class="list-title">${e(w.kind)}</strong><div class="post-figures"><span class="big">${e(w.minutes)} <small>min</small></span>${w.meters ? `<span class="big">${formatKm(w.meters)} <small>km</small></span>` : ""}</div>${w.note ? `<p class="post-text">${e(w.note)}</p>` : ""}`,
+  goal: () =>
+    `<p class="post-goal"><span class="goal-check" aria-hidden="true">✓</span>Weekly activity goal reached</p>`,
+  checkin: (x) =>
+    `<p class="post-quote">${e(moodLabels[x.mood] ?? x.mood)}</p>`,
+  message: (x) => `<p class="post-quote">${e(x.text)}</p>`,
+  team: () =>
+    `<p class="post-goal"><span class="goal-check" aria-hidden="true">✓</span>You both reached your weekly goal</p>`,
 };
 
 const dayIn = (timeZone, at) => {
@@ -82,59 +85,177 @@ function readerDay(d, entry, at, today) {
     return localDay(new Date(at));
   return entry.date > today ? today : entry.date;
 }
-// Everything both people have explicitly shared, newest first.
+const goalPostId = (result) =>
+  [result.ownerId, result.kind, result.week].join(":");
+// A week in which both partners reached their own goal is a success of the team.
+function teamWeeks(d) {
+  const shared = (d.goalResults ?? []).filter((x) => x.shared);
+  return [...new Set(shared.map((x) => x.week))]
+    .map((week) => [week, shared.filter((x) => x.week === week)])
+    .filter(([, results]) => new Set(results.map((x) => x.ownerId)).size === 2)
+    .map(([week, results]) => {
+      const last = results.reduce((a, b) =>
+        a.reachedAt > b.reachedAt ? a : b,
+      );
+      return { id: week, date: last.date, reachedAt: last.reachedAt };
+    });
+}
+// Everything both people have explicitly shared, newest first. Without a partner,
+// the feed is a private diary of the person's own entries.
 export function feedItems(d, now = new Date()) {
   const today = localDay(now);
-  const shared = (items = [], type, key) =>
-    items
-      .filter((entry) => entry.shared === true || entry.shared === 1)
-      .map((entry) => {
-        const at = entry[key] ?? "";
-        return { type, entry, date: readerDay(d, entry, at, today), at };
-      });
+  const visible = (entry) =>
+    d.pair ? entry.shared === true || entry.shared === 1 : true;
+  const posts = (items = [], type, key) =>
+    items.filter(visible).map((entry) => {
+      const at = entry[key] ?? "";
+      return {
+        type,
+        entry,
+        id: type === "goal" ? goalPostId(entry) : entry.id,
+        date: readerDay(d, entry, at, today),
+        at,
+      };
+    });
+  const spoken = (items = [], type, at) =>
+    d.pair
+      ? items.map((entry) => ({
+          type,
+          entry,
+          id: entry.id,
+          at: at(entry) ?? "",
+          date: at(entry) ? localDay(new Date(at(entry))) : entry.date,
+        }))
+      : [];
   return [
     // A goal is reached by an activity saved at the same moment, so it comes first.
-    ...shared(d.goalResults, "goal", "reachedAt"),
-    ...shared(d.mealPosts, "meal", "createdAt"),
-    ...shared(d.workouts, "workout", "createdAt"),
+    ...spoken(d.pair ? teamWeeks(d) : [], "team", (x) => x.reachedAt),
+    ...posts(d.goalResults, "goal", "reachedAt"),
+    ...posts(d.mealPosts, "meal", "createdAt"),
+    ...posts(d.workouts, "workout", "createdAt"),
+    ...spoken(d.checkins, "checkin", (x) => x.createdAt),
+    ...spoken(d.encouragements, "message", (x) => x.date),
   ].sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at));
+}
+// Today also covers yesterday evening, so that the morning does not start empty.
+export function isCurrent({ date, at }, now = new Date()) {
+  if (date === localDay(now)) return true;
+  const evening = new Date(now);
+  evening.setDate(evening.getDate() - 1);
+  evening.setHours(17, 0, 0, 0);
+  return (
+    date === localDay(evening) &&
+    Boolean(at) &&
+    Date.parse(at) >= evening.getTime()
+  );
+}
+const reactionKinds = { highfive: ["🙌", "High Five"], heart: ["❤️", "Love"] };
+// Reactions, replies and the controls to add them.
+function answers(d, { type, id, entry }) {
+  if (!d.pair || type === "team") return "";
+  const partner = d.pair.partner;
+  const mine = entry.ownerId === d.me.id;
+  const all = (d.reactions ?? []).filter(
+    (x) => x.postType === type && x.postId === id,
+  );
+  const replies = all.filter((x) => x.kind === "reply");
+  const key = e(`${type}|${id}`);
+  const received = all
+    .filter((x) => x.kind !== "reply" && x.ownerId !== d.me.id)
+    .map((x) => reactionKinds[x.kind]);
+  const toggle = ([kind, [icon, label]]) => {
+    const on = all.some((x) => x.kind === kind && x.ownerId === d.me.id);
+    return `<button type="button" class="reaction" data-action="react" data-id="${key}" data-kind="${kind}" aria-pressed="${on}" aria-label="${label}"><span aria-hidden="true">${icon}</span></button>`;
+  };
+  return (
+    (received.length
+      ? `<p class="small post-received"><span aria-hidden="true">${received.map(([icon]) => icon).join(" ")}</span> ${e(partner.name)} sent you ${received.map(([, label]) => (label === "Love" ? "a heart" : "a High Five")).join(" and ")}</p>`
+      : "") +
+    (replies.length
+      ? `<ul class="replies">${replies.map((x) => `<li><p><strong>${x.ownerId === d.me.id ? "You" : e(partner.name)}</strong> ${e(x.text)}</p>${x.ownerId === d.me.id ? `<button type="button" class="reply-remove" data-action="remove-reply" data-id="${e(x.id)}" aria-label="Delete your reply">Delete</button>` : ""}</li>`).join("")}</ul>`
+      : "") +
+    `<div class="post-actions">${mine ? "" : Object.entries(reactionKinds).map(toggle).join("")}<details class="reply" name="reply" data-entry="reply:${key}"><summary>Reply</summary><form class="form" data-form="reply" data-key="${key}"><input type="hidden" name="id" value="${key}"><label><span class="sr-only">Your reply</span><input name="text" maxlength="280" required autocomplete="off" enterkeyhint="send" placeholder="Write a reply"></label><button type="submit" class="solid">Send</button></form></details>${type === "meal" ? `<button type="button" class="secondary icon-btn" data-action="cook-together" data-id="${e(id)}">Cook together</button>` : ""}</div>`
+  );
 }
 const posts = (d, items) =>
   `<ul class="feed">${items
-    .map(({ type, entry, date, at }) => {
+    .map((item) => {
+      const { type, entry, date, at } = item;
       const mine = entry.ownerId === d.me.id;
-      const name = mine ? d.me.name : (d.pair?.partner?.name ?? "Partner");
-      return `<li><article class="post"><div class="post-head">${avatar(name, mine ? "" : "partner")}<div><strong>${mine ? "You" : e(name)}</strong><div class="small">${e(postTime(date, at))}</div></div></div>${content[type](entry)}</article></li>`;
+      const partner = d.pair?.partner?.name ?? "Partner";
+      const name = mine ? d.me.name : partner;
+      const head =
+        type === "team"
+          ? `${avatar(d.me.name)}${avatar(partner, "partner")}<div><strong>You and ${e(partner)}</strong>`
+          : `${avatar(name, mine ? "" : "partner")}<div><strong>${mine ? "You" : e(name)}</strong>`;
+      return `<li><article class="post"><div class="post-head">${head}<div class="small">${e(postTime(date, at))}</div></div></div>${content[type](entry)}${answers(d, item)}</article></li>`;
     })
     .join("")}</ul>`;
-// Today's posts. Older ones stay available without competing with the current day.
-export function feed(d, earlierLimit = 30) {
-  const items = feedItems(d);
-  const today = localDay();
-  const current = items.filter((item) => item.date === today);
+// Current posts. Older ones stay available without competing with the current day.
+export function feed(d, now = new Date(), earlierLimit = 30) {
+  const items = feedItems(d, now);
+  const current = items.filter((item) => isCurrent(item, now));
   const earlier = items
-    .filter((item) => item.date !== today)
+    .filter((item) => !isCurrent(item, now))
     .slice(0, earlierLimit);
   return (
     (current.length
       ? posts(d, current)
-      : `<section class="feed-empty"><h2>Nothing shared yet today</h2><p class="subtext">Activities, meals and reached goals appear here once one of you shares them.</p><div class="actions"><a href="#activity" class="btn secondary">Record an activity</a><a href="#nutrition" class="btn secondary">Add a meal</a></div></section>`) +
+      : `<section class="feed-empty"><h2>${d.pair ? "Nothing shared yet today" : "Nothing recorded yet today"}</h2><p class="subtext">${d.pair ? "Activities, meals and reached goals appear here once one of you shares them." : "Your activities and meals appear here. Only you can see them."}</p><div class="actions"><a href="#activity" class="btn secondary">Record an activity</a><a href="#nutrition" class="btn secondary">Add a meal</a></div></section>`) +
     (earlier.length
-      ? `<details class="earlier-posts"><summary>Earlier posts (${earlier.length})</summary>${posts(d, earlier)}</details>`
+      ? `<details class="earlier-posts" data-entry="earlier-posts"><summary>Earlier posts (${earlier.length})</summary>${posts(d, earlier)}</details>`
       : "")
   );
 }
 
-// This week's state of the goals a partner has chosen to report.
-export function reportedGoals(d) {
-  const { id, reportedGoals: kinds = [] } = d.pair.partner;
-  const week = localDay(weekStart());
-  return kinds
-    .map((kind) => {
-      const reached = (d.goalResults ?? []).some(
-        (x) => x.ownerId === id && x.kind === kind && x.week === week,
-      );
-      return `<div class="goal-state"><span>${goalNames[kind]}</span><span class="tag ${reached ? "success" : ""}">${reached ? "✓ Reached" : "On the way"}</span></div>`;
-    })
-    .join("");
+// Sending something to the partner without leaving the feed.
+export function composer(d) {
+  const name = e(d.pair.partner.name);
+  const mine = d.checkins.find(
+    (x) => x.ownerId === d.me.id && x.date === localDay(),
+  );
+  return `<div class="composer"><button type="button" class="secondary" data-action="high-five"><span aria-hidden="true">🙌</span> High Five</button><details name="composer" data-entry="compose-message"><summary class="btn secondary">Message</summary><form class="form" data-form="encouragement"><label>Message to ${name}<textarea name="text" maxlength="280" required placeholder="I'm proud of you!"></textarea></label><button type="submit" class="solid full">Send message</button></form></details><details name="composer" data-entry="compose-checkin"><summary class="btn secondary">Check-in</summary><form class="form" data-form="checkin"><fieldset class="moods"><legend>How are you feeling today?</legend>${Object.entries(
+    moodLabels,
+  )
+    .map(
+      ([value, label], i) =>
+        `<label class="check"><input type="radio" name="mood" value="${value}"${(mine ? mine.mood === value : i === 0) ? " checked" : ""}><span>${e(label)}</span></label>`,
+    )
+    .join(
+      "",
+    )}</fieldset><button type="submit" class="solid full">${mine ? "Update check-in" : `Share with ${name}`}</button></form></details></div>`;
+}
+// One line that keeps the next reunion in view.
+export function reunionLine(d, now = new Date()) {
+  const days = d.pair?.reunionDate ? daysUntil(d.pair.reunionDate, now) : -1;
+  if (days < 0) return "";
+  return `<a class="reunion-line" href="#plan">${days ? `<strong>${days}</strong> ${days === 1 ? "day" : "days"} until you see each other` : "Today you see each other. Enjoy your time together."}</a>`;
+}
+// Shown on Sunday for the current week and on Monday for the one before.
+export function weekReview(d, now = new Date()) {
+  const weekday = now.getDay();
+  if (!d.pair || weekday > 1) return "";
+  const date = new Date(now);
+  if (weekday === 1) date.setDate(date.getDate() - 7);
+  const from = localDay(weekStart(date));
+  const end = weekStart(date);
+  end.setDate(end.getDate() + 7);
+  const inside = (x) => x.shared && x.date >= from && x.date < localDay(end);
+  const workouts = d.workouts.filter(inside);
+  const meals = (d.mealPosts ?? []).filter(inside);
+  if (!workouts.length && !meals.length) return "";
+  const connected = connectedWeek(d.pair.connectedDays ?? [], date).filter(
+    (x) => x.connected,
+  ).length;
+  const minutes = workouts.reduce((sum, w) => sum + w.minutes, 0);
+  const pictures = [...workouts, ...meals]
+    .filter((x) => x.photoId)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-6);
+  const next = d.dates
+    .filter((x) => x.status === "accepted" && Date.parse(x.date) > now)
+    .sort((a, b) => a.date.localeCompare(b.date))[0];
+  const figure = (value, label) =>
+    `<div><dt>${label}</dt><dd class="value">${value}</dd></div>`;
+  return `<section class="week-review" data-section="Your week together"><h2>Your week together</h2><dl class="figures">${figure(connected, connected === 1 ? "Connected day" : "Connected days")}${figure(minutes, "Minutes")}${figure(meals.length, meals.length === 1 ? "Meal" : "Meals")}</dl>${pictures.length ? `<div class="week-photos">${pictures.map((x) => `<img data-photo="${e(x.photoId)}" alt="Photo of ${e(x.kind ?? x.title)}">`).join("")}</div>` : ""}<p class="subtext">${next ? `Next up: ${e(next.title)}, ${e(asDay(localDay(new Date(next.date))))} at ${e(asTime(next.date))}` : `<a href="#plan">Plan something for next week</a>`}</p></section>`;
 }

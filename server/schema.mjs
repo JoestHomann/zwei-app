@@ -1,3 +1,12 @@
+const addColumn = (db, table, column, type) => {
+  if (
+    !db
+      .prepare(`PRAGMA table_info(${table})`)
+      .all()
+      .some(({ name }) => name === column)
+  )
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+};
 export function migrateBase(db) {
   db.exec(`
 PRAGMA foreign_keys=ON;
@@ -70,6 +79,10 @@ CREATE INDEX IF NOT EXISTS meals_pair ON meals(pair_id,date);
     db.exec(
       "ALTER TABLE meal_state ADD COLUMN revision INTEGER NOT NULL DEFAULT 0",
     );
+  addColumn(db, "dates", "series_id", "TEXT");
+  addColumn(db, "meals", "starts_at", "TEXT");
+  addColumn(db, "checkins", "created_at", "TEXT");
+  addColumn(db, "workouts", "note", "TEXT");
   // Unknown for older entries. Orders the shared feed within a day.
   if (
     !db

@@ -78,3 +78,22 @@ test("an entry stored before the response was lost is not offered as unsaved", (
     { saved: [stored], unsaved: [open, untouched] },
   );
 });
+test("a chosen radio button is kept", () => {
+  const radio = (value, checked, defaultChecked) =>
+    input("mood", value, { type: "radio", checked, defaultChecked });
+  const edited = form("checkin", [
+    radio("good", false, true),
+    radio("support", true, false),
+  ]);
+  const drafts = captureDrafts(view(edited));
+  assert.equal(drafts[0].values.mood, "support");
+  const fresh = form("checkin", [
+    radio("good", true, true),
+    radio("support", false, false),
+  ]);
+  applyDrafts(view(fresh), drafts);
+  assert.deepEqual(
+    fresh.elements.map((el) => el.checked),
+    [false, true],
+  );
+});
