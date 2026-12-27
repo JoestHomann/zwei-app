@@ -18,6 +18,8 @@ const ASSETS = [
   "/track.mjs",
   "/map.mjs",
   "/recorder.mjs",
+  "/scanner.mjs",
+  "/vendor/barcode.mjs",
   "/calendar.mjs",
   "/manifest.webmanifest",
   "/fonts/barlow-condensed-latin-700-normal.woff2",

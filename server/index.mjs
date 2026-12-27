@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { isIP } from "node:net";
 import { openStore, HttpError } from "./store.mjs";
 import { versionedFiles, versionPlaceholder, webVersion } from "./release.mjs";
-import { searchProducts } from "./nutrition.mjs";
+import { createProductSource } from "./nutrition.mjs";
 import { createTileSource } from "./tiles.mjs";
 import {
   accountMessage,
@@ -85,6 +85,7 @@ export function createApp({
   registrationCode,
   trustProxy = false,
   mapFetch,
+  productFetch,
   webRoot = webDefault,
 }) {
   if (
@@ -105,6 +106,7 @@ export function createApp({
     referer: trustedOrigin,
     fetcher: mapFetch,
   });
+  const products = createProductSource({ fetcher: productFetch });
   const store = openStore(dbPath, { production, registrationCode });
   let pendingMail = 0;
   function deliver(delivery) {
@@ -242,12 +244,18 @@ export function createApp({
           return json(res, 200, store.dashboard(uid));
         if (path === "/api/nutrition/products" && verb === "GET") {
           const query = new URL(req.url, "http://localhost").searchParams;
-          const products = await searchProducts(
-            query.get("store"),
-            query.get("category"),
+          const found = await products.search(
+            query.get("q"),
+            query.get("store") || null,
           );
           store.authenticate(token);
-          return json(res, 200, { products });
+          return json(res, 200, { products: found });
+        }
+        const code = /^\/api\/nutrition\/products\/(\d{1,20})$/.exec(path);
+        if (code && verb === "GET") {
+          const product = await products.product(code[1]);
+          store.authenticate(token);
+          return json(res, 200, { product });
         }
         const route = /^\/api\/workouts\/([\w-]{1,80})\/route$/.exec(path);
         if (route && verb === "GET")

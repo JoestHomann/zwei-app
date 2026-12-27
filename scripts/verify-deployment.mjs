@@ -108,6 +108,8 @@ export async function verifyDeployment(origin, { allowLoopback = false } = {}) {
     "/track.mjs",
     "/map.mjs",
     "/recorder.mjs",
+    "/scanner.mjs",
+    "/vendor/barcode.mjs",
     "/calendar.mjs",
     "/style.css",
   ]) {

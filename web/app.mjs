@@ -4,6 +4,7 @@ import { request, ApiError } from "./api.mjs";
 import { createUpdateWatch, runningVersion } from "./update.mjs";
 import { createSessionBinding, deviceActorKey } from "./session.mjs";
 import { createRecorder } from "./recorder.mjs";
+import { createScanner } from "./scanner.mjs";
 import { drawMap } from "./map.mjs";
 import { decodeRoute } from "./track.mjs";
 import {
@@ -25,7 +26,7 @@ import {
 import {
   nutritionView,
   newNutritionState,
-  ingredients,
+  chosenIngredient,
   ingredientCalories,
 } from "./nutrition.mjs";
 import {
@@ -107,6 +108,10 @@ const recorder = createRecorder({
   app: document.querySelector("#app"),
   save: saveRecording,
 });
+const scanner = createScanner({
+  root: document.querySelector("#scanner"),
+  app: document.querySelector("#app"),
+});
 // Returns a message when the recording could not be saved yet.
 async function saveRecording({ startedAt, ...entry }) {
   const waiting =
@@ -123,6 +128,103 @@ async function saveRecording({ startedAt, ...entry }) {
   return data && !recovery && !locked ? noticeMessage.textContent : waiting;
 }
 let nutrition = newNutritionState();
+function useFood(id) {
+  nutrition.tab = "meal";
+  nutrition.selected = `food:${id}`;
+  render();
+  main.querySelector('[name="grams"]')?.focus();
+}
+async function saveFood(food, success) {
+  const state = nutrition;
+  let saved = null;
+  await mutate("/foods", {
+    body: food,
+    success,
+    onSuccess: () => {
+      saved =
+        data.foods.find((item) =>
+          food.code ? item.code === food.code : item.id === food.id,
+        ) ?? null;
+      if (nutrition === state) state.entry = null;
+    },
+  });
+  return saved && data ? saved : null;
+}
+// Products without an energy value have to be completed from the package.
+async function addProduct(product) {
+  if (!product) return;
+  const known = data.foods.find((item) => item.code === product.code);
+  if (known) return useFood(known.id);
+  if (product.energy == null)
+    return completeProduct(
+      product,
+      "The energy value is missing. Please add it from the package.",
+    );
+  const saved = await saveFood(product, `${product.name} saved.`);
+  if (saved) useFood(saved.id);
+}
+function completeProduct(product, message) {
+  nutrition.tab = "products";
+  nutrition.entry = { ...product, message };
+  render();
+  const form = main.querySelector('[data-form="nutrition-food"]');
+  form.scrollIntoView({ block: "center" });
+  form.elements[product.name ? "energy" : "name"].focus();
+}
+// Requests product data while the page stays in place. Returns null after a failure.
+async function productRequest(path, onError) {
+  const state = nutrition;
+  const binding = data;
+  busy = true;
+  render();
+  try {
+    const result = await request("/nutrition/products" + path, { binding });
+    return nutrition === state ? result : null;
+  } catch (error) {
+    if (nutrition === state && data) onError(error);
+    return null;
+  } finally {
+    busy = false;
+  }
+}
+async function scanProduct() {
+  const code = await scanner.open();
+  if (!code || !data || busy) return;
+  const known = data.foods.find((item) => item.code === code);
+  if (known) return useFood(known.id);
+  notice("Looking up the product…");
+  let problem = "";
+  const result = await productRequest("/" + code, (error) => {
+    problem = error.message;
+  });
+  if (!data) return;
+  notice("");
+  if (result?.product) return addProduct(result.product);
+  if (result || problem)
+    completeProduct(
+      { code },
+      problem ||
+        "This product is not in the database yet. Add it once from the package and ZWEI will recognize it next time.",
+    );
+  else render();
+}
+async function findProducts(query) {
+  const state = nutrition;
+  state.query = query;
+  state.products = [];
+  state.status = "Searching products…";
+  const result = await productRequest(
+    "?" + new URLSearchParams({ q: query, store: state.store }),
+    (error) => (state.status = error.message),
+  );
+  if (result) {
+    state.products = result.products;
+    state.status = result.products.length
+      ? `${result.products.length} products`
+      : "No products found. Try a shorter name or all stores.";
+  }
+  render();
+}
 // In-memory state of a view hidden by a connection problem, bound to its account and pair.
 let suspended = null;
 // Current step of the first-run setup. Null starts at the first step without a value.
@@ -133,6 +235,7 @@ let pendingDrafts = [];
 let reconnectTimer = null;
 let reconnectDelay = 0;
 const clearView = () => {
+  scanner.close();
   generation++;
   data = null;
   invite = null;
@@ -305,18 +408,12 @@ function render() {
   main.innerHTML = settingUp
     ? setup(data, setupStep)
     : tab === "nutrition"
-      ? nutritionView(nutrition)
+      ? nutritionView(nutrition, data.foods)
       : tab === "profile"
         ? profile(data, displayPreferences, updates.state)
         : view[tab](data, historyOptions);
   navNode.innerHTML = nav(tab);
   pendingDrafts = applyDrafts(main, pendingDrafts);
-  const ingredientForm = main.querySelector(
-    '[data-form="nutrition-ingredient"]',
-  );
-  if (ingredientForm)
-    ingredientForm.querySelector("[data-nutrition-custom]").hidden =
-      ingredientForm.elements.ingredient.value !== "custom";
   main
     .querySelectorAll("[data-schedule-preview]")
     .forEach((el) => updateSchedulePreview(el.closest("form")));
@@ -456,6 +553,7 @@ function normalize(d) {
     ...d,
     workouts: Array.isArray(d.workouts) ? d.workouts : [],
     weights: Array.isArray(d.weights) ? d.weights : [],
+    foods: Array.isArray(d.foods) ? d.foods : [],
     routines: Array.isArray(d.routines) ? d.routines : [],
     dates: Array.isArray(d.dates) ? d.dates : [],
     meals: Array.isArray(d.meals) ? d.meals : [],
@@ -679,22 +777,16 @@ main.addEventListener("submit", async (event) => {
   const v = fields(el);
   const type = el.dataset.form;
   if (type === "nutrition-ingredient" && data) {
-    const preset = ingredients[Number(v.ingredient)];
-    const name = v.ingredient === "custom" ? v.name.trim() : preset?.[0];
-    const per100 =
-      v.ingredient === "custom"
-        ? v.energy === ""
-          ? NaN
-          : Number(v.energy)
-        : preset?.[1];
+    const chosen = chosenIngredient(v.ingredient, data.foods);
     const grams = Number(v.grams);
     try {
-      if (!name || name.length > 100 || nutrition.rows.length >= 100)
+      if (!chosen || nutrition.rows.length >= 100)
         throw new RangeError(
-          "Enter a food name. The calculation supports up to 100 ingredients.",
+          "Choose an ingredient. The calculation supports up to 100 ingredients.",
         );
-      ingredientCalories(grams, per100);
-      nutrition.rows.push({ name, grams, per100 });
+      ingredientCalories(grams, chosen.per100);
+      nutrition.rows.push({ ...chosen, grams });
+      nutrition.selected = v.ingredient;
       notice("Ingredient added.");
       render();
       main
@@ -706,46 +798,26 @@ main.addEventListener("submit", async (event) => {
     return;
   }
   if (type === "nutrition-search" && data) {
-    const state = nutrition;
-    state.store = v.store;
-    state.category = v.category;
-    state.products = [];
-    state.status = "Searching product data…";
-    const ingredientForm = main.querySelector(
-      '[data-form="nutrition-ingredient"]',
+    nutrition.store = v.store;
+    return findProducts(v.query);
+  }
+  if (type === "nutrition-food" && data) {
+    const optional = (value) => (value === "" ? null : Number(value));
+    const saved = await saveFood(
+      {
+        id: submissionId(el),
+        code: v.code.trim() || null,
+        name: v.name,
+        brand: v.brand,
+        energy: Number(v.energy),
+        protein: optional(v.protein),
+        sugar: optional(v.sugar),
+        saturated: optional(v.saturated),
+        salt: optional(v.salt),
+      },
+      "Product saved.",
     );
-    const draft = ingredientForm ? fields(ingredientForm) : null;
-    const restoreDraft = () => {
-      if (nutrition !== state || !draft) return;
-      const current = main.querySelector('[data-form="nutrition-ingredient"]');
-      if (!current) return;
-      for (const [name, value] of Object.entries(draft))
-        current.elements[name].value = value;
-      current.querySelector("[data-nutrition-custom]").hidden =
-        draft.ingredient !== "custom";
-    };
-    busy = true;
-    render();
-    restoreDraft();
-    try {
-      const result = await request(
-        "/nutrition/products?" +
-          new URLSearchParams({ store: v.store, category: v.category }),
-        { binding: data },
-      );
-      if (nutrition === state) {
-        state.products = result.products;
-        state.status = result.products.length
-          ? "Results sorted by reported Nutri-Score (A to E)."
-          : "No matching products with this store tag. Try another category or use a package label.";
-      }
-    } catch (error) {
-      if (nutrition === state) state.status = error.message;
-    } finally {
-      busy = false;
-      render();
-      restoreDraft();
-    }
+    if (saved) main.querySelector("h1")?.focus({ preventScroll: true });
     return;
   }
   if (
@@ -1030,17 +1102,25 @@ main.addEventListener("click", async (event) => {
       if (!confirm("Clear all ingredients in this calculation?")) return;
       nutrition.rows = [];
     }
-    if (action === "nutrition-product") {
-      const product = nutrition.products[Number(id)];
-      const form = main.querySelector('[data-form="nutrition-ingredient"]');
-      if (product && form && product.energy != null) {
-        form.elements.ingredient.value = "custom";
-        form.querySelector("[data-nutrition-custom]").hidden = false;
-        form.elements.name.value = product.name.slice(0, 100);
-        form.elements.energy.value = product.energy;
-        form.elements.grams.focus();
-      }
+    if (action === "nutrition-tab") {
+      nutrition.tab = id;
+      nutrition.entry = null;
+      render();
+      main.querySelector(`.tabs [data-id="${id}"]`)?.focus();
       return;
+    }
+    if (action === "nutrition-scan") return scanProduct();
+    if (action === "nutrition-use") return useFood(id);
+    if (action === "nutrition-suggest") return findProducts(id);
+    if (action === "nutrition-product")
+      return addProduct(nutrition.products[Number(id)]);
+    if (action === "nutrition-forget") {
+      const food = data.foods.find((item) => item.id === id);
+      if (!food || !confirm(`Remove ${food.name} from your products?`)) return;
+      return mutate("/foods/" + encodeURIComponent(id), {
+        method: "DELETE",
+        success: "Product removed.",
+      });
     }
     render();
     return;
@@ -1377,11 +1457,6 @@ main.addEventListener(
   true,
 );
 main.addEventListener("change", (event) => {
-  if (event.target.matches("[data-nutrition-ingredient]")) {
-    const custom = event.target.form.querySelector("[data-nutrition-custom]");
-    custom.hidden = event.target.value !== "custom";
-    return;
-  }
   if (!event.target.matches("[data-workout-filter]") || busy || !data) return;
   historyOptions.filter = event.target.value;
   renderWorkoutHistory()?.querySelector("[data-workout-filter]")?.focus();
