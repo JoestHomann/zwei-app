@@ -30,7 +30,7 @@ await new Promise((resolve, reject) => {
   backend.listen(0, "127.0.0.1", resolve);
 });
 const inner = backend.address().port;
-const frame = `<!doctype html><html lang="en"><meta charset="utf-8"><title>ZWEI Smartphone QA</title><style>body{margin:0;padding:12px;background:#d9dedb;font:16px system-ui;text-align:center}button{padding:10px;margin:5px;font:inherit}iframe{display:block;width:390px;height:780px;border:6px solid #142b21;border-radius:20px;margin:10px auto;background:#fff}</style><p>Local mobile QA · Synthetic test accounts only</p><p><a href="/__qa-mail.html" target="_blank" rel="noopener noreferrer">Open test inbox</a></p><button onclick="phone.style.width='320px'">320 px</button><button onclick="phone.style.width='390px'">390 px</button><button onclick="phone.style.width='430px'">430 px</button><iframe title="ZWEI Smartphone" id="phone" src="/"></iframe></html>`;
+const frame = `<!doctype html><html lang="en"><meta charset="utf-8"><title>ZWEI Smartphone QA</title><style>body{margin:0;padding:12px;background:#e5e5e5;font:16px system-ui;text-align:center}button{padding:10px;margin:5px;font:inherit}iframe{display:block;width:390px;height:780px;border:6px solid #181818;border-radius:20px;margin:10px auto;background:#fff}</style><p>Local mobile QA · Synthetic test accounts only</p><p><a href="/__qa-mail.html" target="_blank" rel="noopener noreferrer">Open test inbox</a></p><button onclick="phone.style.width='320px'">320 px</button><button onclick="phone.style.width='390px'">390 px</button><button onclick="phone.style.width='430px'">430 px</button><iframe title="ZWEI Smartphone" id="phone" src="/"></iframe></html>`;
 const outer = http.createServer((req, res) => {
   if (req.headers.host !== `${host}:${port}`) {
     res.writeHead(403);

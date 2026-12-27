@@ -896,9 +896,9 @@ main.addEventListener("click", async (event) => {
         if (action === "show-setup") location.hash = "#today";
       },
     });
-  if (action === "set-minutes") {
+  if (action === "set-minutes" || action === "set-grams") {
     const form = target.closest("form");
-    form.elements.minutes.value = id;
+    form.elements[action.slice(4)].value = id;
     return;
   }
   if (action === "use-device-time-zone") {

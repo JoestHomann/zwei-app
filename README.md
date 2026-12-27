@@ -24,7 +24,7 @@ The private beta is deployed at [zwei-app.de](https://zwei-app.de) on a Linux VP
 
 ## Interface design
 
-The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md), including accessible controls, consistent navigation, clear feedback, and section shortcuts.
+The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md), including the Athletic Orange design system, light and dark themes, accessible controls, consistent navigation, clear feedback, and section shortcuts.
 
 ## Features
 

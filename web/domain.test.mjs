@@ -12,6 +12,7 @@ import {
   safeTab,
   scheduleTimes,
   localInstant,
+  smoothedWeights,
 } from "./domain.mjs";
 test("untrusted display text is escaped", () =>
   assert.equal(
@@ -107,4 +108,21 @@ test("workout dates stay current while they can still be completed", () => {
   assert.equal(at(-1, "proposed"), "past");
   assert.equal(at(-1, "accepted"), "current");
   assert.equal(at(-25, "accepted"), "past");
+});
+test("the weight trend smooths entries by elapsed time in chronological order", () => {
+  const trend = smoothedWeights([
+    { date: "2026-12-15", kg: 78 },
+    { date: "2026-12-01", kg: 80 },
+    { date: "2026-12-08", kg: 78 },
+    { date: "2026-12-16", kg: "invalid" },
+  ]);
+  assert.deepEqual(
+    trend.map((w) => [w.date, w.kg, w.trend]),
+    [
+      ["2026-12-01", 80, 80],
+      ["2026-12-08", 78, 79],
+      ["2026-12-15", 78, 78.5],
+    ],
+  );
+  assert.deepEqual(smoothedWeights([]), []);
 });
