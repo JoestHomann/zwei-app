@@ -358,6 +358,32 @@ export function openStore(
             ? null
             : Math.round(number(b.kg, 20, 500, false) * 1000);
         habitStore.setWeightGoal(uid, grams);
+      } else if (path === "/api/setup/weight" && verb === "POST") {
+        validate(Object.hasOwn(b, "kg") && Object.hasOwn(b, "goalKg"));
+        const grams = (value) =>
+          value === null
+            ? null
+            : Math.round(number(value, 20, 500, false) * 1000);
+        const current = grams(b.kg);
+        const goal = grams(b.goalKg);
+        if (current !== null) {
+          const date = activityDay(b.date);
+          // Correcting or repeating the step updates the entry of that day.
+          const existing = one(
+            "SELECT id FROM weights WHERE user_id=? AND date=? ORDER BY id LIMIT 1",
+            uid,
+            date,
+          );
+          if (existing)
+            run("UPDATE weights SET grams=? WHERE id=?", current, existing.id);
+          else
+            createOnce("weights", undefined, {
+              user_id: uid,
+              grams: current,
+              date,
+            });
+        }
+        habitStore.setWeightGoal(uid, goal);
       } else if (path === "/api/routines/revoke" && verb === "POST") {
         validate(Object.hasOwn(b, "id"));
         habitStore.revokeRoutineSharing(

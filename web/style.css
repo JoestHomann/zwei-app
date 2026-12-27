@@ -660,6 +660,73 @@ textarea {
   border-top: 1px solid var(--border);
 }
 
+/* First-run setup */
+.setup {
+  max-width: 520px;
+  margin: auto;
+}
+.setup-bar,
+.setup-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.setup-bar {
+  min-height: 48px;
+}
+.setup-bar .eyebrow {
+  margin: 0;
+}
+.setup-nav {
+  margin-top: 8px;
+}
+.setup-quiet {
+  background: none;
+  color: var(--text);
+  margin-inline: -16px;
+}
+.setup-progress {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 6px;
+  margin: 4px 0 28px;
+}
+.setup-progress span {
+  height: 6px;
+  border-radius: 2px;
+  background: var(--data);
+}
+.setup-progress .reached {
+  background: var(--accent);
+}
+.setup h1:focus {
+  outline: none;
+}
+.setup .form .note {
+  margin: 0;
+}
+.setup-weights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+.measure-input {
+  font-family: var(--display);
+  font-size: 2.75rem;
+  font-weight: 700;
+  line-height: 1;
+  min-height: 76px;
+}
+.setup-connected {
+  margin: 0;
+  padding: 16px;
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+}
+
 /* Lists */
 .list {
   list-style: none;
@@ -694,28 +761,6 @@ textarea {
 }
 .workout-editor .actions {
   justify-content: flex-start;
-}
-.setup-list li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.setup-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--sunken);
-  font-weight: 700;
-}
-.setup-label {
-  flex: 1;
-  min-width: 0;
-}
-.setup-list button {
-  flex: none;
 }
 details {
   margin-top: 12px;
@@ -1094,6 +1139,9 @@ details.card {
   .btn,
   button {
     padding-inline: 12px;
+  }
+  .setup-quiet {
+    margin-inline: -12px;
   }
   .section-links button {
     padding-inline: 10px;
