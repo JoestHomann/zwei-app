@@ -84,7 +84,15 @@ Bold athletic type, large measurements and neutral surfaces, with orange used on
 
 Headings and measurements use Barlow Condensed 700, self-hosted under the SIL Open Font License (`web/fonts/OFL.txt`) and cached for offline use. Body text and controls use the system font. Units are smaller and muted, so the number leads.
 
-The two lanes in the weekly goal are the recurring ZWEI motif: one lane per partner on a shared scale. The two-colour infinity mark expresses the same idea.
+The two lanes in the weekly goal are the recurring ZWEI motif: one lane per partner on a shared scale. The logo expresses the same idea.
+
+### Logo
+
+The mark is a Z made of two identical halves, one rotated by 180 degrees. Neither half is a Z on its own, and the gap between them stands for the distance between the partners. Orange is always the upper half.
+
+- App icon (`web/icon.svg`): the mark in #FC4C02 and white on #181818. The mark stays inside the maskable safe zone. After changing the SVG, export `icon-192.png` and `icon-512.png` from it.
+- Header wordmark (`web/index.html`): the mark is the first letter of ZWEI, so no separate symbol stands beside it. The other letters are custom outlines with the same 12 degree slant and use the text colour in light and dark mode.
+- Do not add gradients, outlines or shadows, and do not recolour the halves.
 
 ### Design references
 
