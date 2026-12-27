@@ -20,6 +20,12 @@ When the server cannot be reached, the client removes private data from the page
 
 Each new entry carries a random submission identifier that becomes its row ID. After reconnecting, the client compares unsaved drafts with the dashboard to recognize entries that were stored before the response was lost, and the server rejects duplicates independently. This avoids a separate idempotency table and a schema migration. A conflict (409) reloads the latest state and keeps the user's input for review.
 
+## App updates
+
+The server derives a version from the content of `web/` and writes it into the app shell and the service worker, so no version number is maintained by hand. `GET /api/health` reports the current version. An open app compares it with its own on launch, when it returns to the foreground, after reconnecting and every five minutes. A difference shows an update prompt, and Profile always shows the current state. The app never reloads by itself, because drafts exist in memory only. Updating asks before unsaved work is discarded and reloads only after the server has answered.
+
+The service worker loads the app from the network first and uses its stored copy only without a connection. Each version has its own offline copy, which replaces the previous one as soon as it is complete.
+
 ## Profile and planning preferences
 
 Account setup is optional and its completion state is stored with the account. A planning time zone remains private until its owner explicitly shares it with their current pair. The sharing reference is cleared on disconnect and never carries over to another pair. Workout dates retain their canonical UTC instant, with device and shared partner time zones applied only for display. Display preferences store two non-sensitive readability flags locally on the device. Private weight records are stored in integer grams, with a transactional migration of the legacy kilogram column and an unchanged kilogram API.
