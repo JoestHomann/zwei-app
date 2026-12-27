@@ -18,6 +18,10 @@ Open **http://127.0.0.1:4173/__qa-mobile.html**. On Windows PowerShell, use `npm
 
 ZWEI is an installable Progressive Web App with persistent server-side storage. Open the app in Safari or Chrome on your shared HTTPS host and add it to the home screen. Two independent accounts synchronize explicitly shared content through the same backend server. Connecting from two different cities requires a reachable server.
 
+## Interface design
+
+The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md), including accessible controls, consistent navigation, clear feedback, and section shortcuts.
+
 ## Features
 
 - Five mobile tabs: Today, Activity, Nutrition, Together, and Profile.
