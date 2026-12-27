@@ -173,6 +173,7 @@ export function nav(active) {
   const tabs = [
     ["today", "⌂", "Today"],
     ["activity", "↗", "Activity"],
+    ["nutrition", "♧", "Nutrition"],
     ["together", "∞", "Together"],
     ["profile", "○", "Profile"],
   ];

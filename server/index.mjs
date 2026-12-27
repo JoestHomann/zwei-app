@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { resolve, extname, sep, dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { openStore, HttpError } from "./store.mjs";
+import { searchProducts } from "./nutrition.mjs";
 import {
   accountMessage,
   createSmtpMailer,
@@ -220,6 +221,15 @@ export function createApp({
           fail(409, "Account changed. Please sign in again.");
         if (path === "/api/dashboard" && verb === "GET")
           return json(res, 200, store.dashboard(uid));
+        if (path === "/api/nutrition/products" && verb === "GET") {
+          const query = new URL(req.url, "http://localhost").searchParams;
+          const products = await searchProducts(
+            query.get("store"),
+            query.get("category"),
+          );
+          store.authenticate(token);
+          return json(res, 200, { products });
+        }
         if (path === "/api/export" && verb === "GET") {
           store.ensureContext(
             uid,

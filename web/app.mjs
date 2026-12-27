@@ -2,6 +2,12 @@ import { calendarEvent } from "./calendar.mjs";
 import { request, ApiError } from "./api.mjs";
 import { escape, highFiveText, localDay, safeTab } from "./domain.mjs";
 import {
+  nutritionView,
+  newNutritionState,
+  ingredients,
+  ingredientCalories,
+} from "./nutrition.mjs";
+import {
   auth,
   nav,
   today,
@@ -45,6 +51,7 @@ const saveSession = (key, value) => {
 const storedActor = () => readSession(actorKey);
 const timers = new Map();
 const historyOptions = { filter: "all", editingId: null };
+let nutrition = newNutritionState();
 const clearView = () => {
   generation++;
   data = null;
@@ -52,6 +59,7 @@ const clearView = () => {
   timers.clear();
   historyOptions.filter = "all";
   historyOptions.editingId = null;
+  nutrition = newNutritionState();
 };
 function notice(message, error = false) {
   noticeNode.textContent = message;
@@ -71,7 +79,10 @@ function render() {
     main.innerHTML = auth(mode, locked);
     return;
   }
-  main.innerHTML = view[tab](data, historyOptions);
+  main.innerHTML =
+    tab === "nutrition"
+      ? nutritionView(nutrition)
+      : view[tab](data, historyOptions);
   navNode.innerHTML = nav(tab);
   updateTimers();
   if (busy)
@@ -306,6 +317,58 @@ main.addEventListener("submit", async (event) => {
   if (busy) return;
   const v = fields(el);
   const type = el.dataset.form;
+  if (type === "nutrition-ingredient" && data) {
+    const preset = ingredients[Number(v.ingredient)];
+    const name = v.ingredient === "custom" ? v.name.trim() : preset?.[0];
+    const per100 =
+      v.ingredient === "custom"
+        ? v.energy === ""
+          ? NaN
+          : Number(v.energy)
+        : preset?.[1];
+    const grams = Number(v.grams);
+    try {
+      if (!name || name.length > 100 || nutrition.rows.length >= 100)
+        throw new RangeError(
+          "Enter a food name. The calculation supports up to 100 ingredients.",
+        );
+      ingredientCalories(grams, per100);
+      nutrition.rows.push({ name, grams, per100 });
+      notice("Ingredient added.");
+      render();
+    } catch (error) {
+      notice(error.message, true);
+    }
+    return;
+  }
+  if (type === "nutrition-search" && data) {
+    const state = nutrition;
+    state.store = v.store;
+    state.category = v.category;
+    state.products = [];
+    state.status = "Searching product data…";
+    busy = true;
+    render();
+    try {
+      const result = await request(
+        "/nutrition/products?" +
+          new URLSearchParams({ store: v.store, category: v.category }),
+        { binding: data },
+      );
+      if (nutrition === state) {
+        state.products = result.products;
+        state.status = result.products.length
+          ? "Results sorted by reported Nutri-Score (A to E)."
+          : "No matching products with this store tag. Try another category or use a package label.";
+      }
+    } catch (error) {
+      if (nutrition === state) state.status = error.message;
+    } finally {
+      busy = false;
+      render();
+    }
+    return;
+  }
   if (
     ["login", "register", "recover", "verify-email", "reset-password"].includes(
       type,
@@ -494,6 +557,24 @@ main.addEventListener("click", async (event) => {
   if (!target || busy) return;
   const action = target.dataset.action,
     id = target.dataset.id;
+  if (action.startsWith("nutrition-") && data) {
+    if (action === "nutrition-remove") nutrition.rows.splice(Number(id), 1);
+    if (action === "nutrition-clear") nutrition.rows = [];
+    if (action === "nutrition-product") {
+      const product = nutrition.products[Number(id)];
+      const form = main.querySelector('[data-form="nutrition-ingredient"]');
+      if (product && form && product.energy != null) {
+        form.elements.ingredient.value = "custom";
+        form.querySelector("[data-nutrition-custom]").hidden = false;
+        form.elements.name.value = product.name.slice(0, 100);
+        form.elements.energy.value = product.energy;
+        form.elements.grams.focus();
+      }
+      return;
+    }
+    render();
+    return;
+  }
   if (["login-mode", "signup-mode", "recover-mode"].includes(action)) {
     mode = action.split("-")[0];
     authToken = null;
@@ -724,6 +805,11 @@ main.addEventListener("click", async (event) => {
   }
 });
 main.addEventListener("change", (event) => {
+  if (event.target.matches("[data-nutrition-ingredient]")) {
+    const custom = event.target.form.querySelector("[data-nutrition-custom]");
+    custom.hidden = event.target.value !== "custom";
+    return;
+  }
   if (!event.target.matches("[data-workout-filter]") || busy || !data) return;
   historyOptions.filter = event.target.value;
   renderWorkoutHistory()?.querySelector("[data-workout-filter]")?.focus();

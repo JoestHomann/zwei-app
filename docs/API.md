@@ -31,6 +31,8 @@ Verification and recovery tokens use 256 bits of randomness and SQLite stores on
 
 ## Personal content
 
+- `GET /nutrition/products?store=aldi&category=yogurts`: authenticated product lookup through Open Food Facts, limited to supported retailers and categories. Results contain reported product names, brands, Nutri-Score and available per-100-g nutrition data. Searches transmit only retailer and category, and results are cached for one hour. No ingredient amounts or personal nutrition data are stored or shared.
+
 - `POST /profile`: `{name}` updates the current account's display name (1–80 characters after trimming). A connected partner sees the name on the dashboard.
 - `POST /personal-goal`: `{minutes,shared?,expected?}`. `minutes=1..10080` or `null`. `shared=true` shares the goal value with the current pair. The goal is private by default. Optional `expected:{minutes,shared}` prevents overwriting an intervening change (409). Removing the goal or disconnecting revokes sharing. `me.personalGoalMinutes` and `me.personalGoalShared` are own settings. `pair.partner.sharedGoalMinutes` is the goal value explicitly shared with this pair or `null`. The partner's private activity minutes remain hidden.
 - `POST /weight-goal`: `{kg}` sets a self-chosen private goal (20–500 kg, rounded to grams) or clears it with `kg=null`. The value appears only in `me.weightGoalKg` and the owner's export. There is no default or sharing option.
