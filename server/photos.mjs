@@ -23,6 +23,11 @@ CREATE INDEX IF NOT EXISTS workout_photos_photo ON workout_photos(photo_id);
 `);
 }
 
+// Requests that can carry a photo and therefore need a larger size limit.
+export const acceptsPhoto = (path) =>
+  /^\/api\/meal-posts(?:\/[\w-]{1,80})?$/.test(path) ||
+  workoutPhotoPath.test(path);
+
 export function validatePhoto(image, message = "This photo cannot be used.") {
   validate(
     typeof image === "string" &&

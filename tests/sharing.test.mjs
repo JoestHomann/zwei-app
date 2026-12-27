@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openStore } from "../server/store.mjs";
+import { acceptsPhoto } from "../server/photos.mjs";
 import { estimateKcal, weekOf } from "../server/goals.mjs";
 import { feed, feedItems, weekReview } from "../web/feed.mjs";
 import { localDay, weekStart } from "../web/domain.mjs";
@@ -682,6 +683,13 @@ test("a meal can be shared without its values, corrected and repeated", (t) => {
   assert.deepEqual(older.rows, []);
   assert.equal(older.post.values.energy, 612.3);
   assert.equal(older.post.items.length, 1);
+});
+
+test("photos are accepted wherever a meal or activity can have one", () => {
+  for (const path of ["meal-posts", "meal-posts/a1", "workouts/a1/photo"])
+    assert.equal(acceptsPhoto("/api/" + path), true, path);
+  for (const path of ["workouts", "meals/a1", "meal-posts/a1/b2"])
+    assert.equal(acceptsPhoto("/api/" + path), false, path);
 });
 
 test("the daily goal is private and the day adds up known values", (t) => {
