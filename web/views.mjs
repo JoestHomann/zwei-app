@@ -996,6 +996,17 @@ export function profile(d, display = {}, update = {}) {
             submit("Save display preferences"),
         ),
       ),
+      ...(d.chatgpt
+        ? [
+            setting(
+              "Meal photos with ChatGPT",
+              d.chatgpt.connected ? "Connected" : "Not connected",
+              d.chatgpt.connected
+                ? `<p class="subtext">You're using your ChatGPT plan${d.chatgpt.email ? ` (${e(d.chatgpt.email)})` : ""}. Photos you choose for an estimate are sent to OpenAI and count towards your plan.</p><div class="actions"><a class="btn secondary" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage usage</a>${button("Disconnect", "chatgpt-disconnect", "danger")}</div>`
+                : `<p class="subtext">With ChatGPT Plus or Pro, ZWEI can estimate ingredients and calories from a photo without extra cost. OpenAI allows the sign-in only on a computer.</p><p class="note"><a href="https://github.com/JoestHomann/zwei-app/blob/main/docs/CHATGPT.md" target="_blank" rel="noopener noreferrer">How to connect</a></p>`,
+            ),
+          ]
+        : []),
       setting(
         "Version",
         versionSummary(update),

@@ -28,6 +28,9 @@ import {
   newNutritionState,
   chosenIngredient,
   ingredientCalories,
+  reviewedIngredients,
+  mealCalories,
+  kcal,
 } from "./nutrition.mjs";
 import {
   auth,
@@ -209,6 +212,53 @@ async function scanProduct() {
         "This product is not in the database yet. Add it once from the package and ZWEI will recognize it next time.",
     );
   else render();
+}
+// Shrinks a photo on the device. Drawing it again also removes its location data.
+async function photoData(file) {
+  const image = await createImageBitmap(file);
+  const scale = Math.min(1, 1280 / Math.max(image.width, image.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  return canvas.toDataURL("image/jpeg", 0.8);
+}
+async function estimateFromPhoto(file) {
+  const state = nutrition,
+    binding = data;
+  busy = true;
+  render();
+  notice("Estimating your meal. This can take a minute or two…");
+  let message = "",
+    failed = false;
+  try {
+    const image = await photoData(file).catch(() => {
+      throw new Error("This photo could not be opened. Try another one.");
+    });
+    const { items } = await request("/nutrition/photo", {
+      method: "POST",
+      body: { image },
+      binding,
+      timeout: 170000,
+    });
+    if (items.length) state.estimate = items;
+    else message = "No food was recognized in this photo.";
+  } catch (error) {
+    message = error.message;
+    failed = true;
+  } finally {
+    busy = false;
+    if (nutrition === state && data) {
+      notice(message, failed);
+      render();
+      if (state.estimate)
+        main
+          .querySelector('[data-form="nutrition-estimate"]')
+          ?.closest("section")
+          .scrollIntoView({ block: "start" });
+    } else render();
+  }
 }
 async function findProducts(query) {
   const state = nutrition;
@@ -415,7 +465,7 @@ function render() {
   main.innerHTML = settingUp
     ? setup(data, setupStep)
     : tab === "nutrition"
-      ? nutritionView(nutrition, data.foods)
+      ? nutritionView(nutrition, data.foods, data.chatgpt)
       : tab === "profile"
         ? profile(data, displayPreferences, updates.state)
         : view[tab](data, historyOptions);
@@ -701,11 +751,15 @@ async function mutate(
     }
     await load({ renderView: false });
     onSuccess?.();
-    notice(quiet ? "" : success);
+    const message = typeof success === "function" ? success(result) : success;
+    notice(quiet ? "" : message);
   } catch (err) {
     if (saved && !locked && err.status !== 401) {
       suspend({ keepDrafts: false });
-      notice(`${success} The updated view could not be loaded yet.`, true);
+      notice(
+        `${typeof success === "string" ? success : "Saved."} The updated view could not be loaded yet.`,
+        true,
+      );
     } else if (err.status === 409 && !locked) await showLatest(err);
     else {
       fail(err);
@@ -799,6 +853,21 @@ main.addEventListener("submit", async (event) => {
       main
         .querySelector('[data-form="nutrition-ingredient"] select')
         ?.focus({ preventScroll: true });
+    } catch (error) {
+      notice(error.message, true);
+    }
+    return;
+  }
+  if (type === "nutrition-estimate" && data) {
+    try {
+      const rows = reviewedIngredients(v, nutrition.estimate.length);
+      if (nutrition.rows.length + rows.length > 100)
+        throw new RangeError("The calculation supports up to 100 ingredients.");
+      nutrition.rows.push(...rows);
+      nutrition.estimate = null;
+      notice(rows.length ? "Ingredients added." : "Nothing was added.");
+      render();
+      window.scrollTo(0, 0);
     } catch (error) {
       notice(error.message, true);
     }
@@ -1110,6 +1179,7 @@ main.addEventListener("click", async (event) => {
       if (!confirm("Clear all ingredients in this calculation?")) return;
       nutrition.rows = [];
     }
+    if (action === "nutrition-discard") nutrition.estimate = null;
     if (action === "nutrition-tab") {
       nutrition.tab = id;
       nutrition.entry = null;
@@ -1174,6 +1244,18 @@ main.addEventListener("click", async (event) => {
     return;
   }
   if (!data) return;
+  if (action === "chatgpt-disconnect") {
+    if (
+      !confirm("Disconnect ChatGPT? You need a computer to connect it again.")
+    )
+      return;
+    return mutate("/chatgpt/disconnect", {
+      success: ({ confirmed }) =>
+        confirmed
+          ? "ChatGPT is disconnected."
+          : "Removed from ZWEI. OpenAI did not confirm it, so please also disconnect ZWEI in your ChatGPT settings.",
+    });
+  }
   if (action === "start-recording")
     return recorder.start({
       actorId: data.me.id,
@@ -1447,6 +1529,19 @@ main.addEventListener("click", async (event) => {
   }
 });
 main.addEventListener("input", (event) => {
+  const estimate = event.target.closest('[data-form="nutrition-estimate"]');
+  if (estimate && nutrition.estimate) {
+    try {
+      const rows = reviewedIngredients(
+        fields(estimate),
+        nutrition.estimate.length,
+      );
+      estimate.querySelector("[data-total]").textContent =
+        `${kcal(mealCalories(rows))} kcal`;
+    } catch {
+      // The total stays until the values are complete again.
+    }
+  }
   if (event.target.matches('input[type="datetime-local"]'))
     updateSchedulePreview(event.target.form);
 });
@@ -1465,6 +1560,11 @@ main.addEventListener(
   true,
 );
 main.addEventListener("change", (event) => {
+  if (event.target.matches("[data-meal-photo]")) {
+    const [file] = event.target.files;
+    if (file && !busy && data) estimateFromPhoto(file);
+    return;
+  }
   if (!event.target.matches("[data-workout-filter]") || busy || !data) return;
   historyOptions.filter = event.target.value;
   renderWorkoutHistory()?.querySelector("[data-workout-filter]")?.focus();

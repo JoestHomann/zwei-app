@@ -29,6 +29,8 @@ export const newNutritionState = () => ({
   rows: [],
   // Value of the ingredient chosen by a scan or search.
   selected: "0",
+  // Ingredients suggested from a photo, waiting for review.
+  estimate: null,
   // Prefilled details of a product that needs to be completed by hand.
   entry: null,
   query: "",
@@ -79,7 +81,7 @@ const energyShare = (row, rows) => {
     ? Math.round((ingredientCalories(row.grams, row.per100) / total) * 100)
     : 0;
 };
-const kcal = (value) =>
+export const kcal = (value) =>
   new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 }).format(value);
 const option = (value, label, active) =>
   `<option value="${e(value)}"${value === active ? " selected" : ""}>${e(label)}</option>`;
@@ -118,13 +120,47 @@ const scanButton = (cls = "primary full") =>
 const amount = (label, name, value, max = 100, required = false) =>
   `<label>${label}<input name="${name}" type="number" min="0" max="${max}" step="any" inputmode="decimal" value="${e(value ?? "")}"${required ? " required" : ""}></label>`;
 
-function mealTab(state, foods) {
+const manageUsage = link("https://chatgpt.com/settings/usage", "Manage usage");
+function photoEstimate(chatgpt) {
+  if (!chatgpt) return "";
+  if (!chatgpt.connected)
+    return `<p class="note">Estimate a dish from a photo with your ChatGPT plan. ${link("#profile", "Set up in Profile").replace(' target="_blank" rel="noopener noreferrer"', "")}</p>`;
+  return `<label class="btn secondary full file-button">Estimate a dish from a photo<input type="file" accept="image/*" data-meal-photo></label><p class="note">Using ChatGPT plan. The photo is sent to OpenAI and not saved in ZWEI. ${manageUsage}</p>`;
+}
+function reviewEstimate(items) {
+  return card(
+    "Check the estimate",
+    `<p class="subtext">Estimates from a photo can be far off. Correct the amounts if you know them better.</p><form class="form" data-form="nutrition-estimate">${items.map((item, i) => `<fieldset class="estimate"><legend>Ingredient ${i + 1}</legend><label class="check"><input type="checkbox" name="use-${i}" checked><span>Include</span></label><label>Name<input name="name-${i}" maxlength="100" required value="${e(item.name)}"></label><div class="split"><label>Grams<input name="grams-${i}" type="number" min="0.1" max="10000" step="any" inputmode="decimal" required value="${e(item.grams)}"></label><label>kcal per 100 g<input name="energy-${i}" type="number" min="0" max="900" step="any" inputmode="decimal" required value="${e(item.per100)}"></label></div></fieldset>`).join("")}<p class="calculation-total">Estimated total <strong data-total>${kcal(mealCalories(items))} kcal</strong></p><button class="primary full" type="submit">Add to meal</button>${button("Discard", "nutrition-discard", "secondary full")}</form>`,
+  );
+}
+// Reads the reviewed ingredients. Throws when a value is out of range.
+export function reviewedIngredients(values, count) {
+  return Array.from({ length: count }, (_, i) => i)
+    .filter((i) => values[`use-${i}`])
+    .map((i) => {
+      const row = {
+        name: values[`name-${i}`].trim(),
+        grams: Number(values[`grams-${i}`]),
+        per100:
+          values[`energy-${i}`] === "" ? NaN : Number(values[`energy-${i}`]),
+      };
+      if (!row.name) throw new RangeError("Enter a name for each ingredient.");
+      ingredientCalories(row.grams, row.per100);
+      return row;
+    });
+}
+
+function mealTab(state, foods, chatgpt) {
   const total = kcal(mealCalories(state.rows));
   return `<section class="card hero"><h2>Your meal</h2><div class="big" role="status">${total} <small>kcal</small></div><p class="subtext">${state.rows.length} ${state.rows.length === 1 ? "ingredient" : "ingredients"} · private, temporary calculation</p></section>
-  ${card(
-    "Add an ingredient",
-    `${scanButton()}<form class="form" data-form="nutrition-ingredient"><label>Ingredient<select name="ingredient">${foods.length ? `<optgroup label="My products">${foods.map((food) => option(`food:${food.id}`, `${food.name} · ${kcal(food.energy)} kcal/100 g`, state.selected)).join("")}</optgroup>` : ""}<optgroup label="Basics">${ingredients.map(([name, value], i) => option(String(i), `${name} · ${value} kcal/100 g`, state.selected)).join("")}</optgroup></select></label><label>Amount (grams)<input name="grams" type="number" min="0.1" max="10000" step="any" required inputmode="decimal" placeholder="200"></label><div class="quick-values" role="group" aria-label="Quick amounts">${[50, 100, 150, 200].map((n) => `<button type="button" class="secondary" data-action="set-grams" data-id="${n}" aria-label="${n} grams">${n} g</button>`).join("")}</div><button class="solid full" type="submit">Add ingredient</button></form><p class="note">Choose the cooked or dry weight as measured. Basics are ${link("https://fdc.nal.usda.gov/", "USDA estimates")}; package labels may differ.</p>`,
-  )}
+  ${
+    state.estimate
+      ? reviewEstimate(state.estimate)
+      : card(
+          "Add an ingredient",
+          `${scanButton()}${photoEstimate(chatgpt)}<form class="form" data-form="nutrition-ingredient"><label>Ingredient<select name="ingredient">${foods.length ? `<optgroup label="My products">${foods.map((food) => option(`food:${food.id}`, `${food.name} · ${kcal(food.energy)} kcal/100 g`, state.selected)).join("")}</optgroup>` : ""}<optgroup label="Basics">${ingredients.map(([name, value], i) => option(String(i), `${name} · ${value} kcal/100 g`, state.selected)).join("")}</optgroup></select></label><label>Amount (grams)<input name="grams" type="number" min="0.1" max="10000" step="any" required inputmode="decimal" placeholder="200"></label><div class="quick-values" role="group" aria-label="Quick amounts">${[50, 100, 150, 200].map((n) => `<button type="button" class="secondary" data-action="set-grams" data-id="${n}" aria-label="${n} grams">${n} g</button>`).join("")}</div><button class="solid full" type="submit">Add ingredient</button></form><p class="note">Choose the cooked or dry weight as measured. Basics are ${link("https://fdc.nal.usda.gov/", "USDA estimates")}; package labels may differ.</p>`,
+        )
+  }
   ${card(
     "Your ingredients",
     state.rows.length
@@ -161,7 +197,7 @@ function findTab(state) {
   <details class="card"><summary>Shopping ideas</summary><p class="subtext">Compare plain skyr with sweetened alternatives, using the values per 100 g on the package.</p>${shoppingPicks.map(([store, name, detail, url]) => `<article class="nutrition-product"><p class="eyebrow">${e(store)}</p><strong>${e(name)}</strong><p class="small">${e(detail)}</p>${link(url, "Retailer source")}</article>`).join("")}<p class="note">${link("https://www.nhs.uk/live-well/eat-well/food-guidelines-and-food-labels/how-to-read-food-labels/", "Food label guide")}</p></details>`;
 }
 
-export function nutritionView(state, foods = []) {
+export function nutritionView(state, foods = [], chatgpt = null) {
   const content = { meal: mealTab, products: productsTab, find: findTab };
   return `<div class="heading"><h1>Nutrition</h1><p class="subtext">Scan products and see what your meal adds up to.</p></div>
   <div class="tabs" role="group" aria-label="Nutrition pages">${Object.entries(
@@ -172,5 +208,5 @@ export function nutritionView(state, foods = []) {
         `<button type="button" data-action="nutrition-tab" data-id="${id}" aria-pressed="${id === state.tab}">${label}</button>`,
     )
     .join("")}</div>
-  ${content[state.tab](state, foods)}`;
+  ${content[state.tab](state, foods, chatgpt)}`;
 }

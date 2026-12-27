@@ -7,7 +7,7 @@ export class ApiError extends Error {
 }
 export async function request(
   path,
-  { method = "GET", body, binding, signal } = {},
+  { method = "GET", body, binding, signal, timeout = 15000 } = {},
 ) {
   const headers = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -16,7 +16,7 @@ export async function request(
     headers["X-Zwei-Pair"] = binding.pair?.id ?? "none";
   }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const timer = setTimeout(() => controller.abort(), timeout);
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort, { once: true });
   try {

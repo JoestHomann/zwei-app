@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createApp } from "../server/index.mjs";
 import { escape } from "../web/domain.mjs";
 import { seedTestAccounts, testAccounts } from "./test-accounts.mjs";
+import { previewFile } from "./chatgpt.mjs";
 if (process.env.NODE_ENV === "production")
   throw new Error("The QA preview must not run in production");
 const args = process.argv.slice(2);
@@ -37,6 +38,7 @@ const messages = [];
 const backend = createApp({
   dbPath: join(dir, "synthetic.sqlite"),
   origin,
+  chatgptFile: previewFile,
   sendMail(message) {
     messages.unshift(message);
     if (messages.length > 100) messages.pop();

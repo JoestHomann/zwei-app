@@ -35,6 +35,8 @@ Verification and recovery tokens use 256 bits of randomness and SQLite stores on
 - `GET /nutrition/products/:barcode`: `{product}` for 8 to 14 digits, or `{product:null}` when unknown. Only the search text, store or barcode leaves the server, never the account. Answers are cached for a day and reused during an outage.
 - `POST /foods`: saves a product for the signed-in account: `{name,energy,code?,brand?,protein?,sugar?,saturated?,salt?,grade?}` per 100 g. A known barcode updates the saved product. Up to 1000 products, listed as `foods` in the dashboard and export, never shared.
 - `DELETE /foods/:id`: removes an own saved product.
+- `POST /nutrition/photo`: `{image}` with a JPEG data URL of up to 1.5 MB. Returns `{items:[{name,grams,per100}]}` estimated with the ChatGPT plan of the signed-in account. `409` without a connection, `429` at the plan's limit or after 20 photos per hour. Available when `ZWEI_CHATGPT_FILE` is set; the dashboard then contains `chatgpt:{connected,email}`.
+- `POST /chatgpt/disconnect`: revokes and removes the own connection. `{confirmed}` tells whether OpenAI confirmed it.
 
 - `POST /profile`: `{name}` updates the current account's display name (1–80 characters after trimming). A connected partner sees the name on the dashboard.
 - `POST /profile/setup`: `{completed: boolean}` finishes or reopens the optional first-run setup. New accounts start with `me.setupComplete: false`; pre-existing accounts default to complete.
