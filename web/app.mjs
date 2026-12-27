@@ -1049,22 +1049,6 @@ main.addEventListener("click", async (event) => {
     }
     return;
   }
-  if (action.startsWith("routine-")) {
-    const day = localDay();
-    const entry = data.routines.find(
-      (x) => x.ownerId === data.me.id && x.kind === id && x.date === day,
-    );
-    const checked = action === "routine-toggle" ? !entry?.checked : true;
-    const shared =
-      checked &&
-      (action === "routine-share" ||
-        (action !== "routine-unshare" &&
-          action !== "routine-toggle" &&
-          Boolean(entry?.shared)));
-    return mutate("/routines", {
-      body: { kind: id, date: day, checked, shared },
-    });
-  }
   if (
     action === "disconnect" &&
     confirm(
