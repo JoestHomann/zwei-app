@@ -12,7 +12,7 @@ RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force \
     && install -m 0600 -o node -g node /dev/null /data/.zwei-data
 COPY server/ ./server/
 COPY web/ ./web/
-COPY scripts/backup.mjs scripts/verify-deployment.mjs scripts/verify-smtp.mjs ./scripts/
+COPY scripts/backup.mjs scripts/verify-deployment.mjs scripts/verify-smtp.mjs scripts/chatgpt.mjs ./scripts/
 
 USER node
 EXPOSE 3000

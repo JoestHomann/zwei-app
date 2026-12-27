@@ -33,6 +33,7 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 - Five mobile tabs: Today, Activity, Nutrition, Together, and Profile.
 - Guided first-run setup for new accounts: weekly active minutes, current and goal weight, time zone and pairing. Every step is optional and can be revisited from Profile.
 - Device-specific larger text and higher contrast preferences, plus a recent shared activity feed on Today.
+- Optional estimate of a dish from a photo with your own ChatGPT Plus or Pro plan. See [Meal photos with ChatGPT](docs/CHATGPT.md).
 - Private meal calculator with basics, scanned products and package labels. Products are recognized by barcode, saved per account and searchable for German stores using Open Food Facts.
 - Live recording of activities with time, distance, pace and a private route map. Strength, yoga and swimming are timed.
 - Personal workout journal with manual entry, editing and filters for the current week and shared/private entries. Optional private weight records.
@@ -50,19 +51,21 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 
 ## Server configuration
 
-| Environment variable | Default / purpose |
-|---|---|
-| `HOST` | `127.0.0.1` for local access |
-| `PORT` | `3000` |
-| `ZWEI_DB` | `data/zwei.sqlite` on a secure, persistent local volume |
-| `NODE_ENV` | `production` for production use |
-| `ZWEI_ORIGIN` | Exact public HTTPS origin in production, e.g. `https://zwei.example.net` |
-| `ZWEI_REGISTRATION_CODE` | Optional in local development. In production, registration is closed when absent. At least 16 characters in production. Use a long random value distinct from partner invitation codes. |
-| `ZWEI_SMTP_HOST` | SMTP host for your email service |
-| `ZWEI_SMTP_PORT` | `587` with mandatory STARTTLS, or `465` with TLS from the start |
-| `ZWEI_SMTP_USER`, `ZWEI_SMTP_PASSWORD` | SMTP credentials from a private secret store |
-| `ZWEI_MAIL_FROM` | Single sender address authorized by the email service |
-| `ZWEI_TRUST_PROXY` | Optional, set to `1` only behind a trusted reverse proxy that overwrites `X-Zwei-Client-IP` and keeps the Node port private. The supplied Compose configuration handles this. |
+| Environment variable                   | Default / purpose                                                                                                                                                                       |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HOST`                                 | `127.0.0.1` for local access                                                                                                                                                            |
+| `PORT`                                 | `3000`                                                                                                                                                                                  |
+| `ZWEI_DB`                              | `data/zwei.sqlite` on a secure, persistent local volume                                                                                                                                 |
+| `NODE_ENV`                             | `production` for production use                                                                                                                                                         |
+| `ZWEI_ORIGIN`                          | Exact public HTTPS origin in production, e.g. `https://zwei.example.net`                                                                                                                |
+| `ZWEI_REGISTRATION_CODE`               | Optional in local development. In production, registration is closed when absent. At least 16 characters in production. Use a long random value distinct from partner invitation codes. |
+| `ZWEI_SMTP_HOST`                       | SMTP host for your email service                                                                                                                                                        |
+| `ZWEI_SMTP_PORT`                       | `587` with mandatory STARTTLS, or `465` with TLS from the start                                                                                                                         |
+| `ZWEI_SMTP_USER`, `ZWEI_SMTP_PASSWORD` | SMTP credentials from a private secret store                                                                                                                                            |
+| `ZWEI_MAIL_FROM`                       | Single sender address authorized by the email service                                                                                                                                   |
+| `ZWEI_CHATGPT_FILE`                    | Optional private file for ChatGPT connections. Photo estimates are off when absent.                                                                                                     |
+| `ZWEI_CHATGPT_MODEL`                   | Optional model for photo estimates. By default the first one OpenAI lists for the account.                                                                                              |
+| `ZWEI_TRUST_PROXY`                     | Optional, set to `1` only behind a trusted reverse proxy that overwrites `X-Zwei-Client-IP` and keeps the Node port private. The supplied Compose configuration handles this.           |
 
 The public origin must use TLS. Keep the internal Node port private and accessible only to the reverse proxy or host. Production requires an explicit persistent database path and configured SMTP delivery. See [Deployment](docs/DEPLOYMENT.md).
 
@@ -77,6 +80,10 @@ docs/         Architecture, API contract, operations, product reference, QA resu
 ```
 
 `npm run check` checks formatting and JavaScript syntax and runs automated tests. `npm run dev` starts the disposable local QA server with a mobile preview and test inbox. The production server, `npm start`, requires a valid origin and SMTP configuration. See the deployment guide for `npm run backup --`. `npm run package` creates a ZIP archive with a SHA-256 manifest (Linux/macOS with zip/unzip).
+
+## License
+
+[MIT](LICENSE). The barcode reader in `web/vendor` is part of ZXing under the [Apache License 2.0](web/vendor/barcode.LICENSE).
 
 ## Status and limitations
 
