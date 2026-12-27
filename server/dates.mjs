@@ -85,7 +85,7 @@ export function dateStore({ query, one, run, createOnce }) {
           series_id: series,
         })
       )
-        return;
+        return false;
       for (const date of later)
         createOnce("dates", undefined, {
           ...row,
@@ -93,6 +93,7 @@ export function dateStore({ query, one, run, createOnce }) {
           status: "proposed",
           series_id: series,
         });
+      return true;
     },
     act(uid, pairId, dateId, b) {
       const d = one(

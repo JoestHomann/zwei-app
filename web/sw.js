@@ -12,6 +12,7 @@ const ASSETS = [
   "/domain.mjs",
   "/drafts.mjs",
   "/update.mjs",
+  "/push.mjs",
   "/views.mjs",
   "/feed.mjs",
   "/layout.mjs",
@@ -70,5 +71,39 @@ self.addEventListener("fetch", (event) => {
     fetch(event.request).catch(() =>
       caches.match(url.pathname).then((hit) => hit || Response.error()),
     ),
+  );
+});
+/* Notifications name what happened. Their content is only loaded inside the app. */
+self.addEventListener("push", (event) => {
+  let message = {};
+  try {
+    message = event.data.json();
+  } catch {
+    // Every push has to show a notification, otherwise iPhones withdraw the permission.
+  }
+  event.waitUntil(
+    self.registration
+      .showNotification(message.title || "ZWEI", {
+        body: message.body || "There is something new.",
+        icon: "/icon-192.png",
+        badge: "/icon-192.png",
+        data: { tab: message.tab === "plan" ? "plan" : "today" },
+      })
+      .then(() => self.registration.getNotifications())
+      .then((shown) => self.navigator.setAppBadge?.(Math.max(1, shown.length)))
+      .catch(() => {}),
+  );
+});
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const { tab } = event.notification.data;
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then(async ([client]) => {
+        if (!client) return self.clients.openWindow("/#" + tab);
+        client.postMessage({ open: tab });
+        await client.focus();
+      }),
   );
 });

@@ -131,6 +131,8 @@ Run the smoke test with synthetic data before entering actual personal informati
 
 The initial public deployment passed the production endpoint, PWA metadata, SMTP connection and authentication, and SQLite backup integrity checks. Physical iPhone acceptance testing, actual message delivery through the two accounts, and an isolated restore test remain pending.
 
+Notifications need no account with another service. The Compose setup keeps their key in `/data/push.json`. The server must be able to reach `web.push.apple.com`, `fcm.googleapis.com`, `updates.push.services.mozilla.com` and `*.notify.windows.com` over HTTPS.
+
 ## Backups
 
 Keep the database directory on regularly backed up, encrypted storage accessible only to the server user. Create the target directory securely beforehand. Use the supplied backup command to create a consistent, separate SQLite snapshot with no overwrite:

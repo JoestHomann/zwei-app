@@ -1778,6 +1778,19 @@ details.card {
   background: var(--sunken);
 }
 
+.hint {
+  margin-bottom: 24px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--sunken);
+}
+.hint p {
+  margin: 0;
+}
+.setting-body .push-heading {
+  margin: 20px 0 4px;
+}
+
 /* Shared feed. Posts run edge to edge on a phone. */
 .feed {
   display: grid;

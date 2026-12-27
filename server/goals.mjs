@@ -131,6 +131,10 @@ export function goalStore({ query, one, run, personalGoals }) {
         now(),
         sharedWith(uid),
       );
+    // Whether the partner has just learned about a newly reached goal.
+    return Boolean(
+      !known && recent && total >= (target ?? Infinity) && sharedWith(uid),
+    );
   }
   const resultFields =
     "user_id AS ownerId,kind,week,date,reached_at AS reachedAt,pair_id IS NOT NULL AS shared";

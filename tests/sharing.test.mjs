@@ -184,7 +184,7 @@ test("a partner learns that a goal was reached without any private value", (t) =
     [[a.id, "activity", weekOf(day)]],
   );
   assert.deepEqual(seen.workouts, []);
-  assert.doesNotMatch(JSON.stringify(seen), /520|"target"/);
+  assert.doesNotMatch(JSON.stringify(seen), /"kcal"|"target"/);
 
   // A shared activity does not carry its calories either.
   a.send("/workouts/" + a.view().workouts[0].id, { shared: true });

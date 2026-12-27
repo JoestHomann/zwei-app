@@ -22,6 +22,7 @@ import { foodStore, migrateFoods } from "./foods.mjs";
 import { goalStore, migrateGoals } from "./goals.mjs";
 import { dateStore } from "./dates.mjs";
 import { migrateReactions, reactionStore } from "./reactions.mjs";
+import { migratePush, pushStore } from "./push.mjs";
 import { mealPostStore, migrateMealPosts } from "./meal-posts.mjs";
 import {
   migratePhotos,
@@ -31,9 +32,10 @@ import {
 } from "./photos.mjs";
 export { HttpError } from "./validation.mjs";
 
+const highFiveText = "High Five! 🙌";
 export function openStore(
   filename,
-  { registrationCode, production = false, photoStorage } = {},
+  { registrationCode, production = false, photoStorage, onNews } = {},
 ) {
   const db = new DatabaseSync(filename);
   migrateBase(db);
@@ -47,6 +49,7 @@ export function openStore(
   migratePhotos(db);
   migrateMealPosts(db);
   migrateReactions(db);
+  migratePush(db);
   const habitStore = habits({ query, one, run });
   const goals = goalStore({
     query,
@@ -108,6 +111,7 @@ export function openStore(
   const mealPosts = mealPostStore({ query, one, run, createOnce, photos });
   const reactions = reactionStore({ query, one, run, createOnce });
   const dates = dateStore({ query, one, run, createOnce });
+  const push = pushStore({ query, one, run });
   const user = (value) => {
     const row = one(
       `SELECT u.id,u.name,u.email,u.email_verified_at AS emailVerifiedAt,
@@ -276,17 +280,35 @@ export function openStore(
   const today = (b) =>
     b.date === undefined ? now().slice(0, 10) : activityDay(b.date);
   function mutate(uid, actor, pairHeader, path, verb, b) {
-    const result = change(uid, actor, pairHeader, path, verb, b);
+    const { result, news } = change(uid, actor, pairHeader, path, verb, b);
     // The write-ahead log can still contain the deleted rows.
     if (path === "/api/account/delete")
       db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    // Only confirmed changes are announced.
+    if (news) onNews?.(news);
     return result;
   }
   function change(uid, actor, pairHeader, path, verb, b) {
     return transaction(() => {
       const pairId = ensureContext(uid, actor, pairHeader);
       let result = { ok: true };
-      if (path === "/api/profile" && verb === "POST") {
+      let news = null;
+      // Tells the partner about a change. One change causes one notification at most.
+      const tell = (category, tab, text) => {
+        const to = one(
+          "SELECT user_id FROM members WHERE pair_id=? AND user_id<>?",
+          pairId,
+          uid,
+        )?.user_id;
+        const { name } = one("SELECT name FROM users WHERE id=?", uid);
+        if (to) news = { to, category, tab, text: `${name} ${text}` };
+      };
+      const tellGoal = (reached) => {
+        if (reached) tell("posts", "today", "reached the weekly goal.");
+      };
+      if (path === "/api/push/preferences" && verb === "POST") {
+        push.setPreferences(uid, b);
+      } else if (path === "/api/profile" && verb === "POST") {
         run("UPDATE users SET name=? WHERE id=?", text(b.name, 80), uid);
       } else if (path === "/api/profile/time-zone" && verb === "POST") {
         validate(Object.hasOwn(b, "timeZone") && typeof b.shared === "boolean");
@@ -395,7 +417,7 @@ export function openStore(
         if (minutes === null || b.resultShared === false)
           goals.share(uid, null);
         else if (b.resultShared) goals.share(uid, requirePair(pairId));
-        goals.sync(uid, today(b), { goalChanged: true });
+        tellGoal(goals.sync(uid, today(b), { goalChanged: true }));
       } else if (path === "/api/weight-goal" && verb === "POST") {
         validate(Object.hasOwn(b, "kg"));
         const grams =
@@ -484,7 +506,9 @@ export function openStore(
           );
         else if (workoutId && b.meters !== undefined)
           setDistance(workoutId, b.minutes, b.meters);
-        goals.sync(uid, b.date);
+        if (workoutId && b.shared)
+          tell("posts", "today", "shared an activity.");
+        tellGoal(goals.sync(uid, b.date));
       } else if (workoutPhotoPath.test(path) && verb === "POST") {
         validate(Object.hasOwn(b, "photo"));
         photos.setForWorkout(
@@ -509,6 +533,8 @@ export function openStore(
             uid,
           );
           if (!b.shared) reactions.forget("workout", workoutId);
+          else if (!current.shared)
+            tell("posts", "today", "shared an activity.");
         } else {
           validate(
             b.expected &&
@@ -543,7 +569,7 @@ export function openStore(
           if (Object.hasOwn(b, "meters") && !current.hasRoute)
             setDistance(workoutId, b.minutes, b.meters);
           goals.sync(uid, current.date);
-          goals.sync(uid, b.date);
+          tellGoal(goals.sync(uid, b.date));
         }
       } else if (path.startsWith("/api/workouts/") && verb === "DELETE") {
         const workoutId = path.split("/").at(-1);
@@ -576,7 +602,11 @@ export function openStore(
         foods.remove(uid, path.split("/").at(-1));
       } else if (path === "/api/meal-posts" && verb === "POST") {
         validate(typeof b.shared === "boolean");
-        mealPosts.add(uid, b.shared ? requirePair(pairId) : null, b);
+        if (
+          mealPosts.add(uid, b.shared ? requirePair(pairId) : null, b) &&
+          b.shared
+        )
+          tell("posts", "today", "shared a meal.");
       } else if (path === "/api/nutrition-goal" && verb === "POST") {
         mealPosts.setGoal(uid, b);
       } else if (
@@ -587,17 +617,24 @@ export function openStore(
         mealPosts.edit(uid, path.split("/").at(-1), b);
       } else if (path.startsWith("/api/meal-posts/") && verb === "POST") {
         validate(typeof b.shared === "boolean");
-        mealPosts.share(
+        const changed = mealPosts.share(
           uid,
           path.split("/").at(-1),
           b.shared ? requirePair(pairId) : null,
         );
+        if (b.shared && changed) tell("posts", "today", "shared a meal.");
         if (!b.shared) reactions.forget("meal", path.split("/").at(-1));
       } else if (path.startsWith("/api/meal-posts/") && verb === "DELETE") {
         mealPosts.remove(uid, path.split("/").at(-1));
         reactions.forget("meal", path.split("/").at(-1));
       } else if (path === "/api/reactions" && verb === "POST") {
-        reactions.add(uid, requirePair(pairId), b);
+        const added = reactions.add(uid, requirePair(pairId), b);
+        if (added)
+          tell(
+            "messages",
+            "today",
+            b.kind === "reply" ? "replied to you." : "reacted to your post.",
+          );
       } else if (path.startsWith("/api/reactions/") && verb === "DELETE") {
         reactions.remove(uid, path.split("/").at(-1));
       } else if (path === "/api/checkins" && verb === "POST") {
@@ -610,6 +647,7 @@ export function openStore(
           day(b.date),
           now(),
         );
+        tell("messages", "today", "shared a check-in.");
       } else if (path === "/api/encouragements" && verb === "POST") {
         const timestamp = Date.now();
         const row = {
@@ -617,7 +655,7 @@ export function openStore(
           user_id: uid,
           text: text(b.text, 280),
         };
-        createOnce("encouragements", b.id, row, () => {
+        const sent = createOnce("encouragements", b.id, row, () => {
           const recent = one(
             "SELECT COUNT(*) AS count,MAX(CASE WHEN text=? THEN date END) AS latest FROM encouragements WHERE pair_id=? AND user_id=? AND date>=?",
             row.text,
@@ -637,10 +675,26 @@ export function openStore(
             );
           return { date: new Date(timestamp).toISOString() };
         });
+        if (sent)
+          tell(
+            "messages",
+            "today",
+            row.text === highFiveText
+              ? "sent you a High Five 🙌"
+              : "sent you a message.",
+          );
       } else if (path === "/api/dates" && verb === "POST") {
-        dates.propose(uid, requirePair(pairId), b);
+        if (dates.propose(uid, requirePair(pairId), b))
+          tell("plans", "plan", "suggested a workout date.");
       } else if (path.startsWith("/api/dates/") && verb === "POST") {
         dates.act(uid, requirePair(pairId), path.split("/").at(-1), b);
+        const text = {
+          accept: "accepted your workout date.",
+          decline: "cannot make the workout date.",
+          reschedule: "suggested a new time for your workout date.",
+          cancel: "cancelled a workout date.",
+        }[b.action];
+        if (text) tell("plans", "plan", text);
       } else if (path === "/api/meals" && verb === "POST") {
         const startsAt = b.startsAt == null ? null : instant(b.startsAt);
         const mid = createOnce("meals", b.id, {
@@ -658,6 +712,7 @@ export function openStore(
             uid,
             "planned",
           );
+        if (mid) tell("plans", "plan", "suggested a cooking date.");
       } else if (path.startsWith("/api/meals/") && verb === "DELETE") {
         const mid = path.split("/").at(-1);
         if (
@@ -698,8 +753,10 @@ export function openStore(
           uid,
           b.state,
         );
+        if (b.state === "planned" && current?.state !== "planned")
+          tell("plans", "plan", "is in for your cooking date.");
       } else fail(404, "Action not found");
-      return result;
+      return { result, news };
     });
   }
   // Routes can reveal where someone lives, so only the owner can read them.
@@ -771,6 +828,7 @@ export function openStore(
     mutate,
     exportOwn,
     workoutRoute,
+    push,
     photo: (uid, photoId) => photos.read(uid, getPair(uid), photoId),
     ensureContext,
     close: () => db.close(),

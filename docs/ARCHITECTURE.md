@@ -38,6 +38,17 @@ When the server cannot be reached, the client removes private data from the page
 
 Each new entry carries a random submission identifier that becomes its row ID. After reconnecting, the client compares unsaved drafts with the dashboard to recognize entries that were stored before the response was lost, and the server rejects duplicates independently. This avoids a separate idempotency table and a schema migration. A conflict (409) reloads the latest state and keeps the user's input for review.
 
+## Notifications
+
+Notifications use the push services of the browsers directly (`server/push.mjs`, `web/push.mjs`), without another provider or package: [Web Push](https://www.rfc-editor.org/rfc/rfc8030), [encryption](https://www.rfc-editor.org/rfc/rfc8291) and [VAPID](https://www.rfc-editor.org/rfc/rfc8292). On an iPhone they need iOS 16.4 and the app on the Home Screen.
+
+- One confirmed change causes at most one notification to the partner. It is sent after the response, so a slow push service never delays or fails the change.
+- A notification can be read on a lock screen. It names what happened, never a message, a title or a health value.
+- A device is registered for one session. Signing out, a new password and deleting the account remove it.
+- The server only contacts the known push services, without following redirects.
+- The key pair of the server is created on first start in `ZWEI_PUSH_FILE`, outside the database and its backups. If it is lost, devices register again when ZWEI is opened.
+- The badge on the app icon counts proposals waiting for an answer while ZWEI is open and unread notifications while it is closed.
+
 ## App updates
 
 The server derives a version from the content of `web/` and writes it into the app shell and the service worker, so no version number is maintained by hand. `GET /api/health` reports the current version. An open app compares it with its own on launch, when it returns to the foreground, after reconnecting and every five minutes. A difference shows an update prompt, and Profile always shows the current state. The app never reloads by itself, because drafts exist in memory only. Updating asks before unsaved work is discarded and reloads only after the server has answered.

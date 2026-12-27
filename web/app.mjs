@@ -7,6 +7,7 @@ import {
   createSessionBinding,
   deviceActorKey,
 } from "./session.mjs";
+import { createPushDevice } from "./push.mjs";
 import { createRecorder } from "./recorder.mjs";
 import { createScanner } from "./scanner.mjs";
 import { drawMap } from "./map.mjs";
@@ -111,6 +112,8 @@ const sessionBinding = createSessionBinding(
   () => localStorage,
 );
 const storedActor = sessionBinding.actor;
+const pushDevice = createPushDevice({ request });
+const pushState = () => (data?.push ? pushDevice.state(data.me.id) : null);
 const inviteKeeper = createInviteKeeper(() => localStorage);
 const historyOptions = {
   filter: "all",
@@ -575,10 +578,15 @@ function render() {
           goal: data.nutritionGoal,
         })
       : tab === "profile"
-        ? profile(data, displayPreferences, updates.state)
-        : view[tab](data, historyOptions);
+        ? profile(data, displayPreferences, updates.state, pushState())
+        : view[tab](data, {
+            ...historyOptions,
+            pushHint: pushState() === "off" && !pushDevice.hinted(),
+          });
   reopenEntries();
-  navNode.innerHTML = nav(tab, data ? waitingProposals(data) : 0);
+  const waiting = data ? waitingProposals(data) : 0;
+  navNode.innerHTML = nav(tab, waiting);
+  if (!document.hidden) pushDevice.badge(waiting);
   pendingDrafts = applyDrafts(main, pendingDrafts);
   main
     .querySelectorAll("[data-schedule-preview]")
@@ -658,6 +666,7 @@ function lock({ clearRemembered = true } = {}) {
   locked = true;
   recovery = false;
   sessionBinding.lock({ clearRemembered });
+  pushDevice.badge(0);
   mode = "login";
   authToken = null;
   recorder.sync(null);
@@ -780,6 +789,7 @@ async function load({
   const snapshot = JSON.stringify([localDay(), next, invite]);
   const changed = snapshot !== lastSnapshot;
   lastSnapshot = snapshot;
+  pushDevice.sync(data).catch(() => {});
   if (renderView && (changed || !onlyChanges)) render();
   return message;
 }
@@ -842,6 +852,7 @@ async function mutate(
       );
     if (path === "/account/delete") {
       recorder.forget();
+      pushDevice.forget();
       lock();
       notice("Account deleted.");
       return;
@@ -1263,6 +1274,15 @@ main.addEventListener("submit", async (event) => {
         },
         success: v.minutes ? "Personal goal saved." : "Personal goal removed.",
       });
+    case "push-preferences":
+      return mutate("/push/preferences", {
+        body: {
+          posts: v.posts === "on",
+          messages: v.messages === "on",
+          plans: v.plans === "on",
+        },
+        success: "Notification choices saved.",
+      });
     case "checkin":
       return mutate("/checkins", {
         body: { mood: v.mood, date: localDay() },
@@ -1458,6 +1478,7 @@ main.addEventListener("click", async (event) => {
     recorder.forget();
     const binding = data;
     busy = true;
+    pushDevice.forget();
     lock();
     main.querySelectorAll("button,input").forEach((x) => {
       x.disabled = true;
@@ -1519,6 +1540,44 @@ main.addEventListener("click", async (event) => {
     ];
     focusForm = "meal";
     location.hash = "#plan";
+    return;
+  }
+  if (action === "push-hint-hide") {
+    pushDevice.hideHint();
+    render();
+    return;
+  }
+  if (action === "push-on" || action === "push-off") {
+    const binding = data;
+    // Asks for permission at once, because iPhones only allow this after a tap.
+    const change =
+      action === "push-on"
+        ? pushDevice.enable(binding)
+        : pushDevice.disable(binding);
+    busy = true;
+    let message, failed;
+    try {
+      const done = await change;
+      if (action === "push-off") pushDevice.hideHint();
+      message =
+        action === "push-off"
+          ? "Notifications are off on this device."
+          : done
+            ? "Notifications are on for this device."
+            : "Notifications were not allowed. You can change this in your device settings.";
+      failed = done === false;
+    } catch (error) {
+      message =
+        error instanceof ApiError
+          ? error.message
+          : "Notifications could not be changed on this device. Try again later.";
+      failed = true;
+    } finally {
+      busy = false;
+    }
+    if (!data) return;
+    notice(message, failed);
+    render();
     return;
   }
   if (action === "share-time-zone")
@@ -1938,6 +1997,18 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
   updates.remind();
   updates.check();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  pushDevice.clear().catch(() => {});
+  if (data) pushDevice.badge(waitingProposals(data));
+});
+pushDevice.clear().catch(() => {});
+navigator.serviceWorker?.addEventListener("message", ({ data: message }) => {
+  const tab = safeTab("#" + String(message?.open));
+  if (!message?.open || !data || recovery) return;
+  if (location.hash === "#" + tab) refresh({ soft: true });
+  else location.hash = "#" + tab;
 });
 window.addEventListener("online", () => updates.check());
 setInterval(() => {
