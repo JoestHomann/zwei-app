@@ -1,21 +1,15 @@
-import { escape as e, formatNumber as kcal } from "./domain.mjs";
+import {
+  escape as e,
+  formatNumber as kcal,
+  localDay,
+  percent,
+} from "./domain.mjs";
 import { newSubmissionId } from "./drafts.mjs";
-import { macroFigures, mealDetails, postTime } from "./feed.mjs";
-import { entryRow, section } from "./layout.mjs";
+import { macroFigures, mealDetails, photoFrame, postTime } from "./feed.mjs";
+import { ingredientGroups } from "./ingredients.mjs";
+import { entryRow, row, section } from "./layout.mjs";
 export { kcal };
-// Values per 100 g: kcal, then protein, carbohydrates and fat in grams.
-export const ingredients = [
-  ["White rice, cooked", 130, 2.7, 28.2, 0.3],
-  ["White rice, dry", 365, 7.1, 80, 0.7],
-  ["Banana, raw", 89, 1.1, 22.8, 0.3],
-  ["Apple, raw", 52, 0.3, 13.8, 0.2],
-  ["Oats, dry", 379, 13.2, 67.7, 6.5],
-  ["Egg, raw", 143, 12.6, 0.7, 9.5],
-  ["Pasta, cooked", 158, 5.8, 30.9, 0.9],
-  ["Chicken breast, cooked, skinless", 165, 31, 0, 3.6],
-  ["Potato, boiled", 87, 1.9, 20.1, 0.1],
-  ["Olive oil", 884, 0, 0, 100],
-];
+export const ingredients = Object.values(ingredientGroups).flat();
 export const retailers = {
   aldi: "ALDI",
   lidl: "Lidl",
@@ -27,6 +21,7 @@ export const retailers = {
   dm: "dm",
   rossmann: "Rossmann",
 };
+const nutrients = ["protein", "carbs", "fat"];
 const tabs = { meal: "Meal", products: "My products", find: "Find" };
 const suggestions = ["Skyr", "Joghurt", "Vollkornbrot", "Haferflocken"];
 // Details of the meal to save. Its identifier stays the same for every attempt.
@@ -35,7 +30,52 @@ export const newMealPost = () => ({
   title: "",
   photo: null,
   values: {},
+  // Null means today, also when the app stays open overnight.
+  date: null,
+  // Whether the partner also sees calories and nutrients. Null keeps the last choice.
+  valuesShared: null,
+  // Ingredients without values, from meals saved before these were kept.
+  items: [],
+  // The saved meal that is being corrected, and its photo.
+  editing: null,
+  photoId: null,
 });
+// Fills the builder with a saved meal, either to eat it again or to correct it.
+export function mealFrom(post, { editing = false } = {}) {
+  const complete =
+    post.items.length > 0 && post.items.every((item) => item.per100 != null);
+  return {
+    rows: complete ? post.items.map((item) => ({ ...item })) : [],
+    post: {
+      ...newMealPost(),
+      title: post.title,
+      valuesShared: post.valuesShared,
+      items: complete ? [] : post.items,
+      values: Object.fromEntries(
+        ["energy", ...nutrients].map((key) => [key, post[key]]),
+      ),
+      ...(editing
+        ? { date: post.date, editing: post.id, photoId: post.photoId }
+        : {}),
+    },
+  };
+}
+// Everything eaten on one day. Meals without a value are counted, not guessed.
+export function dayTotal(posts, date) {
+  const meals = posts.filter((post) => post.date === date);
+  const sum = (key) => {
+    const known = meals.filter((post) => post[key] != null);
+    return known.length
+      ? known.reduce((total, post) => total + post[key], 0)
+      : null;
+  };
+  return {
+    meals: meals.length,
+    unknown: meals.filter((post) => post.energy == null).length,
+    energy: sum("energy") ?? 0,
+    ...Object.fromEntries(nutrients.map((key) => [key, sum(key)])),
+  };
+}
 export const newNutritionState = () => ({
   tab: "meal",
   rows: [],
@@ -51,26 +91,6 @@ export const newNutritionState = () => ({
   products: [],
   status: "",
 });
-const shoppingPicks = [
-  [
-    "ALDI Süd",
-    "Milsani plain skyr",
-    "64 kcal/100 g on the retailer listing. Check the current package.",
-    "https://www.aldi-sued.de/produkt/milsani-skyr-500-g-000000000000203092",
-  ],
-  [
-    "Lidl",
-    "Milbona plain skyr",
-    "Compare the plain version with flavoured varieties using the package's sugar and protein values.",
-    "https://unternehmen.lidl.de/content/download/146746/file/251113_Lidl_PI_Preissenkung%20Mopro.docx.pdf",
-  ],
-  [
-    "REWE",
-    "REWE Bio plain skyr",
-    "Retailer listing: 60 kcal, 3.5 g sugar and 11 g protein per 100 g; check the current package.",
-    "https://www.rewe.de/shop/p/rewe-bio-skyr-natur-400g/8354670",
-  ],
-];
 export function ingredientCalories(grams, per100) {
   if (
     !Number.isFinite(grams) ||
@@ -88,7 +108,6 @@ export const mealCalories = (rows) =>
     (total, row) => total + ingredientCalories(row.grams, row.per100),
     0,
   );
-const nutrients = ["protein", "carbs", "fat"];
 // A nutrient is only totalled when every ingredient has a value for it.
 export function mealNutrition(rows) {
   const totals = { energy: mealCalories(rows) };
@@ -193,11 +212,23 @@ export function reviewedIngredients(values, items) {
     });
 }
 
-function saveMeal({ rows, post }, partner) {
+function saveMeal({ rows, post }, partner, lastChoice) {
   const value = (label, name) =>
     amount(label, name, post.values[name], name === "energy" ? 50000 : 10000);
-  const body = `<form class="form" data-form="nutrition-post" data-submission-id="${e(post.id)}">${post.photo ? `<div class="post-photo"><img src="${e(post.photo)}" alt="Your meal photo"></div>${button("Remove photo", "nutrition-photo-remove", "secondary full")}` : `<label class="btn secondary full file-button">Add a photo<input type="file" accept="image/*" data-post-photo></label>`}<label>What did you eat?<input name="title" maxlength="100" required value="${e(post.title)}" placeholder="Rice bowl with chicken"></label>${rows.length ? '<p class="note">Your ingredients and their values are saved with the meal.</p>' : `<p class="field-hint">Enter the values of the whole meal if you know them.</p><div class="split">${value("Energy (kcal)", "energy")}${value("Protein (g)", "protein")}${value("Carbs (g)", "carbs")}${value("Fat (g)", "fat")}</div>`}${partner ? `<button class="solid full" type="submit" value="share">Share with ${e(partner.name)}</button><button class="secondary full" type="submit" value="private">Save only for me</button><p class="note">${e(partner.name)} sees the photo, name, ingredients and nutritional values of meals you share.</p>` : '<button class="solid full" type="submit" value="private">Save meal</button><p class="note">Only you can see this meal.</p>'}</form>`;
-  if (rows.length) return section("Save this meal", body);
+  const photo = post.photo
+    ? `<div class="post-photo"><img src="${e(post.photo)}" alt="Your meal photo"></div>`
+    : photoFrame(post.photoId, post.title);
+  const showValues = post.valuesShared ?? lastChoice;
+  const names = post.items.map((item) => e(item.name)).join(", ");
+  const body = `<form class="form" data-form="nutrition-post" data-submission-id="${e(post.id)}">${photo ? `${photo}${button("Remove photo", "nutrition-photo-remove", "secondary full")}` : `<label class="btn secondary full file-button">Add a photo<input type="file" accept="image/*" data-post-photo></label>`}<label>What did you eat?<input name="title" maxlength="100" required value="${e(post.title)}" placeholder="Rice bowl with chicken"></label><label>Date<input name="date" type="date" required max="${localDay()}" value="${e(post.date ?? localDay())}"></label>${rows.length ? '<p class="note">Your ingredients and their values are saved with the meal.</p>' : `<p class="field-hint">Enter the values of the whole meal if you know them.</p><div class="split">${value("Energy (kcal)", "energy")}${value("Protein (g)", "protein")}${value("Carbs (g)", "carbs")}${value("Fat (g)", "fat")}</div>${names ? `<p class="note">Ingredients: ${names}</p>` : ""}`}${partner ? `<label class="check"><input type="checkbox" name="valuesShared"${showValues ? " checked" : ""}><span>Include calories and nutrients when shared<br><span class="field-hint">Without them, ${e(partner.name)} sees the photo, name and ingredients only.</span></span></label>` : ""}${
+    post.editing
+      ? `<button class="solid full" type="submit">Save changes</button>${button("Cancel", "nutrition-cancel", "secondary full")}`
+      : partner
+        ? `<button class="solid full" type="submit" value="share">Share with ${e(partner.name)}</button><button class="secondary full" type="submit" value="private">Save only for me</button>`
+        : '<button class="solid full" type="submit" value="private">Save meal</button><p class="note">Only you can see this meal.</p>'
+  }</form>`;
+  if (rows.length || post.editing)
+    return section(post.editing ? "Edit meal" : "Save this meal", body);
   // Without ingredients this is the less common way, so it stays closed until used.
   const begun =
     post.photo ||
@@ -209,13 +240,13 @@ function savedMeals(posts, partner) {
   const meal = (post) =>
     entryRow({
       title: e(post.title),
-      meta: `${e(postTime(post.date, post.createdAt))} · ${post.shared ? "Shared" : "Private"}`,
+      meta: `${e(postTime(post.date, post.createdAt))} · ${post.shared ? (post.valuesShared === false ? "Shared without values" : "Shared") : "Private"}`,
       value:
         post.energy == null
           ? ""
           : `<span class="metric">${kcal(Math.round(post.energy))} <small>kcal</small></span>`,
       attributes: `data-entry="${e(post.id)}"`,
-      body: `${mealDetails(post)}<div class="actions">${partner ? button(post.shared ? "Make private" : "Share", post.shared ? "nutrition-private" : "nutrition-share", "secondary", post.id) : ""}<button type="button" class="danger" data-action="nutrition-delete" data-id="${e(post.id)}" aria-label="Delete ${e(post.title)}">Delete</button></div>`,
+      body: `${mealDetails(post)}<div class="actions">${button("Eat again", "nutrition-again", "secondary", post.id)}${button("Edit", "nutrition-edit", "secondary", post.id)}${partner ? button(post.shared ? "Make private" : "Share", post.shared ? "nutrition-private" : "nutrition-share", "secondary", post.id) : ""}<button type="button" class="danger" data-action="nutrition-delete" data-id="${e(post.id)}" aria-label="Delete ${e(post.title)}">Delete</button></div>`,
     });
   const items = (list) =>
     `<div class="entries">${list.map(meal).join("")}</div>`;
@@ -229,30 +260,75 @@ function savedMeals(posts, partner) {
       : '<p class="empty">Meals you save appear here.</p>',
   );
 }
+// What was eaten today leads the page. Yesterday stays visible for comparison.
+function daySection(posts, goal) {
+  const day = dayTotal(posts, localDay());
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const before = dayTotal(posts, localDay(yesterday));
+  const energy = Math.round(day.energy);
+  const facts = [
+    day.meals
+      ? `${day.meals} ${day.meals === 1 ? "meal" : "meals"} today`
+      : "No meals saved today",
+    ...(goal.protein
+      ? [`Protein ${kcal(Math.round(day.protein ?? 0))} of ${goal.protein} g`]
+      : []),
+    ...(before.meals
+      ? [`Yesterday ${kcal(Math.round(before.energy))} kcal`]
+      : []),
+  ];
+  return `<section class="meal-total" data-section="Today"><h2 class="sr-only">Today</h2><div class="big">${kcal(energy)} <small>${goal.energy ? `of ${kcal(goal.energy)} ` : ""}kcal</small></div>${goal.energy ? `<div class="progress lane-track" role="img" aria-label="${percent(energy, goal.energy)} % of your daily goal"><span style="width:${percent(energy, goal.energy)}%"></span></div>` : ""}<p class="subtext">${facts.join(" · ")}</p>${macroFigures(day)}${day.unknown ? `<p class="note">${day.unknown} ${day.unknown === 1 ? "meal has" : "meals have"} no energy value.</p>` : ""}</section>`;
+}
+const goalRow = (goal) =>
+  `<div class="card rows">${row(
+    "Daily goal · only for you",
+    goal.energy
+      ? `${kcal(goal.energy)} kcal`
+      : goal.protein
+        ? `${goal.protein} g protein`
+        : "No goal",
+    `<form class="form" data-form="nutrition-goal"><div class="split"><label>Energy (kcal)<input name="energy" type="number" min="1" max="20000" inputmode="numeric" value="${e(goal.energy ?? "")}"></label><label>Protein (g)<input name="protein" type="number" min="1" max="1000" inputmode="numeric" value="${e(goal.protein ?? "")}"></label></div><button class="solid full" type="submit">Save daily goal</button><p class="note">Both are optional. ZWEI does not suggest a goal and never shows it to your partner.</p></form>`,
+  )}</div>`;
 
-// The total leads, followed by what it consists of.
-function mealTab(state, foods, { chatgpt, partner, posts }) {
+const basics = (selected) => {
+  let i = 0;
+  return Object.entries(ingredientGroups)
+    .map(
+      ([group, items]) =>
+        `<optgroup label="${e(group)}">${items.map(([name, value]) => option(String(i++), `${name} · ${value} kcal/100 g`, selected)).join("")}</optgroup>`,
+    )
+    .join("");
+};
+
+function mealTab(state, foods, { chatgpt, partner, posts, goal }) {
   const nutrition = mealNutrition(state.rows);
   const total = kcal(nutrition.energy);
   const incomplete = state.rows.filter((row) =>
     nutrients.some((key) => row[key] == null),
   );
   const started = state.rows.length > 0;
-  return `<section class="meal-total"><h2 class="sr-only">Your meal</h2><div class="big" role="status">${total} <small>kcal</small></div><p class="subtext">${started ? `${state.rows.length} ${state.rows.length === 1 ? "ingredient" : "ingredients"} · not saved yet` : "Add what is on your plate."}</p>${started ? macroFigures(nutrition) : ""}${incomplete.length ? `<p class="note">Some nutrients are missing for ${e(incomplete.map((row) => row.name).join(", "))}.</p>` : ""}${
+  const lastChoice = posts.find((post) => post.shared)?.valuesShared !== false;
+  return `${daySection(posts, goal)}
+  ${
     started
-      ? `<ul class="list ingredients">${state.rows.map((row, i) => `<li class="row"><div><strong>${e(row.name)}</strong><div class="small">${kcal(row.grams)} g · ${kcal(ingredientCalories(row.grams, row.per100))} kcal</div></div><button class="secondary icon-btn" data-action="nutrition-remove" data-id="${i}" aria-label="Remove ${e(row.name)}" type="button">Remove</button></li>`).join("")}</ul>${state.rows.length > 1 ? button("Clear meal", "nutrition-clear", "secondary full") : ""}`
+      ? section(
+          "This meal",
+          `<div class="big" role="status">${total} <small>kcal</small></div><p class="small">${state.rows.length} ${state.rows.length === 1 ? "ingredient" : "ingredients"} · not saved yet</p>${macroFigures(nutrition)}${incomplete.length ? `<p class="note">Some nutrients are missing for ${e(incomplete.map((item) => item.name).join(", "))}.</p>` : ""}<ul class="list ingredients">${state.rows.map((item, i) => `<li class="row"><div><strong>${e(item.name)}</strong><div class="small">${kcal(item.grams)} g · ${kcal(ingredientCalories(item.grams, item.per100))} kcal</div></div><button class="secondary icon-btn" data-action="nutrition-remove" data-id="${i}" aria-label="Remove ${e(item.name)}" type="button">Remove</button></li>`).join("")}</ul>${state.rows.length > 1 ? button("Clear meal", "nutrition-clear", "secondary full") : ""}`,
+        )
       : ""
-  }</section>
+  }
   ${
     state.estimate
       ? reviewEstimate(state.estimate)
       : section(
           "Add an ingredient",
-          `${scanButton()}${photoEstimate(chatgpt)}<p class="or">or choose from the list</p><form class="form" data-form="nutrition-ingredient"><label>Ingredient<select name="ingredient">${foods.length ? `<optgroup label="My products">${foods.map((food) => option(`food:${food.id}`, `${food.name} · ${kcal(food.energy)} kcal/100 g`, state.selected)).join("")}</optgroup>` : ""}<optgroup label="Basics">${ingredients.map(([name, value], i) => option(String(i), `${name} · ${value} kcal/100 g`, state.selected)).join("")}</optgroup></select></label><label>Amount (grams)<input name="grams" type="number" min="0.1" max="10000" step="any" required inputmode="decimal" placeholder="200"></label><div class="quick-values" role="group" aria-label="Quick amounts">${[50, 100, 150, 200].map((n) => `<button type="button" class="secondary" data-action="set-grams" data-id="${n}" aria-label="${n} grams">${n} g</button>`).join("")}</div><button class="solid full" type="submit">Add ingredient</button></form><p class="note">Choose the cooked or dry weight as measured. Basics are ${link("https://fdc.nal.usda.gov/", "USDA estimates")}; package labels may differ.</p>`,
+          `${scanButton()}${photoEstimate(chatgpt)}<p class="or">or choose from the list</p><form class="form" data-form="nutrition-ingredient"><label>Ingredient<select name="ingredient">${foods.length ? `<optgroup label="My products">${foods.map((food) => option(`food:${food.id}`, `${food.name} · ${kcal(food.energy)} kcal/100 g`, state.selected)).join("")}</optgroup>` : ""}${basics(state.selected)}</select></label><label>Amount (grams)<input name="grams" type="number" min="0.1" max="10000" step="any" required inputmode="decimal" placeholder="200"></label><div class="quick-values" role="group" aria-label="Quick amounts">${[50, 100, 150, 200].map((n) => `<button type="button" class="secondary" data-action="set-grams" data-id="${n}" aria-label="${n} grams">${n} g</button>`).join("")}</div><button class="solid full" type="submit">Add ingredient</button></form><p class="note">Choose the cooked or dry weight as measured. Basics are ${link("https://fdc.nal.usda.gov/", "USDA estimates")}; package labels may differ.</p>`,
         )
   }
-  ${state.estimate ? "" : saveMeal(state, partner)}
-  ${savedMeals(posts, partner)}`;
+  ${state.estimate ? "" : saveMeal(state, partner, lastChoice)}
+  ${savedMeals(posts, partner)}
+  ${goalRow(goal)}`;
 }
 
 function productsTab(state, foods) {
@@ -277,14 +353,18 @@ function findTab(state) {
       .join(
         "",
       )}</select></label><button class="primary full" type="submit">Find products</button></form><div class="chips" role="group" aria-label="Suggestions">${suggestions.map((text) => button(e(text), "nutrition-suggest", "secondary", text)).join("")}</div><p class="search-status" role="status">${e(state.status)}</p>${state.products.length ? `<p class="small">Per 100 g</p><div class="entries">${state.products.map((p, i) => product(p, button("Add to meal", "nutrition-product", "secondary", i) + link(`https://world.openfoodfacts.org/product/${p.code}`, "Details"))).join("")}</div>` : ""}<p class="note">Products sold in Germany from ${link("https://de.openfoodfacts.org/", "Open Food Facts")}, a community database (ODbL). Store information is incomplete and labels can change. Nutri-Score is a comparison aid, not dietary advice.</p>`,
-  )}
-  <div class="card rows"><details class="setting"><summary><span>Shopping ideas</span></summary><div class="setting-body"><p class="subtext">Compare plain skyr with sweetened alternatives, using the values per 100 g on the package.</p>${shoppingPicks.map(([store, name, detail, url]) => `<article class="nutrition-product"><p class="eyebrow">${e(store)}</p><strong>${e(name)}</strong><p class="small">${e(detail)}</p>${link(url, "Retailer source")}</article>`).join("")}<p class="note">${link("https://www.nhs.uk/live-well/eat-well/food-guidelines-and-food-labels/how-to-read-food-labels/", "Food label guide")}</p></div></details></div>`;
+  )}`;
 }
 
 export function nutritionView(
   state,
   foods = [],
-  { chatgpt = null, partner = null, posts = [] } = {},
+  {
+    chatgpt = null,
+    partner = null,
+    posts = [],
+    goal = { energy: null, protein: null },
+  } = {},
 ) {
   const content = { meal: mealTab, products: productsTab, find: findTab };
   return `<div class="heading"><h1>Nutrition</h1></div>
@@ -296,5 +376,5 @@ export function nutritionView(
         `<button type="button" data-action="nutrition-tab" data-id="${id}" aria-pressed="${id === state.tab}">${label}</button>`,
     )
     .join("")}</div>
-  ${content[state.tab](state, foods, { chatgpt, partner, posts })}`;
+  ${content[state.tab](state, foods, { chatgpt, partner, posts, goal })}`;
 }

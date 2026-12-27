@@ -16,6 +16,7 @@ const ASSETS = [
   "/feed.mjs",
   "/layout.mjs",
   "/nutrition.mjs",
+  "/ingredients.mjs",
   "/setup.mjs",
   "/track.mjs",
   "/map.mjs",

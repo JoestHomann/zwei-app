@@ -35,7 +35,7 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 - Device-specific larger text and higher contrast preferences, plus a feed of the day's shared posts on Today.
 - Optional estimate of a dish from a photo with your own ChatGPT Plus or Pro plan. See [Meal photos with ChatGPT](docs/CHATGPT.md).
 - Shared feed with activities, meals including photo and nutritional values, reached weekly goals, check-ins and messages. Partners answer posts with a High Five, a heart or a short reply. Each person decides what to share.
-- Meal calculator with basics, scanned products and package labels. Products are recognized by barcode, saved per account and searchable for German stores using Open Food Facts.
+- Meal calculator with about 90 basics, scanned products and package labels, a daily total and an optional private daily goal. Meals can be repeated, corrected and added for earlier days. Products are recognized by barcode, saved per account and searchable for German stores using Open Food Facts.
 - Live recording of activities with time, distance, pace and a private route map, also when it starts without a connection. Strength, yoga and swimming are timed. Any activity can have a photo and a note.
 - Personal workout journal with manual entry, editing and filters for the current week and shared/private entries. Optional private weight records.
 - Two independent accounts, pairing with a time-limited single-use invitation code, and the ability to disconnect.

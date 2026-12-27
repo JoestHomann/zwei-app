@@ -32,6 +32,7 @@ import {
 import {
   nutritionView,
   newMealPost,
+  mealFrom,
   newNutritionState,
   chosenIngredient,
   ingredientCalories,
@@ -147,6 +148,10 @@ async function saveRecording({ startedAt, ...entry }) {
   return data && !recovery && !locked ? noticeMessage.textContent : waiting;
 }
 let nutrition = newNutritionState();
+function resetMeal() {
+  nutrition.rows = [];
+  nutrition.post = newMealPost();
+}
 function useFood(id) {
   nutrition.tab = "meal";
   nutrition.selected = `food:${id}`;
@@ -247,6 +252,7 @@ async function choosePostPhoto(file) {
     const photo = await postPhoto(file);
     if (nutrition !== state || busy) return;
     state.post.photo = photo;
+    state.post.photoId = null;
     notice("");
     render();
     main
@@ -566,6 +572,7 @@ function render() {
           chatgpt: data.chatgpt,
           partner: data.pair?.partner,
           posts: own(data, data.mealPosts),
+          goal: data.nutritionGoal,
         })
       : tab === "profile"
         ? profile(data, displayPreferences, updates.state)
@@ -683,6 +690,7 @@ function normalize(d) {
     throw new ApiError("Invalid account data. Please sign in again.");
   return {
     ...d,
+    nutritionGoal: d.nutritionGoal ?? { energy: null, protein: null },
     workouts: Array.isArray(d.workouts) ? d.workouts : [],
     weights: Array.isArray(d.weights) ? d.weights : [],
     foods: Array.isArray(d.foods) ? d.foods : [],
@@ -749,10 +757,11 @@ async function load({
   if (!next.pair && !registration) loadRegistration();
   if (data && data.pair?.id !== next.pair?.id) pendingDrafts = [];
   data = { ...next, ...(invite ? { invite } : {}) };
+  if (!own(next, next.mealPosts).some((x) => x.id === nutrition.post.editing))
+    nutrition.post.editing = null;
   // The meal is stored, even if the response to saving it was lost.
   if (data.mealPosts.some((post) => post.id === nutrition.post.id)) {
-    nutrition.rows = [];
-    nutrition.post = newMealPost();
+    resetMeal();
   }
   if (
     !next.workouts.some(
@@ -964,14 +973,19 @@ main.addEventListener("submit", async (event) => {
   if (type === "nutrition-post" && data) {
     const { rows, post } = nutrition;
     const optional = (value) => (value ? Number(value) : null);
-    const shared = event.submitter?.value === "share";
-    await mutate("/meal-posts", {
+    const shared = submitter?.value === "share";
+    const { editing } = post;
+    // An edited meal keeps its photo unless it was replaced or removed.
+    const photo = editing && post.photoId ? undefined : post.photo;
+    await mutate("/meal-posts" + (editing ? "/" + editing : ""), {
       body: {
-        id: submissionId(el),
+        ...(editing ? {} : { id: submissionId(el), shared }),
         title: v.title,
-        date: localDay(),
-        shared,
-        photo: post.photo,
+        date: v.date,
+        photo,
+        valuesShared: data.pair
+          ? v.valuesShared === "on"
+          : (post.valuesShared ?? true),
         ...(rows.length
           ? mealNutrition(rows)
           : {
@@ -980,15 +994,37 @@ main.addEventListener("submit", async (event) => {
               carbs: optional(v.carbs),
               fat: optional(v.fat),
             }),
-        items: rows.map(({ name, grams }) => ({ name, grams })),
+        items: rows.length
+          ? rows.map(({ name, grams, per100, protein, carbs, fat }) => ({
+              name,
+              grams,
+              per100,
+              protein,
+              carbs,
+              fat,
+            }))
+          : post.items,
       },
       timeout: 60000,
-      success: shared
-        ? `Shared with ${data.pair.partner.name}.`
-        : "Meal saved for you.",
+      onSuccess: () => {
+        if (editing) resetMeal();
+      },
+      success: editing
+        ? "Meal updated."
+        : shared
+          ? `Shared with ${data.pair.partner.name}.`
+          : "Meal saved for you.",
     });
     return;
   }
+  if (type === "nutrition-goal" && data)
+    return mutate("/nutrition-goal", {
+      body: {
+        energy: v.energy ? Number(v.energy) : null,
+        protein: v.protein ? Number(v.protein) : null,
+      },
+      success: v.energy || v.protein ? "Daily goal saved." : "Goal removed.",
+    });
   if (type === "nutrition-food" && data) {
     const optional = (value) => (value === "" ? null : Number(value));
     const saved = await saveFood(
@@ -1344,7 +1380,27 @@ main.addEventListener("click", async (event) => {
       main.querySelector(`.tabs [data-id="${id}"]`)?.focus();
       return;
     }
-    if (action === "nutrition-photo-remove") nutrition.post.photo = null;
+    if (action === "nutrition-photo-remove")
+      nutrition.post.photo = nutrition.post.photoId = null;
+    if (action === "nutrition-cancel") resetMeal();
+    if (action === "nutrition-again" || action === "nutrition-edit") {
+      const post = own(data, data.mealPosts).find((x) => x.id === id);
+      if (
+        !post ||
+        (hasMeal(nutrition) &&
+          !confirm("Replace the meal you have started? It is not saved yet."))
+      )
+        return;
+      const editing = action === "nutrition-edit";
+      Object.assign(nutrition, mealFrom(post, { editing }), { estimate: null });
+      notice("");
+      render();
+      main
+        .querySelector('[data-form="nutrition-post"]')
+        ?.closest("section, .card")
+        .scrollIntoView({ block: "start" });
+      return;
+    }
     if (action === "nutrition-share" || action === "nutrition-private") {
       const shared = action === "nutrition-share";
       return mutate("/meal-posts/" + encodeURIComponent(id), {
@@ -1453,7 +1509,9 @@ main.addEventListener("click", async (event) => {
         values: {
           title: post.title,
           notes: (post.items ?? [])
-            .map((item) => `${item.grams} g ${item.name}`)
+            .map((item) =>
+              item.grams ? `${item.grams} g ${item.name}` : item.name,
+            )
             .join("\n")
             .slice(0, 1000),
         },
@@ -1762,7 +1820,9 @@ main.addEventListener("input", (event) => {
   // Adding ingredients or a photo renders the page again and must keep these values.
   const { name, value, form } = event.target;
   if (form?.dataset.form === "nutrition-post" && name) {
-    if (name === "title") nutrition.post.title = value;
+    if (name === "title" || name === "date") nutrition.post[name] = value;
+    else if (name === "valuesShared")
+      nutrition.post.valuesShared = event.target.checked;
     else nutrition.post.values[name] = value;
   }
   const estimate = event.target.closest('[data-form="nutrition-estimate"]');

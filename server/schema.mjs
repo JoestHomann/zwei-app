@@ -1,4 +1,4 @@
-const addColumn = (db, table, column, type) => {
+export const addColumn = (db, table, column, type) => {
   if (
     !db
       .prepare(`PRAGMA table_info(${table})`)
