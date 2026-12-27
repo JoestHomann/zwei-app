@@ -1,4 +1,10 @@
 import {
+  formatDuration,
+  formatKm,
+  pace,
+  recordingKinds as workoutKinds,
+} from "./track.mjs";
+import {
   escape as e,
   highFiveText,
   localDay,
@@ -222,20 +228,31 @@ export function nav(active) {
     )
     .join("");
 }
-const workoutKinds = [
-  "Walking",
-  "Running",
-  "Cycling",
-  "Strength training",
-  "Yoga / Mobility",
-  "Swimming",
-  "Other",
-];
-function workoutForm(d, workout = null) {
-  // A new entry starts with the activity type recorded most recently.
-  const usual = own(d, d.workouts)
+// A new entry starts with the activity type recorded most recently.
+const usualKind = (d) =>
+  own(d, d.workouts)
     .sort((a, b) => b.date.localeCompare(a.date))
     .find((w) => workoutKinds.includes(w.kind))?.kind;
+const kindOptions = (kinds, selected) =>
+  kinds
+    .map(
+      (kind) =>
+        `<option${kind === selected ? " selected" : ""}>${e(kind)}</option>`,
+    )
+    .join("");
+function trackDetails(w) {
+  if (!w.seconds) return "";
+  const speed = pace(w.kind, w.meters, w.seconds);
+  return [
+    w.meters ? `${formatKm(w.meters)} km` : "",
+    formatDuration(w.seconds),
+    speed ? `${speed.value} ${speed.unit}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+function workoutForm(d, workout = null) {
+  const usual = usualKind(d);
   const selected = workout ? workout.kind : usual;
   const kinds =
     workout && !workoutKinds.includes(workout.kind)
@@ -246,7 +263,7 @@ function workoutForm(d, workout = null) {
     (workout
       ? `<input type="hidden" name="id" value="${e(workout.id)}">`
       : "") +
-      `<label>What did you do?<select name="kind" required>${kinds.map((kind) => `<option${kind === selected ? " selected" : ""}>${e(kind)}</option>`).join("")}</select></label>` +
+      `<label>What did you do?<select name="kind" required>${kindOptions(kinds, selected)}</select></label>` +
       field(
         "Duration in minutes",
         "minutes",
@@ -335,7 +352,7 @@ function sharedActivity(d, limit) {
   return list(
     d.workouts.filter(isShared).slice(0, limit),
     (w) =>
-      `<div class="row"><div><strong>${e(nameOf(d, w.ownerId))}: ${e(w.kind)}</strong><div class="small">${e(asDay(w.date))}</div></div>${metric(w.minutes)}</div>`,
+      `<div class="row"><div><strong>${e(nameOf(d, w.ownerId))}: ${e(w.kind)}</strong><div class="small">${e(asDay(w.date))}${w.meters ? ` · ${formatKm(w.meters)} km` : ""}</div></div>${metric(w.minutes)}</div>`,
     "No shared activity yet.",
   );
 }
@@ -492,7 +509,10 @@ const historyFilters = {
   shared: "Shared",
   private: "Private",
 };
-export function workoutHistory(d, { filter = "all", editingId = null } = {}) {
+export function workoutHistory(
+  d,
+  { filter = "all", editingId = null, openRoutes = new Set() } = {},
+) {
   const my = own(d, d.workouts).sort((a, b) => b.date.localeCompare(a.date));
   const start = weekStart();
   const end = new Date(start);
@@ -518,7 +538,10 @@ export function workoutHistory(d, { filter = "all", editingId = null } = {}) {
     list(
       visible,
       (w) =>
-        `<div class="row"><div><div class="list-title">${e(w.kind)}</div><div class="small">${e(asDay(w.date))} · ${isShared(w) ? "Shared" : "Private"}</div></div>${metric(w.minutes)}</div>` +
+        `<div class="row"><div><div class="list-title">${e(w.kind)}</div><div class="small">${e(asDay(w.date))} · ${isShared(w) ? "Shared" : "Private"}</div>${w.seconds ? `<div class="small">${e(trackDetails(w))}</div>` : ""}</div>${metric(w.minutes)}</div>` +
+        (w.hasRoute
+          ? `<details class="route" data-route="${e(w.id)}"${openRoutes.has(w.id) ? " open" : ""}><summary>Show map</summary><div class="map" data-route-map></div></details>`
+          : "") +
         (w.id === editingId
           ? `<div class="workout-editor">${workoutForm(d, w)}</div>`
           : `<div class="actions workout-actions">${button("Edit", "edit-workout", "secondary icon-btn", w.id)}${d.pair ? button(isShared(w) ? "Make private" : "Share", isShared(w) ? "unshare-workout" : "share-workout", "secondary icon-btn", w.id) : ""}${button("Delete", "delete-workout", "danger icon-btn", w.id)}</div>`),
@@ -533,15 +556,18 @@ export function activity(d, historyOptions = {}) {
   return (
     heading("Activity", "Stay active and make progress at your own pace.") +
     sectionLinks([
-      ["Log activity", "Log"],
+      ["Record activity", "Record"],
       ["Workout history", "History"],
       ["Weight · only for you", "Weight"],
     ]) +
     card(
+      "Record activity",
+      `<p class="subtext">Walking, running and cycling also record your route and distance. The map is only visible to you.</p><div class="form"><label>Activity<select data-record-kind>${kindOptions(workoutKinds, usualKind(d))}</select></label>${button("Start", "start-recording", "primary full")}</div><details><summary>Enter an activity manually</summary>${workoutForm(d)}</details>`,
+    ) +
+    card(
       "Your last eight weeks",
       `<p class="subtext">All your recorded activity minutes.</p>${trend(d.activityTotals ?? d.workouts, { ownerId: d.me.id })}`,
     ) +
-    card("Log activity", workoutForm(d)) +
     card(
       "Workout history",
       `<div data-workout-history>${workoutHistory(d, historyOptions)}</div>`,
