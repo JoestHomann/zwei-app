@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "agentation": {
+      "command": "node",
+      "args": [
+        "node_modules/agentation-mcp/dist/cli.js",
+        "server",
+        "--mcp-only",
+        "--http-url",
+        "http://127.0.0.1:4747"
+      ]
+    }
+  }
+}
