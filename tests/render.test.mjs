@@ -29,6 +29,21 @@ test("all four screens render empty accounts safely and do not render unescaped 
   assert.match(auth("signup"), /name="password"/);
   assert.doesNotMatch(today(d), /name="shared"/);
 });
+test("account confirmation and recovery views provide the required forms and neutral email instructions", () => {
+  assert.match(auth("login"), /data-action="recover-mode"/);
+  assert.match(auth("verify"), /data-form="verify-email"/);
+  assert.match(auth("verify"), /autocomplete="current-password"/);
+  assert.match(auth("recover"), /data-form="recover"/);
+  assert.match(
+    auth("recover-sent"),
+    /Falls die Adresse zu einem bestätigten Konto gehört/,
+  );
+  const reset = auth("reset");
+  assert.match(reset, /data-form="reset-password"/);
+  assert.match(reset, /name="passwordConfirmation"/);
+  assert.match(reset, /minlength="12"/);
+  assert.doesNotMatch(reset, /name="token"/);
+});
 test("paired view defaults workout sharing off and never renders another weight", () => {
   const paired = {
     ...d,

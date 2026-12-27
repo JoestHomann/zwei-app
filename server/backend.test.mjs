@@ -6,11 +6,15 @@ import { join } from "node:path";
 import { createApp } from "./index.mjs";
 const date = new Date().toISOString().slice(0, 10);
 const sportDate = new Date(Date.now() + 3600000).toISOString();
+const messageToken = (message) => new URL(message.link).hash.split("=")[1];
 test("actual HTTP couple flows and privacy", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "zwei-backend-"));
+  const mail = [];
   const server = createApp({
     dbPath: join(dir, "test.sqlite"),
     registrationCode: "test-code",
+    mailOrigin: "https://zwei.example.test",
+    sendMail: (message) => mail.push(message),
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => {
@@ -82,6 +86,25 @@ test("actual HTTP couple flows and privacy", async (t) => {
           email: name + "@example.invalid",
           password: "Test-password-123",
           code: "test-code",
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await x.request("/api/dashboard")).status, 401);
+    assert.equal(
+      (
+        await x.request("/api/verify-email", {
+          token: messageToken(mail.at(-1)),
+          password: "Test-password-123",
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await x.request("/api/login", {
+          email: name + "@example.invalid",
+          password: "Test-password-123",
         })
       ).status,
       200,
@@ -667,6 +690,7 @@ test("production HTTP policy, cookie and account admission", async (t) => {
     dbPath: join(dir, "test.sqlite"),
     production: true,
     origin: "https://example.invalid",
+    sendMail: () => {},
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => {
@@ -710,7 +734,12 @@ test("production HTTP policy, cookie and account admission", async (t) => {
 });
 test("input validation, sign-in and owner restrictions", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "zwei-validation-"));
-  const server = createApp({ dbPath: join(dir, "test.sqlite") });
+  const mail = [];
+  const server = createApp({
+    dbPath: join(dir, "test.sqlite"),
+    mailOrigin: "https://zwei.example.test",
+    sendMail: (message) => mail.push(message),
+  });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => {
     await new Promise((resolve) => server.close(resolve));
@@ -735,11 +764,23 @@ test("input validation, sign-in and owner restrictions", async (t) => {
   );
   const registration = await post("/api/register", data);
   assert.equal(registration.status, 200);
+  assert.equal((await registration.json()).verificationRequired, true);
+  assert.match(registration.headers.get("set-cookie"), /Max-Age=0/);
+  assert.equal(
+    (
+      await post("/api/verify-email", {
+        token: messageToken(mail.at(-1)),
+        password: data.password,
+      })
+    ).status,
+    200,
+  );
+  const firstLogin = await post("/api/login", data);
   assert.match(
-    registration.headers.get("set-cookie"),
+    firstLogin.headers.get("set-cookie"),
     /HttpOnly; SameSite=Strict/,
   );
-  const cookie = registration.headers.get("set-cookie").split(";")[0];
+  const cookie = firstLogin.headers.get("set-cookie").split(";")[0];
   const d = await (
     await fetch(base + "/api/dashboard", { headers: { cookie } })
   ).json();
@@ -808,11 +849,13 @@ test("input validation, sign-in and owner restrictions", async (t) => {
 
 test("production opt-in admission sets Secure cookies; QA route is absent", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "zwei-prod-verified-"));
+  const mail = [];
   const app = createApp({
     dbPath: join(dir, "test.sqlite"),
     production: true,
     origin: "https://example.invalid",
     registrationCode: "synthetic-code-1234567",
+    sendMail: (message) => mail.push(message),
   });
   await new Promise((resolve) => app.listen(0, "127.0.0.1", resolve));
   t.after(async () => {
@@ -841,11 +884,32 @@ test("production opt-in admission sets Secure cookies; QA route is absent", asyn
     body: JSON.stringify({ ...body, code: "synthetic-code-1234567" }),
   });
   assert.equal(yes.status, 200);
+  assert.match(yes.headers.get("set-cookie"), /Max-Age=0; Secure/);
+  assert.equal((await yes.json()).verificationRequired, true);
+  assert.equal(
+    (
+      await fetch(base + "/api/verify-email", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          token: messageToken(mail.at(-1)),
+          password: body.password,
+        }),
+      })
+    ).status,
+    200,
+  );
+  const authenticated = await fetch(base + "/api/login", {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
   assert.match(
-    yes.headers.get("set-cookie"),
+    authenticated.headers.get("set-cookie"),
     /HttpOnly; SameSite=Strict; Max-Age=2592000; Secure/,
   );
   assert.equal((await fetch(base + "/__qa-mobile.html")).status, 404);
+  assert.equal((await fetch(base + "/__qa-mail.html")).status, 404);
   const page = await fetch(base + "/");
   assert.equal(page.status, 200);
   assert.equal(page.headers.get("x-frame-options"), "DENY");

@@ -2,7 +2,13 @@ import http from "node:http";
 import { readFile, mkdir, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { resolve, extname, sep, dirname } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { openStore, HttpError } from "./store.mjs";
+import {
+  accountMessage,
+  createSmtpMailer,
+  trustedMailOrigin,
+} from "./mail.mjs";
 
 const cookieName = "zwei_session";
 const webDefault = fileURLToPath(new URL("../web/", import.meta.url));
@@ -69,6 +75,8 @@ export function createApp({
   dbPath,
   production = false,
   origin,
+  mailOrigin = origin,
+  sendMail,
   registrationCode,
   webRoot = webDefault,
 }) {
@@ -81,7 +89,26 @@ export function createApp({
     throw new Error("Production requires exact HTTPS ZWEI_ORIGIN");
   if (production && registrationCode && registrationCode.length < 16)
     throw new Error("ZWEI_REGISTRATION_CODE must be at least 16 characters");
+  const trustedOrigin = trustedMailOrigin(mailOrigin, production);
+  if (production && trustedOrigin !== origin)
+    throw new Error("Account mail origin must match ZWEI_ORIGIN");
+  if (typeof sendMail !== "function")
+    throw new Error("Account mail delivery must be configured");
   const store = openStore(dbPath, { production, registrationCode });
+  let pendingMail = 0;
+  function deliver(delivery) {
+    if (!delivery) return;
+    if (pendingMail >= 20) {
+      console.error("Account email queue full");
+      return;
+    }
+    pendingMail++;
+    // Delivery happens independently of the generic HTTP response to avoid exposing account existence.
+    Promise.resolve()
+      .then(() => sendMail(accountMessage(trustedOrigin, delivery)))
+      .catch(() => console.error("Account email delivery failed"))
+      .finally(() => pendingMail--);
+  }
   const authRate = new Map();
   const limitAuth = (ip) => {
     const t = Date.now();
@@ -124,20 +151,51 @@ export function createApp({
             ok: true,
             registrationEnabled: !production || Boolean(registrationCode),
             registrationCodeRequired: Boolean(registrationCode),
+            emailVerificationRequired: true,
           });
         if (
-          (path === "/api/register" && verb === "POST") ||
-          (path === "/api/login" && verb === "POST")
+          verb === "POST" &&
+          [
+            "/api/register",
+            "/api/login",
+            "/api/verify-email",
+            "/api/recover",
+            "/api/reset-password",
+          ].includes(path)
         ) {
           limitAuth(req.socket.remoteAddress ?? "unknown");
           const body = await readJson(req);
-          const token = path.endsWith("register")
-            ? store.register(body)
-            : store.login(body);
-          const previousToken = sessionToken(req);
-          if (previousToken) store.logout(previousToken);
-          setSession(res, token, production);
-          return json(res, 200, { ok: true });
+          const startedAt = performance.now();
+          let delivery = null;
+          let token = null;
+          const response = { ok: true };
+          if (path === "/api/register") {
+            delivery = store.register(body);
+            response.verificationRequired = true;
+          } else if (path === "/api/login") {
+            const result = store.login(body);
+            token = result.token ?? null;
+            delivery = result.delivery;
+            if (result.verificationRequired)
+              response.verificationRequired = true;
+          } else if (path === "/api/recover") {
+            delivery = store.requestRecovery(body);
+          } else if (path === "/api/verify-email") {
+            store.verifyEmail(body);
+          } else {
+            delivery = store.resetPassword(body);
+          }
+          // Use the same response-time floor for accepted requests regardless of account existence.
+          if (path === "/api/register" || path === "/api/recover")
+            await delay(Math.max(0, 200 - (performance.now() - startedAt)));
+          if (path !== "/api/recover") {
+            const previousToken = sessionToken(req);
+            if (previousToken) store.logout(previousToken);
+            setSession(res, token, production);
+          }
+          json(res, 200, response);
+          deliver(delivery);
+          return;
         }
         const token = sessionToken(req);
         if (path === "/api/logout" && verb === "POST") {
@@ -235,6 +293,7 @@ if (
     dbPath,
     production,
     origin: process.env.ZWEI_ORIGIN,
+    sendMail: createSmtpMailer(process.env),
     registrationCode: process.env.ZWEI_REGISTRATION_CODE,
   });
   const port = Number(process.env.PORT ?? 3000);

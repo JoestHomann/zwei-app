@@ -3,12 +3,17 @@
 Alle Endpunkte sind same-origin unter `/api`. POST mit JSON (`Content-Type: application/json`, erlaubte `Origin`), Antwort JSON; Fehler `{error: "..."}` mit HTTP-Status. Private Antworten `Cache-Control: no-store`; undurchsichtige 30-Tage-Sitzung als HttpOnly-Cookie, in Produktion zusätzlich Secure. Das Backend ermittelt die Identität aus der Sitzung, nie aus dem Body.
 
 ## Öffentliche Endpunkte
-- `GET /health`: Betriebs-/Registrierungsstatus ohne Kontodaten.
-- `POST /register`: `{name,email,password,code?}`; Passwort 12–128 Zeichen. Code zur privaten Registrierungsfreigabe getrennt von Partnercode.
-- `POST /login`: `{email,password}`. Neue Sitzung, vorheriges Cookie widerrufen.
+- `GET /health`: Betriebs-/Registrierungsstatus ohne Kontodaten, einschließlich `emailVerificationRequired=true`.
+- `POST /register`: `{name,email,password,code?}`; Passwort 12–128 Zeichen. Code zur privaten Registrierungsfreigabe getrennt von Partnercode. Antwort `{ok:true,verificationRequired:true}` und kein gültiges Sitzungscookie. Für eine neue Adresse wird ein Bestätigungslink per E-Mail veranlasst. Bereits registrierte Adressen erhalten dieselbe Antwort.
+- `POST /login`: `{email,password}`. Korrektes Passwort und verifizierte E-Mail führen zu einer neuen Sitzung; vorheriges Cookie widerrufen. Bei korrektem Passwort für ein unbestätigtes Konto `{ok:true,verificationRequired:true}` ohne gültiges Sitzungscookie und erneute Bestätigungsmail innerhalb der Sendelimits.
+- `POST /verify-email`: `{token,password}`. Einmaliger Bestätigungslink (24 Stunden) und bisheriges Konto-Passwort bestätigen gemeinsam die Adresse. Erfolgreich `{ok:true}`; vorherige Sitzungen und Kontolinks werden widerrufen. Anschließend normal anmelden.
+- `POST /recover`: `{email}` → `{ok:true}` für registrierte und unbekannte gültige Adressen. Nur bestätigte Konten erhalten einen Wiederherstellungslink. Keine Änderung der Sitzung oder des Kontos.
+- `POST /reset-password`: `{token,password,passwordConfirmation}`. Einmaliger Wiederherstellungslink (30 Minuten), neues Passwort 12–128 Zeichen, identische Bestätigung. Erfolgreich `{ok:true}`, alle alten Sitzungen und Kontolinks werden atomar widerrufen. Eine separate E-Mail informiert über die Änderung. Anschließend normal anmelden.
+
+Verifizierungs- und Wiederherstellungstoken werden mit 256 Bit Zufall erzeugt und ausschließlich als SHA-256-Digest in SQLite gespeichert. Links verwenden die konfigurierte Origin und ein URL-Fragment; Token werden ausschließlich im JSON-Body des entsprechenden POST-Endpunkts übergeben. Neue Links sind pro Konto und Zweck auf einen pro Minute und drei pro Stunde begrenzt. Öffentliche Auth-Endpunkte sind zusätzlich IP-begrenzt. Akzeptierte Registrierungs- und Wiederherstellungsanfragen haben eine einheitliche Mindestantwortzeit. Der Versand erfolgt unabhängig von der HTTP-Antwort; Mailfehler geben keine Informationen über registrierte Adressen preis.
 
 ## Sitzung und Kontext
-- `GET /dashboard`: optionaler Header `X-Zwei-Actor` verhindert Kontoübernahme in einer alten Ansicht. Enthält `me`, `pair` (oder `null`), `workouts`, `activityTotals`, `weights`, `routines`, `dates`, `meals`, `checkins`, `encouragements`.
+- `GET /dashboard`: optionaler Header `X-Zwei-Actor` verhindert Kontoübernahme in einer alten Ansicht. Enthält `me` inklusive `emailVerifiedAt`, `pair` (oder `null`), `workouts`, `activityTotals`, `weights`, `routines`, `dates`, `meals`, `checkins`, `encouragements`.
 - Jeder authentifizierte Schreibzugriff **inklusive Abmelden** und `GET /export` bindet das Konto über `X-Zwei-Actor: <me.id>` sowie die Paarbindung über `X-Zwei-Pair: <pair.id>` oder `none`. Abweichung → 409, keine Mutation.
 - `POST /logout`: `{}`; Sitzung widerrufen.
 - `POST /account/delete`: `{password}`; bestätigte Löschung des eigenen Kontos. Paar auflösen; Partner behält eigene Daten.

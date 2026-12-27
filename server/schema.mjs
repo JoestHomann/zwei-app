@@ -5,6 +5,7 @@ PRAGMA journal_mode=WAL;
 PRAGMA busy_timeout=5000;
 CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS account_tokens (digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, purpose TEXT NOT NULL CHECK(purpose IN ('verify','reset')), issued_at TEXT NOT NULL, expires_at TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS pairs (id TEXT PRIMARY KEY, goal_minutes INTEGER NOT NULL DEFAULT 120, reunion_date TEXT) STRICT;
 CREATE TABLE IF NOT EXISTS members (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, pair_id TEXT NOT NULL REFERENCES pairs(id) ON DELETE CASCADE) STRICT;
 CREATE INDEX IF NOT EXISTS members_pair ON members(pair_id);
@@ -22,11 +23,23 @@ CREATE INDEX IF NOT EXISTS workouts_owner ON workouts(user_id,date);
 CREATE INDEX IF NOT EXISTS workouts_pair ON workouts(pair_id,date);
 CREATE INDEX IF NOT EXISTS weights_owner ON weights(user_id,date);
 CREATE INDEX IF NOT EXISTS sessions_owner ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS account_tokens_owner ON account_tokens(user_id,purpose,issued_at);
+CREATE INDEX IF NOT EXISTS account_tokens_expiry ON account_tokens(expires_at);
 CREATE INDEX IF NOT EXISTS checkins_pair ON checkins(pair_id,date);
 CREATE INDEX IF NOT EXISTS encouraging_pair ON encouragements(pair_id,date);
 CREATE INDEX IF NOT EXISTS dates_pair ON dates(pair_id,date);
 CREATE INDEX IF NOT EXISTS meals_pair ON meals(pair_id,date);
 `);
+  if (
+    !db
+      .prepare("PRAGMA table_info(users)")
+      .all()
+      .some((column) => column.name === "email_verified_at")
+  ) {
+    db.exec(
+      "BEGIN IMMEDIATE; ALTER TABLE users ADD COLUMN email_verified_at TEXT; DELETE FROM sessions; COMMIT;",
+    );
+  }
   if (
     !db
       .prepare("PRAGMA table_info(dates)")

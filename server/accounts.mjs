@@ -1,6 +1,19 @@
 import { randomBytes } from "node:crypto";
 import { fail, validate, text, email } from "./validation.mjs";
 import { sha, salt, hashPassword, matching, now, id } from "./primitives.mjs";
+const tokenPattern = /^[0-9a-f]{64}$/;
+const dummySalt = "11111111111111111111111111111111";
+const validPassword = (password) =>
+  validate(
+    typeof password === "string" &&
+      password.length >= 12 &&
+      password.length <= 128,
+    "Passwort: 12–128 Zeichen",
+  );
+const validLoginPassword = (password) =>
+  validate(typeof password === "string" && password.length <= 128);
+const invalidLink = () =>
+  fail(400, "Link ungültig oder abgelaufen. Bitte fordere einen neuen an.");
 export function accounts({
   one,
   run,
@@ -19,6 +32,50 @@ export function accounts({
     );
     return token;
   };
+  function issueToken(account, purpose) {
+    const time = Date.now();
+    const hourlyCutoff = new Date(time - 3600000).toISOString();
+    const issuedAt = new Date(time).toISOString();
+    // Keep expired tokens through the rate-limit window; older rows can be removed.
+    run(
+      "DELETE FROM account_tokens WHERE expires_at<=? AND issued_at<=?",
+      issuedAt,
+      hourlyCutoff,
+    );
+    const recent = one(
+      "SELECT COUNT(*) AS count,MAX(issued_at) AS latest FROM account_tokens WHERE user_id=? AND purpose=? AND issued_at>?",
+      account.id,
+      purpose,
+      hourlyCutoff,
+    );
+    if (
+      recent.count >= 3 ||
+      (recent.latest && Date.parse(recent.latest) > time - 60000)
+    )
+      return null;
+    const token = randomBytes(32).toString("hex");
+    const expiresAt = new Date(
+      time + (purpose === "verify" ? 86400000 : 1800000),
+    ).toISOString();
+    run(
+      "INSERT INTO account_tokens(digest,user_id,purpose,issued_at,expires_at) VALUES(?,?,?,?,?)",
+      sha(token),
+      account.id,
+      purpose,
+      issuedAt,
+      expiresAt,
+    );
+    return { to: account.email, purpose, token };
+  }
+  function accountForLink(token, purpose) {
+    if (typeof token !== "string" || !tokenPattern.test(token)) return null;
+    return one(
+      "SELECT u.id,u.email,u.salt,u.hash,u.email_verified_at FROM account_tokens t JOIN users u ON u.id=t.user_id WHERE t.digest=? AND t.purpose=? AND t.expires_at>?",
+      sha(token),
+      purpose,
+      now(),
+    );
+  }
   function register(body) {
     if (
       (registrationCode && !matching(body.code, registrationCode)) ||
@@ -28,46 +85,95 @@ export function accounts({
     const name = text(body.name, 80),
       address = email(body.email),
       password = body.password;
-    validate(
-      typeof password === "string" &&
-        password.length >= 12 &&
-        password.length <= 128,
-      "Passwort: 12–128 Zeichen",
-    );
+    validPassword(password);
+    const s = salt();
+    const hash = hashPassword(password, s);
     return transaction(() => {
-      if (one("SELECT id FROM users WHERE email=?", address))
-        fail(409, "Registrierung nicht möglich");
-      const uid = id(),
-        s = salt();
+      if (one("SELECT id FROM users WHERE email=?", address)) return null;
+      const uid = id();
       run(
-        "INSERT INTO users VALUES (?,?,?,?,?)",
+        "INSERT INTO users(id,name,email,salt,hash) VALUES (?,?,?,?,?)",
         uid,
         name,
         address,
         s,
-        hashPassword(password, s),
+        hash,
       );
-      return startSession(uid);
+      return issueToken({ id: uid, email: address }, "verify");
     });
   }
   function login(body) {
     const address = email(body.email),
       password = body.password;
-    validate(typeof password === "string" && password.length <= 128);
+    validLoginPassword(password);
     const account = one("SELECT * FROM users WHERE email=?", address);
-    const hashed = hashPassword(
-      password,
-      account?.salt ?? "11111111111111111111111111111111",
-    );
+    const hashed = hashPassword(password, account?.salt ?? dummySalt);
     if (!account || !matching(hashed, account.hash))
       fail(401, "Anmeldung fehlgeschlagen");
-    return transaction(() => startSession(account.id));
+    return transaction(() =>
+      account.email_verified_at
+        ? { token: startSession(account.id) }
+        : {
+            verificationRequired: true,
+            delivery: issueToken(account, "verify"),
+          },
+    );
+  }
+  function verifyEmail(body) {
+    validLoginPassword(body.password);
+    return transaction(() => {
+      const account = accountForLink(body.token, "verify");
+      const hashed = hashPassword(body.password, account?.salt ?? dummySalt);
+      if (
+        !account ||
+        account.email_verified_at ||
+        !matching(hashed, account.hash)
+      )
+        fail(
+          400,
+          "Link oder Passwort ungültig. Bitte prüfe deine Angaben oder fordere einen neuen Link an.",
+        );
+      run("UPDATE users SET email_verified_at=? WHERE id=?", now(), account.id);
+      run("DELETE FROM account_tokens WHERE user_id=?", account.id);
+      run("DELETE FROM sessions WHERE user_id=?", account.id);
+    });
+  }
+  function requestRecovery(body) {
+    const address = email(body.email);
+    return transaction(() => {
+      const account = one(
+        "SELECT id,email FROM users WHERE email=? AND email_verified_at IS NOT NULL",
+        address,
+      );
+      return account ? issueToken(account, "reset") : null;
+    });
+  }
+  function resetPassword(body) {
+    validPassword(body.password);
+    validate(
+      body.password === body.passwordConfirmation,
+      "Die Passwörter stimmen nicht überein.",
+    );
+    return transaction(() => {
+      const account = accountForLink(body.token, "reset");
+      if (!account?.email_verified_at) invalidLink();
+      const s = salt();
+      run(
+        "UPDATE users SET salt=?,hash=? WHERE id=?",
+        s,
+        hashPassword(body.password, s),
+        account.id,
+      );
+      run("DELETE FROM account_tokens WHERE user_id=?", account.id);
+      run("DELETE FROM sessions WHERE user_id=?", account.id);
+      return { to: account.email, purpose: "password-changed" };
+    });
   }
   function authenticate(token) {
-    if (typeof token !== "string" || !/^[0-9a-f]{64}$/.test(token))
+    if (typeof token !== "string" || !tokenPattern.test(token))
       fail(401, "Bitte anmelden");
     const account = one(
-      "SELECT user_id FROM sessions WHERE digest=? AND expires_at>?",
+      "SELECT s.user_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.digest=? AND s.expires_at>? AND u.email_verified_at IS NOT NULL",
       sha(token),
       now(),
     );
@@ -79,5 +185,13 @@ export function accounts({
       run("DELETE FROM sessions WHERE digest=?", sha(token));
   }
 
-  return { register, login, authenticate, logout };
+  return {
+    register,
+    login,
+    verifyEmail,
+    requestRecovery,
+    resetPassword,
+    authenticate,
+    logout,
+  };
 }

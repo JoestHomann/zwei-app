@@ -69,8 +69,105 @@ const dayCount = (iso) => {
   );
 };
 export function auth(mode, locked = false) {
+  const back = button("Zur Anmeldung", "login-mode", "secondary full");
+  if (mode === "check-email")
+    return (
+      heading(
+        "Dein Konto",
+        "E-Mail bestätigen",
+        "Schau in deinem Postfach nach dem Bestätigungslink.",
+      ) +
+      card(
+        "Ein Schritt fehlt noch",
+        '<p class="subtext">Falls eine neue Bestätigung erforderlich ist, erhältst du eine E-Mail. Öffne den Link und bestätige mit deinem Passwort. Kein Link angekommen? Versuche nach einer Minute erneut, dich mit E-Mail und Passwort anzumelden.</p><div class="actions">' +
+          back +
+          "</div>",
+      )
+    );
+  if (mode === "recover-sent")
+    return (
+      heading(
+        "Dein Konto",
+        "Prüfe dein Postfach",
+        "Falls die Adresse zu einem bestätigten Konto gehört, erhältst du einen Wiederherstellungslink.",
+      ) +
+      card(
+        "Passwort wiederherstellen",
+        '<p class="subtext">Der Link ist 30 Minuten gültig. Prüfe bei Bedarf den Spam-Ordner. Du kannst einen neuen Link anfordern, wenn die E-Mail nicht ankommt.</p><div class="actions">' +
+          button("Erneut anfordern", "recover-mode", "secondary full") +
+          back +
+          "</div>",
+      )
+    );
+  if (mode === "recover")
+    return (
+      heading(
+        "Dein Konto",
+        "Passwort vergessen?",
+        "Gib die bestätigte E-Mail-Adresse deines Kontos ein.",
+      ) +
+      card(
+        "Link anfordern",
+        form(
+          "recover",
+          field(
+            "E-Mail",
+            "email",
+            "email",
+            'required autocomplete="email" maxlength="254"',
+          ) + submit("Wiederherstellungslink anfordern"),
+        ) + `<div class="actions">${back}</div>`,
+      )
+    );
+  if (mode === "verify")
+    return (
+      heading(
+        "Dein Konto",
+        "E-Mail bestätigen",
+        "Bestätige die Adresse mit dem Passwort, das du für dieses Konto gewählt hast.",
+      ) +
+      card(
+        "Bestätigung abschließen",
+        form(
+          "verify-email",
+          field(
+            "Dein Passwort",
+            "password",
+            "password",
+            'required maxlength="128" autocomplete="current-password"',
+          ) + submit("E-Mail-Adresse bestätigen"),
+        ) + `<div class="actions">${back}</div>`,
+      )
+    );
+  if (mode === "reset")
+    return (
+      heading(
+        "Dein Konto",
+        "Neues Passwort",
+        "Wähle ein neues Passwort mit mindestens 12 Zeichen. Bisherige Sitzungen werden danach beendet.",
+      ) +
+      card(
+        "Passwort zurücksetzen",
+        form(
+          "reset-password",
+          field(
+            "Neues Passwort",
+            "password",
+            "password",
+            'required minlength="12" maxlength="128" autocomplete="new-password"',
+          ) +
+            field(
+              "Passwort wiederholen",
+              "passwordConfirmation",
+              "password",
+              'required minlength="12" maxlength="128" autocomplete="new-password"',
+            ) +
+            submit("Neues Passwort speichern"),
+        ) + `<div class="actions">${back}</div>`,
+      )
+    );
   const signup = mode === "signup";
-  return `<div class="auth-intro"><section class="card hero"><p class="eyebrow">Euer gemeinsamer Weg</p><h1>Zwei Städte.<br>Ein Team.</h1><p class="subtext">Bewegt euch zusammen, unterstützt einander und bleibt auf eurem eigenen Weg. Ohne Vergleiche, ohne Druck.</p></section><div class="auth-options">${button("Anmelden", "login-mode", signup ? "secondary" : "primary")}${button("Registrieren", "signup-mode", signup ? "primary" : "secondary")}</div>${card(signup ? "Dein Konto erstellen" : "Willkommen zurück", form(signup ? "register" : "login", (signup ? field("Dein Name", "name", "text", 'required maxlength="60" autocomplete="given-name"') : "") + field("E-Mail", "email", "email", 'required autocomplete="email"') + field("Passwort", "password", "password", `required minlength="${signup ? "12" : "1"}" maxlength="128" autocomplete="${signup ? "new-password" : "current-password"}"`) + (signup ? field("Zugangs-Code (falls erforderlich)", "code", "text", 'autocomplete="off"') : "") + submit(signup ? "Konto erstellen" : "Anmelden")) + `<p class="note">${locked ? "Die vorherige Ansicht wurde gesperrt. Bitte melde dich erneut an." : "Jede Person hat ein eigenes Konto. Gewichtsangaben bleiben privat."}</p>`)}</div>`;
+  return `<div class="auth-intro"><section class="card hero"><p class="eyebrow">Euer gemeinsamer Weg</p><h1>Zwei Städte.<br>Ein Team.</h1><p class="subtext">Bewegt euch zusammen, unterstützt einander und bleibt auf eurem eigenen Weg. Ohne Vergleiche, ohne Druck.</p></section><div class="auth-options">${button("Anmelden", "login-mode", signup ? "secondary" : "primary")}${button("Registrieren", "signup-mode", signup ? "primary" : "secondary")}</div>${card(signup ? "Dein Konto erstellen" : "Willkommen zurück", form(signup ? "register" : "login", (signup ? field("Dein Name", "name", "text", 'required maxlength="60" autocomplete="given-name"') : "") + field("E-Mail", "email", "email", 'required autocomplete="email" maxlength="254"') + field("Passwort", "password", "password", `required minlength="${signup ? "12" : "1"}" maxlength="128" autocomplete="${signup ? "new-password" : "current-password"}"`) + (signup ? field("Zugangs-Code (falls erforderlich)", "code", "text", 'autocomplete="off"') : "") + submit(signup ? "Konto erstellen" : "Anmelden")) + (signup ? '<p class="note">Bestätige deine E-Mail-Adresse, bevor du dich anmeldest.</p>' : `<div class="actions">${button("Passwort vergessen?", "recover-mode", "secondary full")}</div>`) + `<p class="note">${locked ? "Die vorherige Ansicht wurde gesperrt. Bitte melde dich erneut an." : "Jede Person hat ein eigenes Konto. Gewichtsangaben bleiben privat."}</p>`)}</div>`;
 }
 export function nav(active) {
   const tabs = [
@@ -632,7 +729,7 @@ export function profile(d) {
     ) +
     card(
       "Dein Profil",
-      `<p class="subtext">${e(d.me.email)}</p>` +
+      `<p class="subtext">${e(d.me.email)} ${d.me.emailVerifiedAt ? pill("Bestätigt") : ""}</p>` +
         form(
           "profile",
           field(
