@@ -19,6 +19,7 @@ import { sha, hashPassword, matching, now, id } from "./primitives.mjs";
 import { accounts } from "./accounts.mjs";
 import { migrateBase } from "./schema.mjs";
 import { migrateTracks, parseTrack } from "./tracks.mjs";
+import { foodStore, migrateFoods } from "./foods.mjs";
 export { HttpError } from "./validation.mjs";
 
 export function openStore(
@@ -33,6 +34,7 @@ export function openStore(
   migrateHabits(db);
   migrateJourney(db);
   migrateTracks(db);
+  migrateFoods(db);
   const journey = journeyStore({ one, run });
   const habitStore = habits({ query, one, run });
   const transaction = (action) => {
@@ -84,6 +86,7 @@ export function openStore(
     );
     return rowId;
   };
+  const foods = foodStore({ query, one, run, createOnce });
   const user = (value) => {
     const row = one(
       `SELECT u.id,u.name,u.email,u.email_verified_at AS emailVerifiedAt,
@@ -200,6 +203,7 @@ export function openStore(
       workouts: workoutRows(uid, pairId),
       activityTotals: activityTotals(uid, pairId),
       weights: weightRows(uid),
+      foods: foods.list(uid),
       routines: habitStore.routineRows(uid, pairId),
       dates: getDates(pairId),
       meals: query(
@@ -495,6 +499,10 @@ export function openStore(
           ).changes
         )
           fail(404, "Entry not found");
+      } else if (path === "/api/foods" && verb === "POST") {
+        foods.save(uid, b);
+      } else if (path.startsWith("/api/foods/") && verb === "DELETE") {
+        foods.remove(uid, path.split("/").at(-1));
       } else if (path === "/api/checkins" && verb === "POST") {
         run(
           "INSERT INTO checkins VALUES(?,?,?,?,?) ON CONFLICT(pair_id,user_id,date) DO UPDATE SET mood=excluded.mood",
@@ -725,6 +733,7 @@ export function openStore(
         "SELECT id,grams/1000.0 AS kg,date FROM weights WHERE user_id=?",
         uid,
       ),
+      foods: foods.list(uid),
       checkins: query("SELECT mood,date FROM checkins WHERE user_id=?", uid),
       encouragements: query(
         "SELECT text,date FROM encouragements WHERE user_id=?",

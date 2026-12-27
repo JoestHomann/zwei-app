@@ -36,6 +36,14 @@ Web apps receive no positions while the screen is locked. The app keeps the scre
 
 A route can reveal where someone lives. It is stored separately from the workout, returned only to its owner and included in their export. Sharing an activity shares its type, time and distance. Map images are requested by the server, so OpenStreetMap sees the map section but not the person's IP address or account. The server follows the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/), which suits a private app with two users. A larger audience needs a commercial or self-hosted map service.
 
+## Products and barcodes
+
+Products come from Open Food Facts. Its older search on `world.openfoodfacts.org` answers anonymous requests with an error page when it is busy, which broke the first version of the finder. ZWEI therefore searches through `search.openfoodfacts.org` and uses the older service only to look up a single barcode, with the search as fallback. Results are limited to products sold in Germany. Store information is free text entered by the community, so a store filter asks for all common spellings and the store's own brands.
+
+Barcodes are read on the device. Safari offers no barcode reader, so `web/vendor/barcode.mjs` contains the EAN part of `@zxing/library` (Apache-2.0). It is the only third-party code sent to browsers, is loaded when the scanner opens, and is rebuilt with `npm run vendor` from `scripts/vendor/barcode.mjs`. Camera pictures never leave the device.
+
+Saved products belong to one account and are not shared. The meal calculation itself stays in memory.
+
 ## Profile and planning preferences
 
 Account setup is optional and its completion state is stored with the account. A planning time zone remains private until its owner explicitly shares it with their current pair. The sharing reference is cleared on disconnect and never carries over to another pair. Workout dates retain their canonical UTC instant, with device and shared partner time zones applied only for display. Display preferences store two non-sensitive readability flags locally on the device. Private weight records are stored in integer grams, with a transactional migration of the legacy kilogram column and an unchanged kilogram API.
