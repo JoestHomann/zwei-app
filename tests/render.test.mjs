@@ -46,6 +46,50 @@ test("paired view defaults workout sharing off and never renders another weight"
   assert.match(together(paired), /Gemeinsame Tage diese Woche/);
   assert.match(activity(paired), /Gewicht · nur für dich/);
 });
+test("weekly goal displays actual percentages and a partner's explicitly shared target", () => {
+  const date = localDay();
+  const paired = {
+    ...d,
+    me: {
+      ...d.me,
+      personalGoalMinutes: 20,
+      personalGoalShared: true,
+      weightGoalKg: 84.5,
+    },
+    pair: {
+      id: "p",
+      partner: { id: "b", name: "B", sharedGoalMinutes: null },
+      goalMinutes: 10,
+    },
+    workouts: [
+      { ownerId: "a", kind: "Laufen", minutes: 30, date, shared: false },
+      { ownerId: "b", kind: "Laufen", minutes: 25, date, shared: true },
+    ],
+  };
+  const home = today(paired);
+  assert.match(home, /250 %/);
+  assert.match(home, /150 %/);
+  assert.match(home, /aria-valuenow="100"/);
+  assert.match(home, /aria-valuetext="25 von 10 Min\. \(250 %\)"/);
+  assert.doesNotMatch(home, /Geteiltes Ziel/);
+  assert.match(
+    today({
+      ...paired,
+      pair: {
+        ...paired.pair,
+        partner: { ...paired.pair.partner, sharedGoalMinutes: 20 },
+      },
+    }),
+    /Geteiltes Ziel 20 Min\. · 125 %/,
+  );
+  assert.match(
+    today({ ...paired, pair: { ...paired.pair, goalMinutes: null } }),
+    /Kein Ziel/,
+  );
+  assert.match(profile(paired), /name="shared" checked/);
+  assert.match(profile(paired), /name="kg"[^>]+value="84\.5"/);
+  assert.doesNotMatch(together(paired), /84[,.]5 kg/);
+});
 test("workout history filters and prefills only the account owner's editable entries", () => {
   const date = localDay();
   const history = {

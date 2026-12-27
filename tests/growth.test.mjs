@@ -118,3 +118,72 @@ test("habit and revision migrations preserve pre-existing data on reopening", ()
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("legacy personal and team goals survive migration without being shared", () => {
+  const dir = mkdtempSync(join(tmpdir(), "zwei-goal-migration-"));
+  const path = join(dir, "migration.sqlite");
+  let store = openStore(path);
+  let db;
+  try {
+    const register = (name) =>
+      store.authenticate(
+        store.register({
+          name,
+          email: `${name}@example.invalid`,
+          password: "test-password-123",
+        }),
+      );
+    const a = register("A");
+    const b = register("B");
+    const invite = store.mutate(a, a, "none", "/api/pair/invite", "POST", {});
+    store.mutate(b, b, "none", "/api/pair/join", "POST", { code: invite.code });
+    const pair = store.dashboard(a).pair.id;
+    store.mutate(a, a, pair, "/api/personal-goal", "POST", { minutes: 90 });
+    store.mutate(a, a, pair, "/api/pair/goal", "POST", {
+      goalMinutes: 210,
+      reunionDate: null,
+    });
+    store.close();
+    store = null;
+    db = new DatabaseSync(path);
+    db.exec(`
+      ALTER TABLE personal_goals DROP COLUMN pair_id;
+      ALTER TABLE personal_goals DROP COLUMN weight_goal_grams;
+      ALTER TABLE pairs DROP COLUMN goal_enabled;
+      ALTER TABLE pairs DROP COLUMN goal_updated_at;
+    `);
+    db.close();
+    db = null;
+    store = openStore(path);
+    const before = store.dashboard(a);
+    assert.equal(before.me.personalGoalMinutes, 90);
+    assert.equal(before.me.personalGoalShared, false);
+    assert.equal(before.me.weightGoalKg, null);
+    assert.equal(before.pair.goalMinutes, 210);
+    assert.equal(before.pair.goalUpdatedAt, null);
+    assert.equal(store.dashboard(b).pair.partner.sharedGoalMinutes, null);
+    store.mutate(a, a, pair, "/api/personal-goal", "POST", {
+      minutes: 90,
+      shared: true,
+    });
+    store.mutate(a, a, pair, "/api/weight-goal", "POST", { kg: 84.123 });
+    store.close();
+    store = null;
+    db = new DatabaseSync(path);
+    assert.equal(
+      db
+        .prepare("SELECT weight_goal_grams FROM personal_goals WHERE user_id=?")
+        .get(a).weight_goal_grams,
+      84123,
+    );
+    db.close();
+    db = null;
+    store = openStore(path);
+    assert.equal(store.dashboard(a).me.weightGoalKg, 84.123);
+    assert.equal(store.dashboard(b).pair.partner.sharedGoalMinutes, 90);
+  } finally {
+    db?.close();
+    store?.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

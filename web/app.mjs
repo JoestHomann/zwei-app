@@ -344,6 +344,18 @@ main.addEventListener("submit", async (event) => {
         body: { kg: Number(v.kg), date: v.date },
         success: "Privater Gewichtseintrag gespeichert.",
       });
+    case "profile":
+      return mutate("/profile", {
+        body: { name: v.name },
+        success: "Anzeigename gespeichert.",
+      });
+    case "weight-goal":
+      return mutate("/weight-goal", {
+        body: { kg: v.kg ? Number(v.kg) : null },
+        success: v.kg
+          ? "Privates Gewichtsziel gespeichert."
+          : "Gewichtsziel entfernt.",
+      });
     case "account-delete":
       if (confirm("Dein Konto und alle eigenen Daten unwiderruflich löschen?"))
         return mutate("/account/delete", {
@@ -359,7 +371,7 @@ main.addEventListener("submit", async (event) => {
     case "goal":
       return mutate("/pair/goal", {
         body: {
-          goalMinutes: Number(v.goalMinutes),
+          goalMinutes: v.goalMinutes ? Number(v.goalMinutes) : null,
           reunionDate: v.reunionDate || null,
           goalDays: v.goalDays ? Number(v.goalDays) : null,
         },
@@ -373,7 +385,17 @@ main.addEventListener("submit", async (event) => {
       });
     case "personal-goal":
       return mutate("/personal-goal", {
-        body: { minutes: v.minutes ? Number(v.minutes) : null },
+        body: {
+          minutes: v.minutes ? Number(v.minutes) : null,
+          shared: v.shared === "on",
+          expected: {
+            minutes: data.me.personalGoalMinutes ?? null,
+            shared: Boolean(data.me.personalGoalShared),
+          },
+        },
+        success: v.minutes
+          ? "Persönliches Ziel gespeichert."
+          : "Persönliches Ziel entfernt.",
       });
     case "checkin":
       return mutate("/checkins", {

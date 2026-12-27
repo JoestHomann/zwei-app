@@ -117,24 +117,33 @@ export function openStore(
     }));
   function dashboard(uid) {
     const pairId = getPair(uid);
+    const partner = pairId
+      ? one(
+          "SELECT u.id,u.name FROM users u JOIN members m ON m.user_id=u.id WHERE m.pair_id=? AND u.id<>?",
+          pairId,
+          uid,
+        )
+      : null;
     const pair = pairId
       ? {
           ...one(
-            "SELECT id,goal_minutes AS goalMinutes,reunion_date AS reunionDate FROM pairs WHERE id=?",
+            "SELECT id,CASE WHEN goal_enabled=1 THEN goal_minutes END AS goalMinutes,reunion_date AS reunionDate,goal_updated_at AS goalUpdatedAt FROM pairs WHERE id=?",
             pairId,
           ),
           journey: journey.get(pairId),
           goalDays: habitStore.dayGoal(pairId),
           connectedDays: habitStore.connectedDays(pairId),
-          partner: one(
-            "SELECT u.id,u.name FROM users u JOIN members m ON m.user_id=u.id WHERE m.pair_id=? AND u.id<>?",
-            pairId,
-            uid,
-          ),
+          partner: {
+            ...partner,
+            sharedGoalMinutes: habitStore.sharedPersonalGoal(
+              partner.id,
+              pairId,
+            ),
+          },
         }
       : null;
     return {
-      me: { ...user(uid), personalGoalMinutes: habitStore.personalGoal(uid) },
+      me: { ...user(uid), ...habitStore.personalGoals(uid) },
       pair,
       workouts: workoutRows(uid, pairId),
       activityTotals: activityTotals(uid, pairId),
@@ -179,7 +188,9 @@ export function openStore(
     return transaction(() => {
       const pairId = ensureContext(uid, actor, pairHeader);
       let result = { ok: true };
-      if (path === "/api/account/delete" && verb === "POST") {
+      if (path === "/api/profile" && verb === "POST") {
+        run("UPDATE users SET name=? WHERE id=?", text(b.name, 80), uid);
+      } else if (path === "/api/account/delete" && verb === "POST") {
         validate(typeof b.password === "string" && b.password.length <= 128);
         const account = one("SELECT salt,hash FROM users WHERE id=?", uid);
         if (
@@ -207,7 +218,7 @@ export function openStore(
         if (!invite || invite.user_id === uid || getPair(invite.user_id))
           fail(409, "Einladung ungültig oder abgelaufen");
         const pid = id();
-        run("INSERT INTO pairs(id) VALUES(?)", pid);
+        run("INSERT INTO pairs(id,goal_enabled) VALUES(?,0)", pid);
         run(
           "INSERT INTO members VALUES(?,?),(?,?)",
           uid,
@@ -219,15 +230,18 @@ export function openStore(
       } else if (path === "/api/pair/disconnect" && verb === "POST") {
         run("DELETE FROM pairs WHERE id=?", requirePair(pairId));
       } else if (path === "/api/pair/goal" && verb === "POST") {
-        const minutes = number(b.goalMinutes, 1, 10080),
+        const minutes =
+            b.goalMinutes === null ? null : number(b.goalMinutes, 1, 10080),
           reunion =
             b.reunionDate == null || b.reunionDate === ""
               ? null
               : day(b.reunionDate);
         run(
-          "UPDATE pairs SET goal_minutes=?,reunion_date=? WHERE id=?",
+          "UPDATE pairs SET goal_minutes=COALESCE(?,goal_minutes),goal_enabled=?,reunion_date=?,goal_updated_at=? WHERE id=?",
           minutes,
+          minutes == null ? 0 : 1,
           reunion,
+          now(),
           requirePair(pairId),
         );
         if (Object.hasOwn(b, "goalDays"))
@@ -245,10 +259,34 @@ export function openStore(
           target,
         );
       } else if (path === "/api/personal-goal" && verb === "POST") {
+        validate(!Object.hasOwn(b, "shared") || typeof b.shared === "boolean");
+        if (Object.hasOwn(b, "expected")) {
+          validate(
+            b.expected &&
+              (b.expected.minutes === null ||
+                typeof b.expected.minutes === "number") &&
+              typeof b.expected.shared === "boolean",
+          );
+          const current = habitStore.personalGoals(uid);
+          if (
+            current.personalGoalMinutes !== b.expected.minutes ||
+            current.personalGoalShared !== b.expected.shared
+          )
+            fail(409, "Persönliches Ziel wurde geändert. Bitte neu laden.");
+        }
+        const minutes = b.minutes == null ? null : number(b.minutes, 1, 10080);
         habitStore.setPersonalGoal(
           uid,
-          b.minutes == null ? null : number(b.minutes, 1, 10080),
+          minutes,
+          minutes != null && b.shared === true ? requirePair(pairId) : null,
         );
+      } else if (path === "/api/weight-goal" && verb === "POST") {
+        validate(Object.hasOwn(b, "kg"));
+        const grams =
+          b.kg === null
+            ? null
+            : Math.round(number(b.kg, 20, 500, false) * 1000);
+        habitStore.setWeightGoal(uid, grams);
       } else if (path === "/api/routines" && verb === "POST") {
         validate(
           routineKinds.includes(b.kind) &&

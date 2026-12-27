@@ -6,6 +6,7 @@ import {
   activityTrend,
   localDay,
   percent,
+  goalPercentage,
   safeTab,
 } from "./domain.mjs";
 test("untrusted display text is escaped", () =>
@@ -32,6 +33,7 @@ test("only explicitly shared workouts enter couple goal", () => {
 });
 test("percent bounded and safe routes", () => {
   assert.equal(percent(200, 100), 100);
+  assert.equal(goalPercentage(200, 100), 200);
   assert.equal(percent(2, 0), 0);
   assert.equal(safeTab("#x"), "today");
   assert.equal(localDay(new Date(2026, 11, 27)), "2026-12-27");

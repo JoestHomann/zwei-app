@@ -23,8 +23,9 @@ ZWEI ist in diesem Paket eine installierbare Progressive Web App mit echter serv
 - Vier mobile Bereiche: Heute, Aktivität, Zusammen, Profil.
 - Persönliches Trainingstagebuch mit Bearbeitung und Filtern für die aktuelle Woche sowie private/geteilte Einträge. Optionale private Gewichtsaufzeichnungen.
 - Zwei separate Konten, Einladung über zeitlich begrenzten, einmaligen Code und Trennung der Paarverbindung.
-- Gemeinsame Bewegungszeit, flexibles Wochenziel, gemeinsame Tage und Wiedersehens-Countdown. Symbolischer Weg zum Wiedersehen, nur bewusst freigegebene Minuten zählen.
-- Kleine tägliche Routinen: Bewegung, bewusst essen, Erholung, mit freiwilliger separater Freigabe und privatem persönlichen Bewegungsziel.
+- Gemeinsame Bewegungszeit, freiwilliges gemeinsames Wochenziel, gemeinsame Tage und Wiedersehens-Countdown. Symbolischer Weg zum Wiedersehen, nur bewusst freigegebene Minuten zählen.
+- Kleine tägliche Routinen: Bewegung, bewusst essen, Erholung, mit freiwilliger separater Freigabe. Persönliches Wochenziel mit optionaler Freigabe des Zielwerts; private Bewegungsminuten bleiben privat.
+- Freiwilliges, ausschließlich privates Gewichtsziel und bearbeitbarer Anzeigename im Profil.
 - Sport-Dates mit Vorlagen, Vorschlag/erneuter Bestätigung nach Änderung, Bereitschaftssignal, getrenntem Abschluss, lokalem Timer und Kalenderdatei.
 - Koch-Dates mit Rezept-/Einkaufsnotiz sowie separaten Teilnahmezuständen.
 - Gemeinsame Check-ins und positive unterstützende Botschaften.

@@ -112,6 +112,20 @@ test("actual HTTP couple flows and privacy", async (t) => {
   const da = await a.dashboard(),
     db = await b.dashboard();
   assert.equal(da.pair.partner.id, db.me.id);
+  assert.equal(da.pair.goalMinutes, null);
+  assert.equal(da.pair.goalUpdatedAt, null);
+  assert.equal(
+    (await c.request("/api/personal-goal", { minutes: 45, shared: true }))
+      .status,
+    409,
+  );
+  assert.equal((await a.request("/api/profile", { name: "   " })).status, 400);
+  assert.equal(
+    (await a.request("/api/profile", { name: " A Neu " })).status,
+    200,
+  );
+  assert.equal((await a.dashboard()).me.name, "A Neu");
+  assert.equal((await b.dashboard()).pair.partner.name, "A Neu");
   for (const [shared, minutes] of [
     [true, 30],
     [false, 20],
@@ -133,6 +147,86 @@ test("actual HTTP couple flows and privacy", async (t) => {
     (await a.request("/api/personal-goal", { minutes: 90 })).status,
     200,
   );
+  assert.equal((await b.dashboard()).pair.partner.sharedGoalMinutes, null);
+  assert.equal(
+    (await a.request("/api/weight-goal", { kg: 84.123 })).status,
+    200,
+  );
+  assert.equal((await a.dashboard()).me.weightGoalKg, 84.123);
+  assert.equal(
+    (await a.request("/api/weight-goal", { kg: "84.123" })).status,
+    400,
+  );
+  assert.equal((await a.request("/api/weight-goal", { kg: null })).status, 200);
+  assert.equal((await a.dashboard()).me.weightGoalKg, null);
+  assert.equal((await a.request("/api/weight-goal", { kg: 84.5 })).status, 200);
+  assert.equal(
+    (
+      await a.request("/api/personal-goal", {
+        minutes: 90,
+        shared: true,
+        expected: { minutes: 90, shared: false },
+      })
+    ).status,
+    200,
+  );
+  const sharedGoalView = await b.dashboard();
+  assert.equal(sharedGoalView.pair.partner.sharedGoalMinutes, 90);
+  assert.equal(sharedGoalView.me.personalGoalMinutes, null);
+  assert.equal(sharedGoalView.me.weightGoalKg, null);
+  assert.equal(
+    Object.hasOwn(sharedGoalView.pair.partner, "weightGoalKg"),
+    false,
+  );
+  assert.equal(
+    sharedGoalView.activityTotals.reduce((sum, w) => sum + w.minutes, 0),
+    30,
+  );
+  assert.equal(
+    (await a.request("/api/personal-goal", { minutes: 90, shared: false }))
+      .status,
+    200,
+  );
+  assert.equal((await b.dashboard()).pair.partner.sharedGoalMinutes, null);
+  assert.equal(
+    (
+      await a.request("/api/personal-goal", {
+        minutes: 100,
+        shared: true,
+        expected: { minutes: 90, shared: true },
+      })
+    ).status,
+    409,
+  );
+  assert.equal(
+    (await a.request("/api/personal-goal", { minutes: null, shared: true }))
+      .status,
+    200,
+  );
+  assert.equal((await a.dashboard()).me.personalGoalShared, false);
+  assert.equal(
+    (await a.request("/api/personal-goal", { minutes: 90, shared: true }))
+      .status,
+    200,
+  );
+  assert.equal((await a.dashboard()).me.weightGoalKg, 84.5);
+  assert.equal(
+    (await b.request("/api/pair/goal", { goalMinutes: 150, reunionDate: null }))
+      .status,
+    200,
+  );
+  assert.equal((await a.dashboard()).pair.goalMinutes, 150);
+  assert.equal(
+    (
+      await b.request("/api/pair/goal", {
+        goalMinutes: null,
+        reunionDate: null,
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await a.dashboard()).pair.goalMinutes, null);
+  assert.ok((await a.dashboard()).pair.goalUpdatedAt);
   assert.equal(
     (
       await a.request("/api/pair/goal", {
@@ -470,6 +564,10 @@ test("actual HTTP couple flows and privacy", async (t) => {
   const own = await a.request("/api/export");
   assert.equal(own.data.weights.length, 1);
   assert.equal(own.data.workouts.length, 2);
+  assert.equal(own.data.weightGoalKg, 84.5);
+  assert.equal(own.data.personalGoalMinutes, 90);
+  assert.equal(own.data.personalGoalShared, true);
+  assert.equal((await b.request("/api/export")).data.weightGoalKg, null);
   assert.equal((await a.request("/api/pair/disconnect", {})).status, 200);
   assert.equal(
     (await b.request("/api/encouragements", { text: "Hi" })).status,
@@ -483,6 +581,10 @@ test("actual HTTP couple flows and privacy", async (t) => {
     true,
   );
   assert.equal((await a.dashboard()).weights.length, 1);
+  const unlinked = await a.dashboard();
+  assert.equal(unlinked.me.personalGoalMinutes, 90);
+  assert.equal(unlinked.me.personalGoalShared, false);
+  assert.equal(unlinked.me.weightGoalKg, 84.5);
   assert.equal(
     (
       await a.request("/api/weights", { kg: 90, date }, "POST", {
@@ -500,6 +602,8 @@ test("actual HTTP couple flows and privacy", async (t) => {
   assert.equal((await c.dashboard()).routines.length, 0);
   assert.equal((await c.dashboard()).pair.journey, null);
   assert.equal((await c.dashboard()).pair.connectedDays.length, 0);
+  assert.equal((await c.dashboard()).pair.partner.sharedGoalMinutes, null);
+  assert.equal((await c.dashboard()).pair.goalMinutes, null);
   await a.dashboard();
   assert.equal(
     (await a.request("/api/account/delete", { password: "wrong" })).status,

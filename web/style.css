@@ -587,6 +587,7 @@ summary {
   }
   .grid {
     gap: 7px;
+    grid-template-columns: 1fr;
   }
   .date-grid {
     grid-template-columns: 1fr;
