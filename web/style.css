@@ -650,10 +650,6 @@ textarea {
 .list + .actions {
   margin-top: 16px;
 }
-[data-nutrition-custom]:not([hidden]) {
-  display: grid;
-  gap: 16px;
-}
 .card .form-heading {
   margin: 24px 0 4px;
   padding-top: 20px;
@@ -1227,7 +1223,8 @@ details.card {
 .is-recording {
   overflow: hidden;
 }
-#recorder {
+#recorder,
+#scanner {
   position: fixed;
   inset: 0;
   z-index: 20;
@@ -1340,4 +1337,112 @@ details.card {
   color: var(--text);
   font-size: 0.75rem;
   border-top-left-radius: var(--radius-control);
+}
+
+/* Nutrition */
+.tabs {
+  display: flex;
+  gap: 20px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.tabs button {
+  min-width: 0;
+  padding-inline: 2px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+}
+.tabs button[aria-pressed="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+.card > .subtext + .full,
+.card > .full + .form,
+.card > .full + details {
+  margin-top: 16px;
+}
+.split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  gap: 12px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.chips button {
+  min-height: 44px;
+  padding-block: 8px;
+  font-size: 0.875rem;
+}
+.search-status {
+  margin-block: 16px 0;
+  font-weight: 600;
+}
+.search-status:empty {
+  display: none;
+}
+.product-facts {
+  margin-block: 6px 0;
+}
+.row > .metric {
+  flex: 0 0 auto;
+}
+.list .actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 8px;
+}
+
+/* Product scanner */
+.scanner-content {
+  display: grid;
+  gap: 14px;
+  max-width: 560px;
+  margin: 0 auto;
+}
+.scanner-content h1 {
+  margin: 0;
+  font: 700 2rem/1.1 var(--display);
+}
+.scanner-content p {
+  margin: 0;
+}
+.scanner-view {
+  position: relative;
+  overflow: hidden;
+  height: min(46vh, 420px);
+  border-radius: var(--radius);
+  background: var(--sunken);
+}
+.scanner-view video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.scanner-frame {
+  position: absolute;
+  inset: 30% 10%;
+  border: 3px solid var(--accent);
+  border-radius: var(--radius-control);
+}
+.scanner-photo {
+  position: relative;
+}
+.scanner-photo input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+}
+.scanner-photo:focus-within {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
 }

@@ -31,7 +31,10 @@ Verification and recovery tokens use 256 bits of randomness and SQLite stores on
 
 ## Personal content
 
-- `GET /nutrition/products?store=aldi&category=yogurts`: authenticated product lookup through Open Food Facts, limited to supported retailers and categories. Results contain reported product names, brands, Nutri-Score and available per-100-g nutrition data. Searches transmit only retailer and category, and results are cached for one hour. No ingredient amounts or personal nutrition data are stored or shared.
+- `GET /nutrition/products?q=skyr&store=lidl`: authenticated search for products sold in Germany through Open Food Facts. `q` needs at least two letters; `store` is optional (`aldi`, `lidl`, `rewe`, `edeka`, `kaufland`, `penny`, `netto`, `dm`, `rossmann`). Returns up to 20 products with name, brand, Nutri-Score and values per 100 g; unknown values are `null`.
+- `GET /nutrition/products/:barcode`: `{product}` for 8 to 14 digits, or `{product:null}` when unknown. Only the search text, store or barcode leaves the server, never the account. Answers are cached for a day and reused during an outage.
+- `POST /foods`: saves a product for the signed-in account: `{name,energy,code?,brand?,protein?,sugar?,saturated?,salt?,grade?}` per 100 g. A known barcode updates the saved product. Up to 1000 products, listed as `foods` in the dashboard and export, never shared.
+- `DELETE /foods/:id`: removes an own saved product.
 
 - `POST /profile`: `{name}` updates the current account's display name (1–80 characters after trimming). A connected partner sees the name on the dashboard.
 - `POST /profile/setup`: `{completed: boolean}` finishes or reopens the optional first-run setup. New accounts start with `me.setupComplete: false`; pre-existing accounts default to complete.
