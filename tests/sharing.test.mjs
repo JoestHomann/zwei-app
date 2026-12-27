@@ -106,6 +106,39 @@ test("a private meal stays private and a repeated save creates one entry", (t) =
   refused(() => a.send("/meal-posts", meal({ id, title: "Other" })), 409);
 });
 
+test("an activity photo follows its activity", (t) => {
+  const { a, b, c } = setup(t);
+  a.send("/workouts", { kind: "Run", minutes: 30, date: day, shared: false });
+  const { id } = a.view().workouts[0];
+  const path = `/workouts/${id}/photo`;
+  const photoId = () => a.view().workouts[0].photoId;
+  assert.equal(photoId(), null);
+  a.send(path, { photo });
+  const first = photoId();
+  assert.deepEqual(Buffer.from(a.photo(first)), jpeg);
+  refused(() => b.photo(first), 404);
+  a.send("/workouts/" + id, { shared: true });
+  assert.equal(b.view().workouts[0].photoId, first);
+  assert.ok(b.photo(first));
+  refused(() => c.photo(first), 404);
+  refused(() => b.send(path, { photo: null }), 404);
+  refused(() => a.send(path, {}), 400);
+  refused(() => a.send(path, { photo: "https://example.test/x.jpg" }), 400);
+  assert.equal(a.export().workouts[0].photoId, first);
+
+  a.send(path, { photo });
+  refused(() => a.photo(first), 404);
+  a.send(path, { photo: null });
+  assert.equal(photoId(), null);
+
+  a.send(path, { photo });
+  const last = photoId();
+  a.send("/pair/disconnect");
+  refused(() => b.photo(last), 404);
+  refused(() => b.send("/workouts/" + id, {}, "DELETE"), 404);
+  a.send("/workouts/" + id, {}, "DELETE");
+  refused(() => a.photo(last), 404);
+});
 test("invalid meals and photos are refused", (t) => {
   const { a, c } = setup(t);
   const png =

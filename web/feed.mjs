@@ -56,6 +56,7 @@ export function mealContent(post) {
 const content = {
   meal: mealContent,
   workout: (w) =>
+    photoFrame(w.photoId, w.kind) +
     `<div class="row"><div><strong class="list-title">${e(w.kind)}</strong>${w.meters ? `<div class="small">${formatKm(w.meters)} km</div>` : ""}</div><span class="metric">${e(w.minutes)} <small>min</small></span></div>`,
   goal: (result) =>
     `<div class="row"><strong class="list-title">${goalNames[result.kind]}</strong><span class="tag success">✓ Reached</span></div>`,

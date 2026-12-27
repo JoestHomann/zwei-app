@@ -3,6 +3,7 @@ import { id } from "./primitives.mjs";
 
 // Length of a JPEG data URL, about 1.1 MB of image data.
 export const maxPhotoLength = 1500000;
+export const workoutPhotoPath = /^\/api\/workouts\/([\w-]{1,80})\/photo$/;
 
 export function migratePhotos(db) {
   db.exec(`
@@ -12,6 +13,11 @@ CREATE TABLE IF NOT EXISTS photos (
   data BLOB NOT NULL
 ) STRICT;
 CREATE INDEX IF NOT EXISTS photos_owner ON photos(user_id);
+CREATE TABLE IF NOT EXISTS workout_photos (
+  workout_id TEXT PRIMARY KEY REFERENCES workouts(id) ON DELETE CASCADE,
+  photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX IF NOT EXISTS workout_photos_photo ON workout_photos(photo_id);
 `);
 }
 
@@ -41,21 +47,42 @@ export function parsePhoto(image) {
 // A photo has no sharing state of its own. It is visible to a partner exactly as long
 // as an entry that uses it is shared with the current pair.
 export function photoStore({ one, run }) {
+  const add = (uid, data) => {
+    const photoId = id();
+    run("INSERT INTO photos VALUES(?,?,?)", photoId, uid, data);
+    return photoId;
+  };
   return {
-    add(uid, data) {
-      const photoId = id();
-      run("INSERT INTO photos VALUES(?,?,?)", photoId, uid, data);
-      return photoId;
-    },
+    add,
     remove(uid, photoId) {
       run("DELETE FROM photos WHERE id=? AND user_id=?", photoId, uid);
+    },
+    // Replaces the photo of an own activity. Without data it is only removed.
+    setForWorkout(uid, workoutId, data) {
+      if (
+        !one("SELECT id FROM workouts WHERE id=? AND user_id=?", workoutId, uid)
+      )
+        fail(404, "Entry not found");
+      run(
+        "DELETE FROM photos WHERE id IN (SELECT photo_id FROM workout_photos WHERE workout_id=?)",
+        workoutId,
+      );
+      if (data)
+        run(
+          "INSERT INTO workout_photos VALUES(?,?)",
+          workoutId,
+          add(uid, data),
+        );
     },
     read(uid, pairId, photoId) {
       const row = one(
         `SELECT data FROM photos WHERE id=? AND (user_id=? OR EXISTS(
-           SELECT 1 FROM meal_posts WHERE photo_id=photos.id AND pair_id=?))`,
+           SELECT 1 FROM meal_posts WHERE photo_id=photos.id AND pair_id=?) OR EXISTS(
+           SELECT 1 FROM workout_photos JOIN workouts ON workouts.id=workout_id
+           WHERE photo_id=photos.id AND pair_id=?))`,
         photoId,
         uid,
+        pairId,
         pairId,
       );
       if (!row) fail(404, "Photo not found");
