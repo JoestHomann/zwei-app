@@ -20,7 +20,8 @@ ZWEI is an installable Progressive Web App with persistent server-side storage. 
 
 ## Features
 
-- Four mobile tabs: Today, Activity, Together, and Profile.
+- Five mobile tabs: Today, Activity, Nutrition, Together, and Profile.
+- Private ingredient calculator with cooked/dry food presets, manual package-label energy values, and a supermarket finder for ALDI, Lidl and REWE using Open Food Facts.
 - Personal workout journal with editing and filters for the current week and shared/private entries. Optional private weight records.
 - Two independent accounts, pairing with a time-limited single-use invitation code, and the ability to disconnect.
 - Email verification before sign-in, time-limited password recovery via email, and revocation of previous sessions after a password change.

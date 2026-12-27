@@ -412,7 +412,7 @@ textarea {
   width: 100%;
   max-width: 740px;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
   background: rgba(255, 254, 250, 0.97);
   border-top: 1px solid var(--line);
@@ -441,6 +441,18 @@ textarea {
 .nav-item[aria-current="page"] {
   background: var(--soft);
   color: var(--green);
+}
+.nutrition-product {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.nutrition-product .row > :first-child {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.nutrition-product .tag {
+  white-space: normal;
 }
 .section-title {
   font-weight: 850;

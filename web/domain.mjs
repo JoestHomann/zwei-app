@@ -66,7 +66,9 @@ export const goalPercentage = (value, goal) =>
 export const percent = (value, goal) =>
   Math.min(100, goalPercentage(value, goal));
 export const safeTab = (hash) =>
-  ["today", "activity", "together", "profile"].includes(hash.replace("#", ""))
+  ["today", "activity", "nutrition", "together", "profile"].includes(
+    hash.replace("#", ""),
+  )
     ? hash.replace("#", "")
     : "today";
 export function connectedWeek(days, date = new Date()) {

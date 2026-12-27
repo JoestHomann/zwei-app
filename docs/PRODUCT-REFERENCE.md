@@ -20,10 +20,10 @@ For two adults in different cities: individual wellbeing goals, shared routines 
 | P11 | I can use a readable mobile UI with large tap targets, accessible chart text alternatives, safe areas and useful empty/error states. | All slices |
 
 ### Out of scope for the first release
-Calorie/macro tracking, nutritional database, coach-generated health recommendations, automatically formulated weight targets, GPS or location tracking, GPS routes, wearables/HealthKit/Health Connect, photo uploads, messaging/chats, social groups, rankings, push notification delivery, subscriptions, AI and fully offline synchronization. Add them separately with focused requirements and privacy review. Routines are manual and independent of precise calorie estimation.
+Persistent calorie/macro tracking, personalized dietary recommendations, coach-generated health recommendations, automatically formulated weight targets, GPS or location tracking, GPS routes, wearables/HealthKit/Health Connect, photo uploads, messaging/chats, social groups, rankings, push notification delivery, subscriptions, AI and fully offline synchronization. Add them separately with focused requirements and privacy review. Routines are manual and independent of precise calorie estimation.
 
 ### Screens and navigation
-Four tabs, matching the design reference. Use English throughout the application, source code, and documentation. Keep recurring user-facing text in a compact dictionary for consistent phrasing. Avoid premature multi-locale infrastructure.
+Five tabs. Use English throughout the application, source code, and documentation. Keep recurring user-facing text in a compact dictionary for consistent phrasing. Avoid premature multi-locale infrastructure. Nutrition contains the optional private ingredient calculator and retailer product comparison, using package labels and public food data.
 
 1. **Today** — brand, current week; personal progress card and partner's shared progress card; joint progress and next accepted/suggested workout date; daily routines; recent shared activity; High Five. Unpaired state: show personal progress and a clear connect button. Never use fake active/online indicators. When a partner's goal is private, display their shared activity minutes.
 2. **Activity** — create workout; history filter, edit/delete own only, dates and optional share toggle; totals. Failure must not drop draft. Partner's items read-only.
