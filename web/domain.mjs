@@ -123,3 +123,10 @@ export function scheduleTimes(
   }
   return { local, partner: partner === local ? null : partner };
 }
+// A workout date stays current until a day after it ends, so both can still complete it.
+export function dateState({ date, minutes = 0, status }, now = Date.now()) {
+  const start = Date.parse(date);
+  const end = start + minutes * 60000;
+  if (now < start) return "upcoming";
+  return now < (status === "accepted" ? end + 864e5 : end) ? "current" : "past";
+}

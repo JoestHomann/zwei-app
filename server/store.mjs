@@ -545,6 +545,11 @@ export function openStore(
         } else if (b.action === "accept" || b.action === "decline") {
           if (d.creator_id === uid || d.status !== "proposed")
             fail(409, "This action is no longer available for this date.");
+          if (
+            b.action === "accept" &&
+            Date.parse(d.date) + d.minutes * 60000 < Date.now()
+          )
+            fail(409, "This date has passed. Suggest a new time instead.");
           run(
             "UPDATE dates SET status=? WHERE id=?",
             b.action === "accept" ? "accepted" : "declined",

@@ -14,7 +14,9 @@ import {
   deviceTimeZone,
   scheduleTimes,
   weekStart,
+  dateState,
 } from "./domain.mjs";
+import { canShareText } from "./share.mjs";
 const heading = (label, title, description) =>
   `<div class="heading"><p class="eyebrow">${e(label)}</p><h1>${e(title)}</h1><p class="subtext">${e(description)}</p></div>`;
 const pill = (label, kind = "") =>
@@ -77,7 +79,7 @@ const phoneInstallHelp = () =>
 export function connectionProblem({ offline = false, draftKept = false } = {}) {
   return `<section class="card"><p class="eyebrow">Connection</p><h1>${offline ? "You're offline" : "ZWEI can't be reached"}</h1><p class="subtext">Your private data is hidden until the connection is confirmed. ZWEI reconnects automatically while the app is open.</p>${draftKept ? '<p class="draft-kept"><strong>Your unsaved entry is kept.</strong> It will reappear after reconnecting. Keep the app open until then.</p>' : ""}<p class="note">Changes are never sent again without you.</p><div class="actions">${button("Try again", "refresh", "primary")}${button("Lock view", "lock")}</div></section>`;
 }
-export function auth(mode, locked = false) {
+export function auth(mode, locked = false, registration = null) {
   const back = button("Back to sign-in", "login-mode", "secondary full");
   if (mode === "check-email")
     return (
@@ -176,7 +178,17 @@ export function auth(mode, locked = false) {
       )
     );
   const signup = mode === "signup";
-  return `<div class="auth-intro"><section class="card hero"><p class="eyebrow">Your shared journey</p><h1>Two cities.<br>One team.</h1><p class="subtext">Stay active together, support each other, and follow your own path. No comparisons or pressure.</p></section><div class="auth-options">${button("Sign in", "login-mode", signup ? "secondary" : "primary")}${button("Register", "signup-mode", signup ? "primary" : "secondary")}</div>${card(signup ? "Create your account" : "Welcome back", form(signup ? "register" : "login", (signup ? field("Your name", "name", "text", 'required maxlength="60" autocomplete="given-name"') : "") + field("Email", "email", "email", 'required autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254"') + field("Password", "password", "password", `required minlength="${signup ? "12" : "1"}" maxlength="128" autocomplete="${signup ? "new-password" : "current-password"}"`) + (signup ? field("Access code (if required)", "code", "text", 'autocomplete="off" autocapitalize="none" spellcheck="false"') : '<label class="check"><input type="checkbox" name="remember"><span>Keep me signed in on this device<br><span class="field-hint">Only use this on your personal device.</span></span></label>') + submit(signup ? "Create account" : "Sign in")) + (signup ? '<p class="note">Verify your email address before signing in.</p>' : `<div class="actions">${button("Forgot your password?", "recover-mode", "secondary full")}</div>`) + `<p class="note">${locked ? "The previous view was locked. Please sign in again." : "Each person has their own account. Weight records stay private."}</p>`)}<details class="card install-help"><summary>Install ZWEI on your phone</summary>${phoneInstallHelp()}</details></div>`;
+  const closed = signup && registration?.open === false;
+  const accessCode =
+    registration && !registration.codeRequired
+      ? ""
+      : field(
+          registration ? "Access code" : "Access code (if required)",
+          "code",
+          "text",
+          `${registration ? "required " : ""}autocomplete="off" autocapitalize="none" spellcheck="false"`,
+        );
+  return `<div class="auth-intro"><section class="card hero"><p class="eyebrow">Your shared journey</p><h1>Two cities.<br>One team.</h1><p class="subtext">Stay active together, support each other, and follow your own path. No comparisons or pressure.</p></section><div class="auth-options">${button("Sign in", "login-mode", signup ? "secondary" : "primary")}${button("Register", "signup-mode", signup ? "primary" : "secondary")}</div>${closed ? card("Registration is closed", '<p class="subtext">New accounts cannot be created right now. If you already have an account, sign in instead.</p>') : card(signup ? "Create your account" : "Welcome back", form(signup ? "register" : "login", (signup ? field("Your name", "name", "text", 'required maxlength="80" autocomplete="given-name"') : "") + field("Email", "email", "email", 'required autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254"') + field("Password", "password", "password", `required minlength="${signup ? "12" : "1"}" maxlength="128" autocomplete="${signup ? "new-password" : "current-password"}"`) + (signup ? accessCode : '<label class="check"><input type="checkbox" name="remember"><span>Keep me signed in on this device<br><span class="field-hint">Only use this on your personal device.</span></span></label>') + submit(signup ? "Create account" : "Sign in")) + (signup ? '<p class="note">Verify your email address before signing in.</p>' : `<div class="actions">${button("Forgot your password?", "recover-mode", "secondary full")}</div>`) + `<p class="note">${locked ? "The previous view was locked. Please sign in again." : "Each person has their own account. Weight records stay private."}</p>`)}<details class="card install-help"><summary>Install ZWEI on your phone</summary>${phoneInstallHelp()}</details></div>`;
 }
 export function nav(active) {
   const tabs = [
@@ -215,6 +227,11 @@ const workoutKinds = [
   "Other",
 ];
 function workoutForm(d, workout = null) {
+  // A new entry starts with the activity type recorded most recently.
+  const usual = own(d, d.workouts)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .find((w) => workoutKinds.includes(w.kind))?.kind;
+  const selected = workout ? workout.kind : usual;
   const kinds =
     workout && !workoutKinds.includes(workout.kind)
       ? [...workoutKinds, workout.kind]
@@ -224,13 +241,14 @@ function workoutForm(d, workout = null) {
     (workout
       ? `<input type="hidden" name="id" value="${e(workout.id)}">`
       : "") +
-      `<label>What did you do?<select name="kind" required>${kinds.map((kind) => `<option${kind === workout?.kind ? " selected" : ""}>${e(kind)}</option>`).join("")}</select></label>` +
+      `<label>What did you do?<select name="kind" required>${kinds.map((kind) => `<option${kind === selected ? " selected" : ""}>${e(kind)}</option>`).join("")}</select></label>` +
       field(
         "Duration in minutes",
         "minutes",
         "number",
-        `required min="1" max="1440" placeholder="30" value="${e(workout?.minutes ?? "")}"`,
+        `required min="1" max="1440" inputmode="numeric" placeholder="30" value="${e(workout?.minutes ?? "")}"`,
       ) +
+      `<div class="quick-values" role="group" aria-label="Quick durations">${[15, 30, 45, 60].map((n) => `<button type="button" class="secondary" data-action="set-minutes" data-id="${n}" aria-label="${n} minutes">${n} min</button>`).join("")}</div>` +
       field(
         "Date",
         "date",
@@ -271,13 +289,21 @@ function setupGuide(d) {
   if (d.me.setupComplete !== false) return "";
   const steps = [
     ["Account verified", true],
-    ["Choose a planning time zone (optional)", Boolean(d.me.timeZone)],
-    ["Set a personal goal (optional)", d.me.personalGoalMinutes != null],
-    ["Connect with your partner (optional)", Boolean(d.pair)],
+    [
+      "Choose a planning time zone",
+      Boolean(d.me.timeZone),
+      "Planning time zone",
+    ],
+    [
+      "Set a personal goal",
+      d.me.personalGoalMinutes != null,
+      "Your personal goal",
+    ],
+    ["Connect with your partner", Boolean(d.pair), "Connect with your partner"],
   ];
   return card(
     "Make ZWEI yours",
-    `<p class="subtext">Choose what feels right for you. All setup choices can be changed later.</p><ul class="list setup-list">${steps.map(([label, done]) => `<li><span class="setup-mark" aria-hidden="true">${done ? "✓" : "○"}</span><span>${e(label)}${done ? '<span class="small"> · Done</span>' : ""}</span></li>`).join("")}</ul><div class="actions"><a href="#profile" class="btn primary full">Set up your profile</a>${button(steps.every(([, done]) => done) ? "Finish setup" : "Skip for now", "finish-setup")}</div>`,
+    `<p class="subtext">Every step is optional and can be changed later.</p><ul class="list setup-list">${steps.map(([label, done, section]) => `<li><span class="setup-mark" aria-hidden="true">${done ? "✓" : "○"}</span><span class="setup-label">${e(label)}${done ? '<span class="small"> · Done</span>' : ""}</span>${done ? "" : `<button type="button" class="secondary" data-action="open-section" data-tab="profile" data-id="${e(section)}" aria-label="${e(label)}">Set up</button>`}</li>`).join("")}</ul><div class="actions">${button(steps.every(([, done]) => done) ? "Finish setup" : "Skip for now", "finish-setup", "secondary full")}</div>`,
     "setup-card",
   );
 }
@@ -366,6 +392,49 @@ function highFiveCard(d) {
       `<div class="actions">${button("Send High Five", "high-five", "primary full")}</div>`,
   );
 }
+function reunionCard(reunion) {
+  const days = dayCount(reunion);
+  if (days < 0)
+    return card(
+      "Until your reunion",
+      `<p class="subtext">Your last reunion date was ${e(asDay(reunion))}. Set the next one to start a new countdown.</p><div class="actions"><button type="button" class="secondary full" data-action="open-section" data-tab="together" data-id="Shared goals">Set the next reunion</button></div>`,
+    );
+  return card(
+    "Until your reunion",
+    days === 0
+      ? '<div class="big">Today!</div><p class="subtext">Enjoy your time together.</p>'
+      : `<div class="big">${days} <small>${days === 1 ? "day" : "days"}</small></div><p class="subtext">${e(asDay(reunion))} · Your next moment together.</p>`,
+  );
+}
+function checkinCard(d) {
+  const day = localDay();
+  const latest = (ownerId) => d.checkins.find((x) => x.ownerId === ownerId);
+  const mine = latest(d.me.id);
+  const current = mine?.date === day ? mine : null;
+  const partner = d.pair.partner;
+  // The partner's civil date can differ, so recent check-ins show their own date.
+  const theirs = latest(partner.id);
+  const recent = theirs && dayCount(theirs.date) >= -1 ? theirs : null;
+  return card(
+    "How are you feeling today?",
+    (recent
+      ? `<p class="partner-mood"><strong>${e(partner.name)}</strong>: ${e(moodLabels[recent.mood] ?? recent.mood)}<br><span class="small">${recent.date === day ? "Today" : e(asDay(recent.date))}</span></p>`
+      : "") +
+      form(
+        "checkin",
+        `<label>Visible to ${e(partner.name)}<select name="mood">${Object.entries(
+          moodLabels,
+        )
+          .map(
+            ([v, t]) =>
+              `<option value="${v}"${v === current?.mood ? " selected" : ""}>${e(t)}</option>`,
+          )
+          .join("")}</select></label>` +
+          submit(current ? "Update check-in" : "Share check-in"),
+      ) +
+      (current ? '<p class="note">You have checked in today.</p>' : ""),
+  );
+}
 export function today(d) {
   const my = weeklyMinutes(d.activityTotals ?? d.workouts, {
       ownerId: d.me.id,
@@ -375,7 +444,7 @@ export function today(d) {
     .filter(
       (x) =>
         ["pending", "proposed", "accepted"].includes(x.status) &&
-        new Date(x.date) > new Date(),
+        dateState(x) === "upcoming",
     )
     .sort((a, b) => a.date.localeCompare(b.date))[0];
   const meal = d.meals
@@ -410,7 +479,7 @@ export function today(d) {
       ? card(
           "Next moment together",
           (date
-            ? `<div class="next-date"><strong>${e(date.title)}</strong><span class="tag ${date.status === "accepted" ? "" : "pending"}">${e(sportStatus[date.status] ?? date.status)}</span><div class="date-times">${dateTimeLabels(d, date.date)}</div></div>`
+            ? `<div class="next-date"><strong>${e(date.title)}</strong><span class="tag ${date.status === "accepted" ? "" : "pending"}">${e(sportStatus[date.status] ?? date.status)}</span><div class="date-times">${dateTimeLabels(d, date.date)}</div>${answerable(d, date) ? `<div class="actions">${answerButtons(date)}</div>` : ""}</div>`
             : "") +
             (meal
               ? `<p><strong>${e(meal.title)}</strong><br><span class="small">${e(asDay(meal.date))} · Cooking date</span></p>`
@@ -420,6 +489,7 @@ export function today(d) {
       : "") +
     routineCard(d) +
     card("Log activity", workoutForm(d)) +
+    (d.pair ? checkinCard(d) : "") +
     (d.pair ? highFiveCard(d) : "") +
     (d.pair ? connectedCard(d) : "") +
     (d.pair?.journey
@@ -428,30 +498,12 @@ export function today(d) {
           `<div class="row"><strong>${d.pair.journey.totalMinutes} / ${d.pair.journey.targetMinutes} min</strong>${pill(goalPercentage(d.pair.journey.totalMinutes, d.pair.journey.targetMinutes) + " %")}</div>${progressBar(d.pair.journey.totalMinutes, d.pair.journey.targetMinutes, "Shared symbolic journey")}<p class="note">Only explicitly shared activity minutes count.</p>`,
         )
       : "") +
-    (reunion
-      ? card(
-          "Until your reunion",
-          `<div class="big">${Math.max(0, dayCount(reunion))} <small>days</small></div><p class="subtext">${e(asDay(reunion))} · Your next moment together.</p>`,
-        )
-      : "") +
+    (reunion ? reunionCard(reunion) : "") +
     (d.pair
       ? card(
           "Recent shared activity",
           sharedActivity(d, 3) +
             `<div class="actions">${go("together", "View shared activity")}</div>`,
-        )
-      : "") +
-    (d.pair
-      ? card(
-          "How are you feeling today?",
-          form(
-            "checkin",
-            `<label>Visible to your partner<select name="mood">${Object.entries(
-              moodLabels,
-            )
-              .map(([v, t]) => `<option value="${v}">${e(t)}</option>`)
-              .join("")}</select></label>` + submit("Share check-in"),
-          ),
         )
       : "")
   );
@@ -565,24 +617,27 @@ export function activity(d, historyOptions = {}) {
     )
   );
 }
+const answerable = (d, x) =>
+  ["pending", "proposed"].includes(x.status) &&
+  x.creatorId !== d.me.id &&
+  dateState(x) !== "past";
+const answerButtons = (x) =>
+  button("Accept", "date-accept", "primary", x.id) +
+  button("Decline", "date-decline", "secondary", x.id);
 function sportCards(d) {
   const ordered = [...d.dates].sort((a, b) => a.date.localeCompare(b.date));
-  const active = ordered.filter((x) =>
-    ["pending", "proposed", "accepted"].includes(x.status),
-  );
-  const past = ordered.filter((x) => !active.includes(x));
+  const open = (x) => ["pending", "proposed", "accepted"].includes(x.status);
+  const active = ordered.filter((x) => open(x) && dateState(x) !== "past");
+  const past = ordered.filter((x) => !active.includes(x)).reverse();
   function sport(x) {
     const mine = x.creatorId === d.me.id,
       complete = (x.completedBy ?? []).includes(d.me.id),
       partnerComplete = (x.completedBy ?? []).includes(d.pair.partner.id),
       ready = (x.readyBy ?? []).includes(d.me.id),
       bothReady = (x.readyBy ?? []).length === 2,
-      pending = ["pending", "proposed"].includes(x.status);
-    let actions = "";
-    if (pending && !mine)
-      actions +=
-        button("Accept", "date-accept", "primary", x.id) +
-        button("Decline", "date-decline", "secondary", x.id);
+      pending = ["pending", "proposed"].includes(x.status),
+      expired = pending && dateState(x) === "past";
+    let actions = answerable(d, x) ? answerButtons(x) : "";
     if (
       (pending && mine) ||
       (x.status === "accepted" && !complete && !partnerComplete)
@@ -607,7 +662,7 @@ function sportCards(d) {
       : "";
     if (x.status === "accepted" && new Date(x.date) > new Date())
       actions += button("Calendar file", "date-calendar", "secondary", x.id);
-    return `<article><div class="row"><h3>${e(x.title)}</h3>${pill(sportStatus[x.status] ?? x.status, pending ? "pending" : "")}</div><div class="date-times">${dateTimeLabels(d, x.date)}</div><p class="small">${e(x.minutes)} min · By ${e(nameOf(d, x.creatorId))}</p>${complete || partnerComplete ? `<p class="note">${complete ? "You: done" : "You: pending"} · ${e(d.pair.partner.name)}: ${partnerComplete ? "done" : "pending"}</p>` : ""}${bothReady ? '<p class="tag">You are both ready!</p>' : ""}${x.status === "accepted" && !complete ? `<div class="timer" data-timer-id="${e(x.id)}" data-scheduled="${e(x.date)}" data-minutes="${Number(x.minutes)}"><div class="meter" data-timer-display>${String(x.minutes).padStart(2, "0")}:00</div><div class="actions">${button("Start / Pause", "timer-toggle", "secondary", x.id)}${button("Reset", "timer-reset", "secondary", x.id)}</div><p class="note">Your local timer. It starts manually and does not record activity time.</p></div>` : ""}<div class="actions">${actions}</div>${shift}</article>`;
+    return `<article><div class="row"><h3>${e(x.title)}</h3>${pill(expired ? "Not confirmed" : (sportStatus[x.status] ?? x.status), pending ? "pending" : "")}</div><div class="date-times">${dateTimeLabels(d, x.date)}</div><p class="small">${e(x.minutes)} min · By ${e(nameOf(d, x.creatorId))}</p>${complete || partnerComplete ? `<p class="note">${complete ? "You: done" : "You: pending"} · ${e(d.pair.partner.name)}: ${partnerComplete ? "done" : "pending"}</p>` : ""}${bothReady ? '<p class="tag">You are both ready!</p>' : ""}${x.status === "accepted" && !complete && dateState(x) !== "past" ? `<div class="timer" data-timer-id="${e(x.id)}" data-scheduled="${e(x.date)}" data-minutes="${Number(x.minutes)}"><div class="meter" data-timer-display>${String(x.minutes).padStart(2, "0")}:00</div><div class="actions">${button("Start / Pause", "timer-toggle", "secondary", x.id)}${button("Reset", "timer-reset", "secondary", x.id)}</div><p class="note">Your local timer. It starts manually and does not record activity time.</p></div>` : ""}<div class="actions">${actions}</div>${shift}</article>`;
   }
   return (
     list(active, sport, "No workout dates planned yet.") +
@@ -617,20 +672,29 @@ function sportCards(d) {
   );
 }
 function meals(d) {
-  return list(
-    [...d.meals].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30),
-    (x) =>
-      `<article><div class="row"><h3>${e(x.title)}</h3>${pill(asDay(x.date))}</div>${x.notes ? `<p class="subtext">${e(x.notes)}</p>` : ""}<p class="small">You: ${e(mealStatus[x.state] ?? x.state ?? "Undecided")} · ${e(d.pair.partner.name)}: ${e(mealStatus[x.partnerState] ?? x.partnerState ?? "Undecided")}</p><div class="actions">${Object.entries(
-        mealStatus,
+  const upcoming = d.meals
+    .filter((x) => x.date >= localDay())
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const past = d.meals
+    .filter((x) => x.date < localDay())
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 30);
+  const meal = (x) =>
+    `<article><div class="row"><h3>${e(x.title)}</h3>${pill(asDay(x.date))}</div>${x.notes ? `<p class="subtext">${e(x.notes)}</p>` : ""}<p class="small">You: ${e(mealStatus[x.state] ?? x.state ?? "Undecided")} · ${e(d.pair.partner.name)}: ${e(mealStatus[x.partnerState] ?? x.partnerState ?? "Undecided")}</p><div class="actions">${Object.entries(
+      mealStatus,
+    )
+      .filter(([v]) => v !== "undecided")
+      .map(([v, t]) =>
+        button(t, "meal-" + v, x.state === v ? "primary" : "secondary", x.id),
       )
-        .filter(([v]) => v !== "undecided")
-        .map(([v, t]) =>
-          button(t, "meal-" + v, x.state === v ? "primary" : "secondary", x.id),
-        )
-        .join(
-          "",
-        )}${x.creatorId === d.me.id ? button("Delete plan", "meal-delete", "danger", x.id) : ""}</div></article>`,
-    "No cooking dates planned yet.",
+      .join(
+        "",
+      )}${x.creatorId === d.me.id ? button("Delete plan", "meal-delete", "danger", x.id) : ""}</div></article>`;
+  return (
+    list(upcoming, meal, "No cooking dates planned yet.") +
+    (past.length
+      ? `<details><summary>Past cooking dates (${past.length})</summary>${list(past, meal, "")}</details>`
+      : "")
   );
 }
 function journeyCard(d) {
@@ -718,7 +782,7 @@ export function together(d) {
     ) +
     card(
       "Plan a workout date",
-      `<p class="subtext">Take a walk on the phone, do mobility exercises together, or work out independently at the same time.</p><div class="actions">${button("Phone walk", "sport-template", "secondary", "walk")}${button("Mobility", "sport-template", "secondary", "mobility")}${button("Parallel workout", "sport-template", "secondary", "parallel")}${button("Dancing", "sport-template", "secondary", "dance")}</div>` +
+      `<p class="subtext">Take a walk on the phone, do mobility exercises together, or work out independently at the same time.</p>${sportCards(d)}<h3 class="form-heading">Suggest a date</h3><div class="actions">${button("Phone walk", "sport-template", "secondary", "walk")}${button("Mobility", "sport-template", "secondary", "mobility")}${button("Parallel workout", "sport-template", "secondary", "parallel")}${button("Dancing", "sport-template", "secondary", "dance")}</div>` +
         form(
           "sport-date",
           field(
@@ -735,13 +799,12 @@ export function together(d) {
               'required min="1" max="240" value="20"',
             ) +
             submit("Propose date"),
-        ) +
-        sportCards(d),
+        ),
       "date-card",
     ) +
     card(
       "Plan a cooking date",
-      `<p class="subtext">Same recipe, two kitchens. Plan your evening or cook independently.</p>` +
+      `<p class="subtext">Same recipe, two kitchens. Plan your evening or cook independently.</p>${meals(d)}<h3 class="form-heading">Suggest a dish</h3>` +
         form(
           "meal",
           field(
@@ -753,8 +816,7 @@ export function together(d) {
             dateField() +
             `<label>Recipe or shopping note<textarea name="notes" maxlength="500" placeholder="Ingredients, idea or recipe link"></textarea></label>` +
             submit("Propose cooking date"),
-        ) +
-        meals(d),
+        ),
       "meal-card",
     ) +
     card(
@@ -875,16 +937,16 @@ export function profile(d, display = {}) {
           "Connect with your partner",
           `<p class="subtext">Create a time-limited invitation code or enter the code from your favourite person.</p>` +
             (d.invite
-              ? `<p class="code">${e(d.invite.code)}</p><p class="small">Valid until ${e(asLocal(d.invite.expiresAt))}</p>`
+              ? `<p class="code">${e(d.invite.code.replace(/(.{4})(?=.)/g, "$1 "))}</p><p class="small">Valid until ${e(asLocal(d.invite.expiresAt))}. The code works once.</p><div class="actions">${canShareText() ? button("Share code", "share-invite", "primary") : ""}${button("Copy code", "copy-invite")}</div>`
               : "") +
-            `<div class="actions">${button("Create invitation code", "invite", "primary")}</div><hr style="border:0;border-top:1px solid var(--line);margin:18px 0">` +
+            `<div class="actions">${button(d.invite ? "Create a new code" : "Create invitation code", "invite", d.invite ? "secondary" : "primary")}</div><hr style="border:0;border-top:1px solid var(--line);margin:18px 0">` +
             form(
               "join",
               field(
                 "Invitation code",
                 "code",
                 "text",
-                'required maxlength="100" autocomplete="off"',
+                'required maxlength="100" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"',
               ) + submit("Connect with partner"),
             ),
         )) +
