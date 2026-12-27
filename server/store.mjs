@@ -216,6 +216,7 @@ export function openStore(
       weights: weightRows(uid),
       foods: foods.list(uid),
       mealPosts: mealPosts.list(uid, pairId),
+      nutritionGoal: mealPosts.goal(uid),
       goalResults: goals.results(uid, pairId),
       routines: habitStore.routineRows(uid, pairId),
       dates: dates.list(pairId),
@@ -576,6 +577,14 @@ export function openStore(
       } else if (path === "/api/meal-posts" && verb === "POST") {
         validate(typeof b.shared === "boolean");
         mealPosts.add(uid, b.shared ? requirePair(pairId) : null, b);
+      } else if (path === "/api/nutrition-goal" && verb === "POST") {
+        mealPosts.setGoal(uid, b);
+      } else if (
+        path.startsWith("/api/meal-posts/") &&
+        verb === "POST" &&
+        Object.hasOwn(b, "title")
+      ) {
+        mealPosts.edit(uid, path.split("/").at(-1), b);
       } else if (path.startsWith("/api/meal-posts/") && verb === "POST") {
         validate(typeof b.shared === "boolean");
         mealPosts.share(
@@ -710,6 +719,7 @@ export function openStore(
       ...goals.own(uid),
       goalResults: goals.exportResults(uid),
       mealPosts: mealPosts.all(uid),
+      nutritionGoal: mealPosts.goal(uid),
       workouts: query(
         "SELECT id,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,route,kcal,photo_id AS photoId,note FROM workouts LEFT JOIN workout_tracks ON workout_tracks.workout_id=id LEFT JOIN workout_photos ON workout_photos.workout_id=id LEFT JOIN workout_energy ON workout_energy.workout_id=id WHERE user_id=?",
         uid,

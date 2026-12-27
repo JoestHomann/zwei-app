@@ -45,7 +45,13 @@ export const mealDetails = (post) =>
   photoFrame(post.photoId, post.title) +
   macroFigures(post) +
   (post.items.length
-    ? `<p class="small post-items">${post.items.map((item) => `${e(item.name)} ${formatNumber(item.grams)} g`).join(" · ")}</p>`
+    ? `<p class="small post-items">${post.items
+        .map(
+          (item) =>
+            e(item.name) +
+            (item.grams == null ? "" : ` ${formatNumber(item.grams)} g`),
+        )
+        .join(" · ")}</p>`
     : "");
 const mealContent = (post) =>
   photoFrame(post.photoId, post.title) +

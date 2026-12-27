@@ -1,10 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openStore } from "../server/store.mjs";
+import { acceptsPhoto } from "../server/photos.mjs";
 import { estimateKcal, weekOf } from "../server/goals.mjs";
 import { feed, feedItems, weekReview } from "../web/feed.mjs";
 import { localDay, weekStart } from "../web/domain.mjs";
 import {
+  dayTotal,
+  mealFrom,
   mealNutrition,
   newNutritionState,
   nutritionView,
@@ -622,4 +625,119 @@ test("without a partner Today is a private diary", () => {
   const solo = { ...data, pair: null };
   assert.match(today(solo), /Secret/);
   assert.doesNotMatch(today(solo), /data-action="(react|high-five)"|Reply/);
+});
+
+test("a meal can be shared without its values, corrected and repeated", (t) => {
+  const { a, b } = setup(t);
+  const items = [
+    {
+      name: "Rice",
+      grams: 200,
+      per100: 130,
+      protein: 2.7,
+      carbs: 28,
+      fat: 0.3,
+    },
+  ];
+  a.send("/meal-posts", meal({ items, valuesShared: false }));
+  const [own] = a.view().mealPosts;
+  assert.equal(own.energy, 612.3);
+  assert.deepEqual(own.items, items);
+  const [seen] = b.view().mealPosts;
+  assert.deepEqual(
+    [seen.energy, seen.protein, seen.carbs, seen.items],
+    [null, null, null, [{ name: "Rice" }]],
+  );
+  assert.equal("valuesShared" in seen, false);
+
+  const path = "/meal-posts/" + own.id;
+  const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  const {
+    photo: _,
+    shared,
+    ...values
+  } = meal({
+    title: "Big bowl",
+    date: yesterday,
+    items,
+  });
+  refused(() => b.send(path, values), 404);
+  a.send(path, values);
+  const [changed] = b.view().mealPosts;
+  assert.deepEqual([changed.title, changed.date], ["Big bowl", yesterday]);
+  // Values per 100 g stay with the owner.
+  assert.deepEqual(changed.items, [{ name: "Rice", grams: 200 }]);
+  assert.ok(b.photo(changed.photoId));
+  a.send(path, { ...values, photo });
+  refused(() => a.photo(changed.photoId), 404);
+  a.send(path, { ...values, photo: null });
+  assert.equal(a.view().mealPosts[0].photoId, null);
+  refused(() => a.send(path, { ...values, valuesShared: "no" }), 400);
+
+  const again = mealFrom(own);
+  assert.deepEqual(again.rows, items);
+  assert.equal(again.post.date, null);
+  assert.equal(again.post.editing, null);
+  assert.equal(mealFrom(own, { editing: true }).post.editing, own.id);
+  const older = mealFrom({ ...own, items: [{ name: "Rice", grams: 200 }] });
+  assert.deepEqual(older.rows, []);
+  assert.equal(older.post.values.energy, 612.3);
+  assert.equal(older.post.items.length, 1);
+});
+
+test("photos are accepted wherever a meal or activity can have one", () => {
+  for (const path of ["meal-posts", "meal-posts/a1", "workouts/a1/photo"])
+    assert.equal(acceptsPhoto("/api/" + path), true, path);
+  for (const path of ["workouts", "meals/a1", "meal-posts/a1/b2"])
+    assert.equal(acceptsPhoto("/api/" + path), false, path);
+});
+
+test("the daily goal is private and the day adds up known values", (t) => {
+  const { a, b } = setup(t);
+  assert.deepEqual(
+    { ...a.view().nutritionGoal },
+    { energy: null, protein: null },
+  );
+  a.send("/nutrition-goal", { energy: 2000, protein: 120 });
+  assert.deepEqual(
+    { ...a.view().nutritionGoal },
+    { energy: 2000, protein: 120 },
+  );
+  assert.deepEqual(
+    { ...a.export().nutritionGoal },
+    { energy: 2000, protein: 120 },
+  );
+  assert.deepEqual(
+    { ...b.view().nutritionGoal },
+    { energy: null, protein: null },
+  );
+  refused(() => a.send("/nutrition-goal", { energy: 0, protein: null }), 400);
+  refused(() => a.send("/nutrition-goal", { energy: 2000 }), 400);
+
+  const posts = [
+    { date: now, energy: 500, protein: 30, carbs: null, fat: null },
+    { date: now, energy: null, protein: null, carbs: null, fat: null },
+    { date: "2020-01-01", energy: 900, protein: 1, carbs: 1, fat: 1 },
+  ];
+  assert.deepEqual(dayTotal(posts, now), {
+    meals: 2,
+    unknown: 1,
+    energy: 500,
+    protein: 30,
+    carbs: null,
+    fat: null,
+  });
+  const page = nutritionView(newNutritionState(), [], {
+    posts: posts.map((post, i) => ({
+      ...post,
+      id: "m" + i,
+      title: "Meal",
+      items: [],
+    })),
+    goal: { energy: 2000, protein: 120 },
+  });
+  assert.match(page, /500 <small>of 2,000 kcal/);
+  assert.match(page, /Protein 30 of 120 g/);
+  assert.match(page, /1 meal has no energy value/);
+  assert.match(page, /data-action="nutrition-again"/);
 });
