@@ -384,3 +384,31 @@ test("a new activity starts with the most recently used type", () => {
     /<option selected>Cycling/,
   );
 });
+test("Profile leads with own activity and shows current settings without opening them", () => {
+  const date = localDay();
+  const paired = {
+    ...d,
+    me: { ...d.me, name: "<Alex>", personalGoalMinutes: 150 },
+    pair: { id: "p", partner: { id: "b", name: "Partner" } },
+    workouts: [
+      { ownerId: "a", kind: "Running", minutes: 75, meters: 10250, date },
+      { ownerId: "a", kind: "Swimming", minutes: 90, date: "2020-01-01" },
+      { ownerId: "b", kind: "Cycling", minutes: 300, meters: 90000, date },
+    ],
+  };
+  const html = profile(paired, { largeText: true });
+  assert.doesNotMatch(html, /<Alex>/);
+  assert.match(html, /Activities<\/dt><dd class="value">1</);
+  assert.match(html, /1<small>h<\/small> 15<small>m/);
+  assert.match(html, /Swimming · 1 Jan/);
+  assert.match(html, /10\.25 <small>km/);
+  assert.match(html, /Most active week/);
+  assert.doesNotMatch(html, /90\.00/);
+  assert.match(
+    html,
+    /Weekly activity<\/span><span class="setting-value">150 min/,
+  );
+  assert.match(html, /Display<\/span><span class="setting-value">Larger text/);
+  assert.match(html, /data-action="show-setup"/);
+  assert.doesNotMatch(profile({ ...d, workouts: [] }), /Your bests/);
+});
