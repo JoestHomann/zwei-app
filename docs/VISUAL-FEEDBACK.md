@@ -12,7 +12,8 @@ npm run dev
 ```
 
 1. Open **http://127.0.0.1:4173/__qa-mobile.html** for the phone frame (320, 390 or 430 px), or **http://127.0.0.1:4173/** for the full window.
-2. Register a made-up account and open its verification link in the [test inbox](http://127.0.0.1:4173/__qa-mail.html). The preview database is temporary and is deleted when the preview stops.
+2. Sign in with one of the two connected test accounts, Alex or Sam. Their sign-in details are shown above the phone frame. They come with sample activities, a shared goal and an open workout proposal. Use a private window to be signed in as both at once. You can also register your own made-up account and open its verification link in the [test inbox](http://127.0.0.1:4173/__qa-mail.html).
+3. The preview database is temporary. Stopping the preview deletes everything entered, and starting it creates fresh test accounts.
 
 The preview listens on this computer only. Never enter real accounts or health data.
 
@@ -54,6 +55,7 @@ ZWEI has no native mobile build. The installed iPhone app is the production web 
 | Option | Purpose |
 |---|---|
 | `npm run dev -- --no-feedback` | Preview without the toolbar, for example for automated browser checks |
+| `npm run dev -- --no-accounts` | Preview with an empty database |
 | `npm run dev -- --feedback-port 4848` | Use another port for the Agentation server. Default `4747`. Change the URL in the MCP configuration to match. |
 
 Annotations are stored in `~/.agentation/store.db` on this computer and survive a restart. The preview ignores the Agentation cloud key and webhook settings, so they are not forwarded. Set `AGENTATION_STORE=memory` to keep nothing.

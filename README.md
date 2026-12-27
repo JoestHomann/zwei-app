@@ -12,7 +12,7 @@ npm run check
 npm run dev
 ```
 
-Open **http://127.0.0.1:4173/__qa-mobile.html**. On Windows PowerShell, use `npm.cmd` if script execution is restricted. The local preview uses a temporary database and delivers verification and recovery emails exclusively to the [test inbox](http://127.0.0.1:4173/__qa-mail.html). Create synthetic test accounts, open their verification links in the inbox, confirm with the account password, and sign in. Real accounts require the SMTP configuration described in [Deployment](docs/DEPLOYMENT.md).
+Open **http://127.0.0.1:4173/__qa-mobile.html**. On Windows PowerShell, use `npm.cmd` if script execution is restricted. The local preview uses a temporary database and delivers verification and recovery emails exclusively to the [test inbox](http://127.0.0.1:4173/__qa-mail.html). Sign in with one of the two connected test accounts shown above the phone frame, or create synthetic accounts, open their verification links in the inbox, confirm with the account password, and sign in. Real accounts require the SMTP configuration described in [Deployment](docs/DEPLOYMENT.md).
 
 The preview includes a toolbar for annotating the interface and handing the notes to a coding agent. See [Visual feedback](docs/VISUAL-FEEDBACK.md). It is never part of production.
 

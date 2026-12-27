@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../server/index.mjs";
 import { escape } from "../web/domain.mjs";
+import { seedTestAccounts, testAccounts } from "./test-accounts.mjs";
 if (process.env.NODE_ENV === "production")
   throw new Error("The QA preview must not run in production");
 const args = process.argv.slice(2);
@@ -46,7 +47,27 @@ await new Promise((resolve, reject) => {
   backend.listen(0, "127.0.0.1", resolve);
 });
 const inner = backend.address().port;
-const frame = `<!doctype html><html lang="en"><meta charset="utf-8"><title>ZWEI Smartphone QA</title><style>body{margin:0;padding:12px;background:#e5e5e5;font:16px system-ui;text-align:center}button{padding:10px;margin:5px;font:inherit}iframe{display:block;width:390px;height:780px;border:6px solid #181818;border-radius:20px;margin:10px auto;background:#fff}</style><p>Local mobile QA · Synthetic test accounts only</p><p><a href="/__qa-mail.html" target="_blank" rel="noopener noreferrer">Open test inbox</a></p><button onclick="phone.style.width='320px'">320 px</button><button onclick="phone.style.width='390px'">390 px</button><button onclick="phone.style.width='430px'">430 px</button><iframe title="ZWEI Smartphone" id="phone" src="/"></iframe></html>`;
+const seeded = !args.includes("--no-accounts");
+if (seeded) {
+  await seedTestAccounts({
+    url: `http://127.0.0.1:${inner}`,
+    origin,
+    // Mail delivery is independent of the HTTP response, so wait briefly for it.
+    async takeMail(to) {
+      for (let i = 0; i < 100; i++) {
+        const mail = messages.find((message) => message.to === to);
+        if (mail) return mail;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      throw new Error("The test account email was not delivered");
+    },
+  });
+  messages.length = 0;
+}
+const accountList = seeded
+  ? `<p>Test accounts, already connected:</p>${testAccounts.map((account) => `<p><strong>${escape(account.name)}</strong> · <code>${escape(account.email)}</code> · <code>${escape(account.password)}</code></p>`).join("")}`
+  : "";
+const frame = `<!doctype html><html lang="en"><meta charset="utf-8"><title>ZWEI Smartphone QA</title><style>body{margin:0;padding:12px;background:#e5e5e5;font:16px system-ui;text-align:center}button{padding:10px;margin:5px;font:inherit}iframe{display:block;width:390px;height:780px;border:6px solid #181818;border-radius:20px;margin:10px auto;background:#fff}</style><p>Local mobile QA · Synthetic test accounts only</p><p><a href="/__qa-mail.html" target="_blank" rel="noopener noreferrer">Open test inbox</a></p>${accountList}<button onclick="phone.style.width='320px'">320 px</button><button onclick="phone.style.width='390px'">390 px</button><button onclick="phone.style.width='430px'">430 px</button><iframe title="ZWEI Smartphone" id="phone" src="/"></iframe></html>`;
 const outer = http.createServer((req, res) => {
   if (req.headers.host !== `${host}:${port}`) {
     res.writeHead(403);
@@ -116,6 +137,7 @@ await new Promise((resolve, reject) => {
 });
 console.log(`Disposable QA ready at http://127.0.0.1:${port}/__qa-mobile.html`);
 console.log(`Local test inbox: ${origin}/__qa-mail.html`);
+if (seeded) console.log(`Test accounts: listed at ${origin}/__qa-mobile.html`);
 if (feedback)
   console.log(
     `Visual feedback toolbar: on (Agentation server on port ${feedbackPort})`,
