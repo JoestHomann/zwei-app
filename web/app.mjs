@@ -39,6 +39,8 @@ import {
   profile,
   workoutHistory,
   versionStatus,
+  versionSummary,
+  displaySummary,
 } from "./views.mjs";
 import { firstOpenStep, setup, setupSteps } from "./setup.mjs";
 
@@ -339,6 +341,10 @@ const updates = createUpdateWatch({
       .catch(() => {});
   },
 });
+// Keeps the value of an open Profile row current without rendering the page again.
+const setSummary = (el, text) => {
+  el.closest(".setting").querySelector(".setting-value").textContent = text;
+};
 function renderUpdate() {
   const { status, dismissed } = updates.state;
   // An account link keeps its token in memory only and would be lost on reload.
@@ -349,6 +355,7 @@ function renderUpdate() {
   if (!version) return;
   const focused = version.contains(document.activeElement);
   version.innerHTML = versionStatus(updates.state);
+  setSummary(version, versionSummary(updates.state));
   if (focused) version.querySelector("button").focus({ preventScroll: true });
 }
 const hasUnsavedWork = () =>
@@ -982,6 +989,7 @@ main.addEventListener("submit", async (event) => {
       }
       for (const control of el.querySelectorAll('input[type="checkbox"]'))
         control.defaultChecked = control.checked;
+      setSummary(el, displaySummary(displayPreferences));
       notice(
         saved
           ? "Display preferences saved on this device."

@@ -839,26 +839,112 @@ export function timeZoneField(value) {
   ].sort();
   return `<label>Time zone (optional)<input name="timeZone" list="time-zones" autocomplete="off" maxlength="80" placeholder="Europe/Berlin" value="${e(value)}"><span class="field-hint">Choose a suggested time zone or enter its IANA name.</span></label><datalist id="time-zones">${zones.map((item) => `<option value="${e(item)}"></option>`).join("")}</datalist><button type="button" class="secondary" data-action="use-device-time-zone">Use device time zone</button>`;
 }
+const initial = (name) => e(Array.from(name.trim())[0]?.toUpperCase() ?? "?");
+const avatar = (name, cls = "") =>
+  `<span class="avatar ${cls}" aria-hidden="true">${initial(name)}</span>`;
+const hours = (minutes) =>
+  minutes < 60
+    ? `${minutes} <small>min</small>`
+    : `${Math.floor(minutes / 60)}<small>h</small> ${minutes % 60}<small>m</small>`;
+const figure = (label, value) =>
+  `<div><dt>${e(label)}</dt><dd class="value">${value}</dd></div>`;
+const kilometres = (meters) => `${formatKm(meters)} <small>km</small>`;
+function profileHeader(d, mine) {
+  const since = new Date();
+  since.setDate(since.getDate() - 27);
+  const recent = mine.filter((w) => w.date >= localDay(since));
+  const sum = (key) => recent.reduce((total, w) => total + (w[key] ?? 0), 0);
+  const partner = d.pair?.partner;
+  return `<section class="card profile-card"><div class="profile-id">${avatar(d.me.name)}${partner ? avatar(partner.name, "partner") : ""}<div><h1>${e(d.me.name)}</h1><p class="subtext">${partner ? `Team with ${e(partner.name)}` : "Not connected yet"}</p></div></div><p class="eyebrow">Your last 4 weeks</p><dl class="figures">${figure("Activities", recent.length)}${figure("Time", hours(sum("minutes")))}${figure("Distance", sum("meters") ? kilometres(sum("meters")) : "–")}</dl></section>`;
+}
+function personalBests(d, mine) {
+  const top = (key) =>
+    mine.reduce(
+      (best, w) => ((w[key] ?? 0) > (best?.[key] ?? 0) ? w : best),
+      null,
+    );
+  const longest = top("minutes"),
+    farthest = top("meters");
+  if (!longest) return "";
+  const week = activityTrend(d.activityTotals ?? d.workouts, {
+    ownerId: d.me.id,
+  }).reduce((best, x) => (x.value > (best?.value ?? 0) ? x : best), null);
+  const best = (label, detail, value) =>
+    `<li class="row"><div><strong>${e(label)}</strong><div class="small">${e(detail)}</div></div><span class="metric">${value}</span></li>`;
+  return card(
+    "Your bests",
+    `<ul class="list">${best("Longest activity", `${longest.kind} · ${asDay(longest.date)}`, hours(longest.minutes))}${farthest ? best("Longest distance", `${farthest.kind} · ${asDay(farthest.date)}`, kilometres(farthest.meters)) : ""}${week ? best("Most active week", "In the last 8 weeks", hours(week.value)) : ""}</ul>`,
+  );
+}
+export const displaySummary = ({ largeText, highContrast }) =>
+  [largeText && "Larger text", highContrast && "Higher contrast"]
+    .filter(Boolean)
+    .join(", ") || "Standard";
+export const versionSummary = ({ status }) =>
+  status === "available" ? "Update available" : "";
+// One row of a settings group. It shows the current value and opens in place.
+const setting = (label, value, body, cls = "") =>
+  `<details class="setting ${cls}" name="profile-setting"><summary><span>${e(label)}</span><span class="setting-value">${value}</span></summary><div class="setting-body">${body}</div></details>`;
+const settings = (title, rows) =>
+  `<section class="setting-group" data-section="${e(title)}" tabindex="-1"><h2>${e(title)}</h2><div class="card">${rows.join("")}</div></section>`;
+
 export function profile(d, display = {}, update = {}) {
   const zone = deviceTimeZone();
+  const mine = own(d, d.workouts);
+  const partner = d.pair?.partner;
   const sharedRoutines = (d.routines ?? []).filter(
     (entry) => entry.ownerId === d.me.id && entry.checked && entry.shared,
   );
+  const share = (checked, label, hint) =>
+    `<label class="check"><input type="checkbox" name="shared"${checked ? " checked" : ""}><span>${label}<br><span class="field-hint">${hint}</span></span></label>`;
   return (
-    heading("Profile", "Your account. You decide what to share.") +
-    sectionLinks([
-      ["Your profile", "Account"],
-      ["Planning time zone", "Time zone"],
-      ["Your personal goal", "Goals"],
-      [d.pair ? "Your team" : "Connect with your partner", "Partner"],
-      ...(sharedRoutines.length ? [["Routine sharing", "Routines"]] : []),
-      ["Display preferences", "Display"],
-      ["Privacy and account", "Privacy"],
-      ["App version", "App version"],
+    profileHeader(d, mine) +
+    (partner ? "" : card("Connect with your partner", connectPartner(d))) +
+    personalBests(d, mine) +
+    settings("Goals", [
+      setting(
+        "Weekly activity",
+        d.me.personalGoalMinutes
+          ? `${e(d.me.personalGoalMinutes)} min`
+          : "No goal",
+        form(
+          "personal-goal",
+          field(
+            "Active minutes per week (optional)",
+            "minutes",
+            "number",
+            `min="1" max="10080" inputmode="numeric" value="${e(d.me.personalGoalMinutes ?? "")}"`,
+          ) +
+            (partner
+              ? share(
+                  d.me.personalGoalShared,
+                  `Share goal with ${e(partner.name)}`,
+                  "Only the goal value is shared. Private activities and minutes stay private.",
+                )
+              : '<p class="note">Your weekly goal is private.</p>') +
+            submit("Save personal goal"),
+        ),
+      ),
+      setting(
+        "Weight",
+        d.me.weightGoalKg == null ? "No goal" : e(kgLabel(d.me.weightGoalKg)),
+        form(
+          "weight-goal",
+          field(
+            "Weight goal in kg (optional)",
+            "kg",
+            "number",
+            `min="20" max="500" step="0.001" inputmode="decimal" value="${e(d.me.weightGoalKg ?? "")}"`,
+          ) +
+            '<p class="note">Only visible to you. Leave the field blank to remove the goal.</p>' +
+            submit("Save weight goal"),
+        ),
+      ),
     ]) +
-    card(
-      "Your profile",
-      `<p class="subtext">${e(d.me.email)} ${d.me.emailVerifiedAt ? pill("Verified", "success") : ""}</p>` +
+    settings("Account", [
+      setting(
+        "Name",
+        e(d.me.name),
         form(
           "profile",
           field(
@@ -866,98 +952,100 @@ export function profile(d, display = {}, update = {}) {
             "name",
             "text",
             `required maxlength="80" autocomplete="given-name" value="${e(d.me.name)}"`,
-          ) + submit("Save name"),
-        ) +
-        '<p class="note">Your connected partner can see your name.</p>' +
-        `<div class="actions">${button("Open setup again", "show-setup")}</div>`,
-    ) +
-    card(
-      "Planning time zone",
-      `<p class="subtext">Your device is currently set to ${e(zone)}. Workout dates always use the device time when you enter them. Set a planning time zone to help your partner see when a date takes place for you.</p>` +
-        form(
-          "time-zone",
-          timeZoneField(d.me.timeZone ?? "") +
-            (d.pair
-              ? `<label class="check"><input type="checkbox" name="shared"${d.me.timeZoneShared ? " checked" : ""}><span>Share this time zone with ${e(d.pair.partner.name)}<br><span class="field-hint">Sharing applies to your current pairing and can be turned off here.</span></span></label>`
-              : `<p class="note">Your time zone is private until you choose to share it after connecting.</p>`) +
-            submit("Save time zone"),
-        ) +
-        `<p class="note">To remove your time zone, leave the field blank and turn off sharing.</p>`,
-    ) +
-    card(
-      "Your personal goal",
-      `<p class="subtext">Choose a goal if you want one. Leave the field blank if you prefer.</p>` +
-        form(
-          "personal-goal",
-          field(
-            "Active minutes per week (optional)",
-            "minutes",
-            "number",
-            `min="1" max="10080" value="${e(d.me.personalGoalMinutes ?? "")}"`,
           ) +
-            (d.pair
-              ? `<label class="check"><input type="checkbox" name="shared"${d.me.personalGoalShared ? " checked" : ""}><span>Share goal with ${e(d.pair.partner.name)}<br><span class="field-hint">Only the goal value is shared. Private activities and minutes stay private.</span></span></label>`
-              : '<p class="note">Your weekly goal is private.</p>') +
-            submit("Save personal goal"),
+            '<p class="note">Your connected partner can see your name.</p>' +
+            submit("Save name"),
         ),
-    ) +
-    card(
-      "Your private weight goal",
-      '<p class="subtext">Optional and visible only to you. You can change or remove your chosen goal at any time.</p>' +
-        form(
-          "weight-goal",
-          field(
-            "Weight goal in kg (optional)",
-            "kg",
-            "number",
-            `min="20" max="500" step="0.001" value="${e(d.me.weightGoalKg ?? "")}"`,
-          ) + submit("Save weight goal"),
-        ),
-    ) +
-    (d.pair
-      ? card(
-          "Your team",
-          `<p class="subtext">Connected with <strong>${e(d.pair.partner.name)}</strong>.</p><div class="actions">${button("Disconnect", "disconnect", "danger")}</div><p class="note">Your own account and private progress are preserved.</p>`,
-        )
-      : card("Connect with your partner", connectPartner(d))) +
-    (sharedRoutines.length
-      ? card(
-          "Routine sharing",
-          `<p class="subtext">Your partner can still see the routines you shared earlier.</p>` +
-            `<details><summary>Recently shared routines (${sharedRoutines.length})</summary>${list(sharedRoutines, (entry) => `<div class="row"><div><strong>${e(routineLabels[entry.kind])}</strong><div class="small">${e(entry.date)}</div></div><button type="button" class="secondary" data-action="routine-revoke" data-id="${e(entry.id)}" aria-label="Make ${e(routineLabels[entry.kind])} on ${e(entry.date)} private">Make private</button></div>`, "No recently shared routines.")}</details><div class="actions">${button("Make all routines private", "routine-revoke-all")}</div><p class="note">Making routines private removes shared visibility and may update connected days. Your check-ins stay saved.</p>`,
-        )
-      : "") +
-    card(
-      "Display preferences",
-      `<p class="subtext">Adjust readability on this device. These choices do not affect your partner.</p>` +
+      ),
+      `<div class="setting setting-static"><span>Email</span><span class="setting-value">${e(d.me.email)}${d.me.emailVerifiedAt ? " · Verified" : ""}</span></div>`,
+      setting(
+        "Time zone",
+        e(d.me.timeZone ?? "Not set"),
+        `<p class="subtext">Your device is set to ${e(zone)}. Workout dates always use the device time when you enter them. A planning time zone helps your partner see when a date takes place for you.</p>` +
+          form(
+            "time-zone",
+            timeZoneField(d.me.timeZone ?? "") +
+              (partner
+                ? share(
+                    d.me.timeZoneShared,
+                    `Share this time zone with ${e(partner.name)}`,
+                    "Sharing applies to your current pairing and can be turned off here.",
+                  )
+                : `<p class="note">Your time zone is private until you choose to share it after connecting.</p>`) +
+              '<p class="note">To remove your time zone, leave the field blank and turn off sharing.</p>' +
+              submit("Save time zone"),
+          ),
+      ),
+      ...(partner
+        ? [
+            setting(
+              "Partner",
+              e(partner.name),
+              `<p class="subtext">Disconnecting ends sharing. Your own account and private progress are preserved.</p><div class="actions">${button("Disconnect", "disconnect", "danger")}</div>`,
+            ),
+          ]
+        : []),
+    ]) +
+    settings("App", [
+      setting(
+        "Display",
+        displaySummary(display),
         form(
           "display-preferences",
-          `<label class="check"><input type="checkbox" name="largeText"${display.largeText ? " checked" : ""}><span>Larger text</span></label><label class="check"><input type="checkbox" name="highContrast"${display.highContrast ? " checked" : ""}><span>Higher contrast</span></label>` +
+          `<label class="check"><input type="checkbox" name="largeText"${display.largeText ? " checked" : ""}><span>Larger text</span></label><label class="check"><input type="checkbox" name="highContrast"${display.highContrast ? " checked" : ""}><span>Higher contrast</span></label><p class="note">Applies to this device only.</p>` +
             submit("Save display preferences"),
         ),
-    ) +
-    card(
-      "Privacy and account",
-      `<p class="subtext">Download your personal account data or sign out on this device.</p><div class="actions">${button("Refresh", "refresh")}${button("Export my data", "export")}${button("Sign out", "logout", "danger")}</div>`,
-    ) +
-    card(
-      "Delete account",
-      `<p class="subtext">Your data will be permanently deleted and any current pairing will end.</p>` +
-        form(
-          "account-delete",
-          field(
-            "Confirm password",
-            "password",
-            "password",
-            'required autocomplete="current-password"',
-          ) +
-            '<button type="submit" class="danger full">Permanently delete account</button>',
-        ),
-    ) +
-    card(
-      "App version",
-      `<div data-app-version>${versionStatus(update)}</div>`,
-    ) +
-    card("ZWEI on your phone", phoneInstallHelp())
+      ),
+      setting(
+        "Version",
+        versionSummary(update),
+        `<div data-app-version>${versionStatus(update)}</div>`,
+      ),
+      setting("Add ZWEI to your Home Screen", "", phoneInstallHelp()),
+      setting(
+        "Setup guide",
+        "",
+        `<p class="subtext">Go through goals, weight, time zone and pairing again.</p><div class="actions">${button("Open setup again", "show-setup")}</div>`,
+      ),
+    ]) +
+    settings("Privacy", [
+      ...(sharedRoutines.length
+        ? [
+            setting(
+              "Routine sharing",
+              `${sharedRoutines.length} shared`,
+              `<p class="subtext">Your partner can still see the routines you shared earlier.</p>` +
+                list(
+                  sharedRoutines,
+                  (entry) =>
+                    `<div class="row"><div><strong>${e(routineLabels[entry.kind])}</strong><div class="small">${e(entry.date)}</div></div><button type="button" class="secondary" data-action="routine-revoke" data-id="${e(entry.id)}" aria-label="Make ${e(routineLabels[entry.kind])} on ${e(entry.date)} private">Make private</button></div>`,
+                  "No recently shared routines.",
+                ) +
+                `<div class="actions">${button("Make all routines private", "routine-revoke-all")}</div><p class="note">Making routines private removes shared visibility and may update connected days. Your check-ins stay saved.</p>`,
+            ),
+          ]
+        : []),
+      setting(
+        "Your data",
+        "",
+        `<p class="subtext">Download everything stored for your account, or load the latest state from the server.</p><div class="actions">${button("Export my data", "export")}${button("Refresh", "refresh")}</div>`,
+      ),
+      setting(
+        "Delete account",
+        "",
+        `<p class="subtext">Your data will be permanently deleted and any current pairing will end.</p>` +
+          form(
+            "account-delete",
+            field(
+              "Confirm password",
+              "password",
+              "password",
+              'required autocomplete="current-password"',
+            ) +
+              '<button type="submit" class="danger full">Permanently delete account</button>',
+          ),
+      ),
+    ]) +
+    button("Sign out", "logout", "secondary full sign-out")
   );
 }

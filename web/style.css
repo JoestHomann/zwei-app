@@ -1446,3 +1446,112 @@ details.card {
   outline: 3px solid var(--accent-text);
   outline-offset: 2px;
 }
+
+/* Profile */
+.profile-id {
+  display: flex;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.profile-id > div {
+  min-width: 0;
+  margin-inline-start: 14px;
+}
+.card.profile-card h1 {
+  margin-bottom: 4px;
+}
+.avatar {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent-strong);
+  color: var(--on-accent-strong);
+  font: 700 2rem/1 var(--display);
+}
+.avatar.partner {
+  margin-inline-start: -18px;
+  background: var(--solid);
+  color: var(--on-solid);
+}
+.figures {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0 0;
+}
+.figures dt {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.figures dd {
+  margin: 4px 0 0;
+  white-space: nowrap;
+}
+.setting-group {
+  margin-top: 24px;
+}
+.setting-group h2 {
+  margin: 0 0 8px;
+  font: 700 1.5rem/1.1 var(--display);
+}
+.setting-group .card {
+  padding-block: 0;
+}
+.setting,
+.card > .setting:last-child:not([open]) {
+  margin: 0;
+}
+.setting + .setting {
+  border-top: 1px solid var(--border);
+}
+.setting summary,
+.setting-static {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+  padding-block: 12px;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+.setting summary {
+  list-style: none;
+}
+.setting summary::-webkit-details-marker {
+  display: none;
+}
+.setting summary::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-inline: -6px 2px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.setting[open] summary::after {
+  transform: rotate(45deg);
+}
+.setting-value {
+  min-width: 0;
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-weight: 400;
+  text-align: right;
+}
+.setting-body {
+  padding-bottom: 20px;
+}
+.setting-body .form:not(:first-child) {
+  margin-top: 16px;
+}
+.sign-out {
+  margin-top: 24px;
+}
