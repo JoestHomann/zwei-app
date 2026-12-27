@@ -1,0 +1,45 @@
+# API-Vertrag (v0.1.0)
+
+Alle Endpunkte sind same-origin unter `/api`. POST mit JSON (`Content-Type: application/json`, erlaubte `Origin`), Antwort JSON; Fehler `{error: "..."}` mit HTTP-Status. Private Antworten `Cache-Control: no-store`; undurchsichtige 30-Tage-Sitzung als HttpOnly-Cookie, in Produktion zusätzlich Secure. Das Backend ermittelt die Identität aus der Sitzung, nie aus dem Body.
+
+## Öffentliche Endpunkte
+- `GET /health`: Betriebs-/Registrierungsstatus ohne Kontodaten.
+- `POST /register`: `{name,email,password,code?}`; Passwort 12–128 Zeichen. Code zur privaten Registrierungsfreigabe getrennt von Partnercode.
+- `POST /login`: `{email,password}`. Neue Sitzung, vorheriges Cookie widerrufen.
+
+## Sitzung und Kontext
+- `GET /dashboard`: optionaler Header `X-Zwei-Actor` verhindert Kontoübernahme in einer alten Ansicht. Enthält `me`, `pair` (oder `null`), `workouts`, `activityTotals`, `weights`, `routines`, `dates`, `meals`, `checkins`, `encouragements`.
+- Jeder authentifizierte Schreibzugriff **inklusive Abmelden** und `GET /export` bindet das Konto über `X-Zwei-Actor: <me.id>` sowie die Paarbindung über `X-Zwei-Pair: <pair.id>` oder `none`. Abweichung → 409, keine Mutation.
+- `POST /logout`: `{}`; Sitzung widerrufen.
+- `POST /account/delete`: `{password}`; bestätigte Löschung des eigenen Kontos. Paar auflösen; Partner behält eigene Daten.
+- `GET /export`: eigene personenbezogene Inhalte als JSON, ohne Partnergewicht oder Partnerinhalte. Nicht automatisch weitergeleitet.
+
+## Paarbindung
+- `POST /pair/invite`: `{}` → `{code,expiresAt,invite}`. Code zufällig, 24 Stunden, einmalig. Klartext nur bei Erstellung, in DB nur Digest.
+- `POST /pair/join`: `{code}`. Maximal zwei Konten je Paar, Transaktion. Kein Drittkonto.
+- `POST /pair/disconnect`: `{}`. Entfernt gemeinsame Paar-Domänen; eigene Trainings/Routinen werden privat und nicht automatisch erneut geteilt.
+- `POST /pair/goal`: `{goalMinutes,reunionDate,goalDays?}`. Optionales Wiedersehen als Datum `YYYY-MM-DD` oder `null`, Tagesziel `1..7` oder `null`. Die gemeinsamen Einstellungen können beide Mitglieder ändern, letzte bestätigte Speicherung gewinnt.
+- `POST /journey`: `{startDay,targetMinutes}`. Start als ziviles Datum; `targetMinutes=null` entfernt den symbolischen Weg. Fortschritt sind alle explizit geteilten Aktivitätsminuten seit dem Startdatum; kein GPS.
+
+## Persönliche Inhalte
+- `POST /personal-goal`: `{minutes}` (optional `null`, privat).
+- `POST /workouts`: `{kind,minutes,date,shared}`. Trainingstitel, Minuten 1..1440, ziviles Datum und expliziter Boolean. Eigene alte Einträge `POST /workouts/:id` mit `{shared}` freigeben/widerrufen; `DELETE /workouts/:id` nur Eigentümer.
+- `POST /workouts/:id`: `{kind,minutes,date,expected:{kind,minutes,date,shared}}` bearbeitet eine eigene Aktivität mit denselben Validierungsregeln wie bei der Erstellung. `expected` enthält die ursprünglich geladenen Angaben inklusive Freigabestatus; eine zwischenzeitliche Änderung führt zu 409. Freigabestatus und ID bleiben bei der Bearbeitung erhalten. Persönliche und gemeinsame Summen berücksichtigen die geänderten Angaben unmittelbar.
+- `POST /weights`: `{kg,date}`, privat. `DELETE /weights/:id` nur Eigentümer. Keine automatische Gewichtsvorgabe.
+- `POST /routines`: `{kind,date,checked,shared}` mit `kind=movement|food|rest`. Teilen setzt `checked=true` und bestehende Bindung voraus. Abwählen oder Widerruf entfernt gemeinsame Sichtbarkeit.
+- `POST /checkins`: `{mood,date}`; bewusst geteiltes freiwilliges Signal.
+- `POST /encouragements`: `{text}`; sichtbarer in-App-Text, keine externe Push-Nachricht.
+
+## Sport-Dates
+- `POST /dates`: `{title,date,minutes}`, Termin als kanonischer UTC-ISO-String (`YYYY-MM-DDTHH:mm:ss.sssZ`). Minuten 1..240. Anlegen → `proposed`.
+- `POST /dates/:id`: `{action,expectedDate,expectedRevision}`. Aktionen `accept|decline|cancel|complete|ready|unready`. Nur Empfänger kann annehmen/ablehnen. Absagen/Verschieben verboten, wenn bereits eine Person abgeschlossen hat. Bereitschaft läuft nach 15 Minuten ab, kein impliziter Online-Status. `complete` je Konto, nach beiden abgeschlossen.
+- `reschedule` als dieselbe Route mit zusätzlich `{date,minutes}`: erhöht Terminrevision, macht Vorschlag des ändernden Mitglieds, erfordert erneute Zustimmung und entfernt alte Bereitschaft. Alte Terminaktionen werden abgewiesen. Lokaler Countdown wird niemals als Workout erfasst.
+- Kalenderexport entsteht lokal im Browser erst nach frisch bestätigtem Termin; ICS ohne Teilnehmende, keine Einladung.
+
+## Koch-Dates
+- `POST /meals`: `{title,date,notes}`; Datum heute bis etwa ein Jahr im Voraus, Notiz optional. Ersteller startet `planned`, andere Person `undecided`.
+- `POST /meals/:id`: `{state,expectedRevision}`. `planned|cooked|skipped|undecided`; jeweils eigene Revision. Alte Aktionen werden abgelehnt.
+- `DELETE /meals/:id`: nur Ersteller, löscht gemeinsamen Plan nach UI-Bestätigung.
+
+## Datenumfang und Kalender
+Eigene und geteilte Trainingshistorien jeweils bis 500 neueste Zeilen; Diagramm/Minutenziel aggregieren alle aktuellen Wochen unabhängig vom Listenlimit. Gewichtsverlauf bis 500 Einträge, Paardomänen begrenzte aktuelle Historie. Vollständiger eigener Datenexport ohne Listenlimit. Wochen basieren auf Montag–Sonntag und lokalen zivilen Datumseinträgen. Für unterschiedliche Zeitzonen ist eine explizite gemeinsame Team-Zeitzone eine spätere Erweiterung; Sport-Dates verwenden UTC und werden lokal dargestellt.

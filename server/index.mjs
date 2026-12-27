@@ -1,0 +1,244 @@
+import http from "node:http";
+import { readFile, mkdir, stat } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { resolve, extname, sep, dirname } from "node:path";
+import { openStore, HttpError } from "./store.mjs";
+
+const cookieName = "zwei_session";
+const webDefault = fileURLToPath(new URL("../web/", import.meta.url));
+const types = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".json": "application/json",
+  ".webmanifest": "application/manifest+json",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+};
+const fail = (status, message) => {
+  throw new HttpError(status, message);
+};
+async function readJson(req) {
+  if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] ?? ""))
+    fail(415, "JSON erwartet");
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 16384) fail(413, "Anfrage zu groß");
+    chunks.push(chunk);
+  }
+  try {
+    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (!body || typeof body !== "object" || Array.isArray(body))
+      fail(400, "JSON-Objekt erwartet");
+    return body;
+  } catch {
+    fail(400, "Ungültiges JSON");
+  }
+}
+function sessionToken(req) {
+  return (req.headers.cookie ?? "")
+    .split(";")
+    .map((x) => x.trim())
+    .find((x) => x.startsWith(cookieName + "="))
+    ?.slice(cookieName.length + 1);
+}
+function setSession(res, token, production) {
+  res.setHeader(
+    "Set-Cookie",
+    cookieName +
+      "=" +
+      (token ?? "") +
+      "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" +
+      (token ? 2592000 : 0) +
+      (production ? "; Secure" : ""),
+  );
+}
+function json(res, status, body) {
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+  });
+  res.end(JSON.stringify(body));
+}
+export function createApp({
+  dbPath,
+  production = false,
+  origin,
+  registrationCode,
+  webRoot = webDefault,
+}) {
+  if (
+    production &&
+    (!origin ||
+      new URL(origin).protocol !== "https:" ||
+      new URL(origin).origin !== origin)
+  )
+    throw new Error("Production requires exact HTTPS ZWEI_ORIGIN");
+  if (production && registrationCode && registrationCode.length < 16)
+    throw new Error("ZWEI_REGISTRATION_CODE must be at least 16 characters");
+  const store = openStore(dbPath, { production, registrationCode });
+  const authRate = new Map();
+  const limitAuth = (ip) => {
+    const t = Date.now();
+    for (const [key, value] of authRate)
+      if (value.reset < t) authRate.delete(key);
+    const record = authRate.get(ip) ?? { n: 0, reset: t + 60000 };
+    if (record.n >= 20)
+      fail(429, "Zu viele Anfragen. Bitte später erneut versuchen.");
+    if (authRate.size >= 10000 && !authRate.has(ip))
+      fail(503, "Bitte später erneut versuchen");
+    record.n++;
+    authRate.set(ip, record);
+  };
+  const root = resolve(webRoot);
+  const server = http.createServer(async (req, res) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    );
+    if (production)
+      res.setHeader("Strict-Transport-Security", "max-age=31536000");
+    try {
+      const path = decodeURIComponent(
+        new URL(req.url, "http://localhost").pathname,
+      );
+      const verb = req.method;
+      if (path.startsWith("/api/")) {
+        if (!["GET", "POST", "DELETE"].includes(verb))
+          fail(405, "Methode nicht unterstützt");
+        if (verb !== "GET") {
+          const allowed = origin ?? "http://" + req.headers.host;
+          if (req.headers.origin !== allowed)
+            fail(403, "Herkunft nicht erlaubt");
+        }
+        if (path === "/api/health" && verb === "GET")
+          return json(res, 200, {
+            ok: true,
+            registrationEnabled: !production || Boolean(registrationCode),
+            registrationCodeRequired: Boolean(registrationCode),
+          });
+        if (
+          (path === "/api/register" && verb === "POST") ||
+          (path === "/api/login" && verb === "POST")
+        ) {
+          limitAuth(req.socket.remoteAddress ?? "unknown");
+          const body = await readJson(req);
+          const token = path.endsWith("register")
+            ? store.register(body)
+            : store.login(body);
+          const previousToken = sessionToken(req);
+          if (previousToken) store.logout(previousToken);
+          setSession(res, token, production);
+          return json(res, 200, { ok: true });
+        }
+        const token = sessionToken(req);
+        if (path === "/api/logout" && verb === "POST") {
+          if (token) {
+            let owner;
+            try {
+              owner = store.authenticate(token);
+            } catch (e) {
+              if (!(e instanceof HttpError) || e.status !== 401) throw e;
+            }
+            if (owner)
+              store.ensureContext(
+                owner,
+                req.headers["x-zwei-actor"],
+                req.headers["x-zwei-pair"],
+              );
+            store.logout(token);
+          }
+          setSession(res, null, production);
+          return json(res, 200, { ok: true });
+        }
+        const uid = store.authenticate(token);
+        if (req.headers["x-zwei-actor"] && req.headers["x-zwei-actor"] !== uid)
+          fail(409, "Konto geändert. Bitte neu anmelden.");
+        if (path === "/api/dashboard" && verb === "GET")
+          return json(res, 200, store.dashboard(uid));
+        if (path === "/api/export" && verb === "GET") {
+          store.ensureContext(
+            uid,
+            req.headers["x-zwei-actor"],
+            req.headers["x-zwei-pair"],
+          );
+          res.setHeader(
+            "Content-Disposition",
+            'attachment; filename="zwei-export.json"',
+          );
+          return json(res, 200, store.exportOwn(uid));
+        }
+        if (verb === "POST" || verb === "DELETE") {
+          const b = verb === "POST" ? await readJson(req) : {};
+          // Revalidate after awaiting body: another tab may have revoked this session.
+          const currentUid = store.authenticate(token);
+          const result = store.mutate(
+            currentUid,
+            req.headers["x-zwei-actor"],
+            req.headers["x-zwei-pair"],
+            path,
+            verb,
+            b,
+          );
+          if (path === "/api/account/delete") setSession(res, null, production);
+          return json(res, 200, result);
+        }
+        fail(404, "Endpunkt nicht gefunden");
+      }
+      if (verb !== "GET" && verb !== "HEAD")
+        fail(405, "Methode nicht unterstützt");
+      const target = resolve(root, "." + (path === "/" ? "/index.html" : path));
+      if (!target.startsWith(root + sep)) fail(404, "Nicht gefunden");
+      const mime = types[extname(target)];
+      if (!mime) fail(404, "Nicht gefunden");
+      const info = await stat(target).catch(() => null);
+      if (!info?.isFile()) fail(404, "Nicht gefunden");
+      res.writeHead(200, {
+        "Content-Type": mime,
+        "Cache-Control": "no-cache",
+        "Content-Length": info.size,
+      });
+      if (verb === "HEAD") return res.end();
+      res.end(await readFile(target));
+    } catch (e) {
+      if (res.headersSent) return res.destroy();
+      if (!(e instanceof HttpError)) {
+        console.error("Request failed", e?.code ?? e?.name);
+      }
+      json(res, e instanceof HttpError ? e.status : 500, {
+        error: e instanceof HttpError ? e.message : "Interner Serverfehler",
+      });
+    }
+  });
+  server.requestTimeout = 15000;
+  server.headersTimeout = 10000;
+  server.on("close", () => store.close());
+  return server;
+}
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  const production = process.env.NODE_ENV === "production";
+  const dbPath = resolve(process.env.ZWEI_DB ?? "data/zwei.sqlite");
+  await mkdir(dirname(dbPath), { recursive: true, mode: 0o700 });
+  process.umask(0o077);
+  const server = createApp({
+    dbPath,
+    production,
+    origin: process.env.ZWEI_ORIGIN,
+    registrationCode: process.env.ZWEI_REGISTRATION_CODE,
+  });
+  const port = Number(process.env.PORT ?? 3000);
+  server.listen(port, process.env.HOST ?? "127.0.0.1", () =>
+    console.log("ZWEI listening on port", server.address().port),
+  );
+}

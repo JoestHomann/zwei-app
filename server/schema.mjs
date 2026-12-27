@@ -1,0 +1,48 @@
+export function migrateBase(db) {
+  db.exec(`
+PRAGMA foreign_keys=ON;
+PRAGMA journal_mode=WAL;
+PRAGMA busy_timeout=5000;
+CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS pairs (id TEXT PRIMARY KEY, goal_minutes INTEGER NOT NULL DEFAULT 120, reunion_date TEXT) STRICT;
+CREATE TABLE IF NOT EXISTS members (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, pair_id TEXT NOT NULL REFERENCES pairs(id) ON DELETE CASCADE) STRICT;
+CREATE INDEX IF NOT EXISTS members_pair ON members(pair_id);
+CREATE TRIGGER IF NOT EXISTS member_limit BEFORE INSERT ON members WHEN (SELECT count(*) FROM members WHERE pair_id=NEW.pair_id)>=2 BEGIN SELECT RAISE(ABORT,'pair full'); END;
+CREATE TABLE IF NOT EXISTS invites (digest TEXT PRIMARY KEY, user_id TEXT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS workouts (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, pair_id TEXT REFERENCES pairs(id) ON DELETE SET NULL, kind TEXT NOT NULL, minutes INTEGER NOT NULL, date TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS weights (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kg REAL NOT NULL, date TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS checkins (id TEXT PRIMARY KEY, pair_id TEXT NOT NULL REFERENCES pairs(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, mood TEXT NOT NULL, date TEXT NOT NULL, UNIQUE(pair_id,user_id,date)) STRICT;
+CREATE TABLE IF NOT EXISTS encouragements (id TEXT PRIMARY KEY, pair_id TEXT NOT NULL REFERENCES pairs(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, text TEXT NOT NULL, date TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS dates (id TEXT PRIMARY KEY, pair_id TEXT NOT NULL REFERENCES pairs(id) ON DELETE CASCADE, creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, title TEXT NOT NULL, date TEXT NOT NULL, minutes INTEGER NOT NULL, status TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS participation (date_id TEXT NOT NULL REFERENCES dates(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, completed INTEGER NOT NULL DEFAULT 0, ready_until TEXT, PRIMARY KEY(date_id,user_id)) STRICT;
+CREATE TABLE IF NOT EXISTS meals (id TEXT PRIMARY KEY, pair_id TEXT NOT NULL REFERENCES pairs(id) ON DELETE CASCADE, creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, title TEXT NOT NULL, date TEXT NOT NULL, notes TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS meal_state (meal_id TEXT NOT NULL REFERENCES meals(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, state TEXT NOT NULL, PRIMARY KEY(meal_id,user_id)) STRICT;
+CREATE INDEX IF NOT EXISTS workouts_owner ON workouts(user_id,date);
+CREATE INDEX IF NOT EXISTS workouts_pair ON workouts(pair_id,date);
+CREATE INDEX IF NOT EXISTS weights_owner ON weights(user_id,date);
+CREATE INDEX IF NOT EXISTS sessions_owner ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS checkins_pair ON checkins(pair_id,date);
+CREATE INDEX IF NOT EXISTS encouraging_pair ON encouragements(pair_id,date);
+CREATE INDEX IF NOT EXISTS dates_pair ON dates(pair_id,date);
+CREATE INDEX IF NOT EXISTS meals_pair ON meals(pair_id,date);
+`);
+  if (
+    !db
+      .prepare("PRAGMA table_info(dates)")
+      .all()
+      .some((column) => column.name === "schedule_revision")
+  )
+    db.exec(
+      "ALTER TABLE dates ADD COLUMN schedule_revision INTEGER NOT NULL DEFAULT 0",
+    );
+  if (
+    !db
+      .prepare("PRAGMA table_info(meal_state)")
+      .all()
+      .some((column) => column.name === "revision")
+  )
+    db.exec(
+      "ALTER TABLE meal_state ADD COLUMN revision INTEGER NOT NULL DEFAULT 0",
+    );
+}

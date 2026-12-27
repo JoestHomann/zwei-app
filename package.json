@@ -1,0 +1,22 @@
+{
+  "name": "zwei-gemeinsam-fit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "test": "node --test",
+    "check": "npm run format:check && node scripts/check.mjs && node --test",
+    "backup": "node scripts/backup.mjs",
+    "dev": "node scripts/qa-preview.mjs",
+    "package": "node scripts/package.mjs",
+    "format": "prettier --write \"{server,web,scripts,tests}/**/*.{mjs,js,css,html,json,webmanifest}\"",
+    "format:check": "prettier --check \"{server,web,scripts,tests}/**/*.{mjs,js,css,html,json,webmanifest}\""
+  },
+  "devDependencies": {
+    "prettier": "3.6.2"
+  }
+}
