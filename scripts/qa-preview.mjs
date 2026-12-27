@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../server/index.mjs";
 import { escape } from "../web/domain.mjs";
+if (process.env.NODE_ENV === "production")
+  throw new Error("The QA preview must not run in production");
 const args = process.argv.slice(2);
 const cli = (name, fallback) => {
   const at = args.indexOf(name);
@@ -14,6 +16,20 @@ const port = Number(cli("--port", "4173"));
 const host = cli("--host", "127.0.0.1");
 if (host !== "127.0.0.1" || !Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("QA uses loopback only and requires a fixed port (1–65535)");
+const feedbackPort = Number(cli("--feedback-port", "4747"));
+if (
+  !Number.isInteger(feedbackPort) ||
+  feedbackPort < 1 ||
+  feedbackPort > 65535 ||
+  feedbackPort === port
+)
+  throw new Error("The feedback port must be a separate port (1–65535)");
+// Loaded on demand so --no-feedback works without the Agentation packages.
+const feedback = args.includes("--no-feedback")
+  ? null
+  : await (
+      await import("./feedback/server.mjs")
+    ).createFeedback({ port: feedbackPort });
 const origin = `http://${host}:${port}`;
 const dir = mkdtempSync(join(tmpdir(), "zwei-phone-qa-"));
 const messages = [];
@@ -57,6 +73,7 @@ const outer = http.createServer((req, res) => {
     });
     return res.end(frame);
   }
+  if (feedback?.handle(req, res)) return;
   const request = http.request(
     {
       host: "127.0.0.1",
@@ -72,6 +89,17 @@ const outer = http.createServer((req, res) => {
         headers["content-security-policy"] = headers[
           "content-security-policy"
         ].replace("frame-ancestors 'none'", "frame-ancestors 'self'");
+      if (feedback?.isAppShell(req) && incoming.statusCode === 200) {
+        const chunks = [];
+        incoming.on("data", (chunk) => chunks.push(chunk));
+        incoming.on("end", () => {
+          const html = feedback.addToolbar(Buffer.concat(chunks).toString());
+          headers["content-length"] = Buffer.byteLength(html);
+          res.writeHead(200, headers);
+          res.end(html);
+        });
+        return;
+      }
       res.writeHead(incoming.statusCode, headers);
       incoming.pipe(res);
     },
@@ -88,7 +116,12 @@ await new Promise((resolve, reject) => {
 });
 console.log(`Disposable QA ready at http://127.0.0.1:${port}/__qa-mobile.html`);
 console.log(`Local test inbox: ${origin}/__qa-mail.html`);
-const cleanup = () => {
+if (feedback)
+  console.log(
+    `Visual feedback toolbar: on (Agentation server on port ${feedbackPort})`,
+  );
+const cleanup = async () => {
+  await feedback?.close();
   outer.close(() =>
     backend.close(() => {
       rmSync(dir, { recursive: true, force: true });

@@ -51,6 +51,10 @@ export async function verifyDeployment(origin, { allowLoopback = false } = {}) {
       html.includes("viewport-fit=cover"),
     "iPhone home-screen installation metadata is missing.",
   );
+  requireCheck(
+    !/__qa-|agentation/i.test(html),
+    "The app shell contains a development-only tool.",
+  );
 
   const manifestResponse = await get("/manifest.webmanifest");
   requireCheck(
@@ -115,6 +119,8 @@ export async function verifyDeployment(origin, { allowLoopback = false } = {}) {
   for (const path of [
     "/__qa-mail.html",
     "/__qa-mobile.html",
+    "/__qa-agentation.js",
+    "/__qa-agentation/health",
     "/domain.test.mjs",
   ]) {
     const response = await get(path);
