@@ -400,6 +400,11 @@ textarea {
   color: #7e3728;
   border-color: #e5ad98;
 }
+.notice #notice-reload {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+}
 .loading {
   text-align: center;
   color: var(--muted);

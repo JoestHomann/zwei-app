@@ -51,7 +51,7 @@ export async function request(
   } catch (err) {
     if (err instanceof ApiError) throw err;
     throw new ApiError(
-      "No secure connection. Please reload. Your input will not be submitted again automatically.",
+      "Could not reach ZWEI. Check your internet connection and try again. Your request was not repeated automatically.",
     );
   } finally {
     clearTimeout(timer);
