@@ -11,14 +11,14 @@ All endpoints are same-origin under `/api`. POST requests use JSON (`Content-Typ
 - `POST /recover`: `{email}` → `{ok:true}` for known and unknown valid addresses. Only verified accounts receive a recovery link. The session and account stay unchanged.
 - `POST /reset-password`: `{token,password,passwordConfirmation}`. Single-use recovery link (30 minutes), new password of 12–128 characters, and matching confirmation. Success returns `{ok:true}` and atomically revokes all old sessions and account links. A separate email announces the change. Sign in normally afterwards.
 
-Verification and recovery tokens use 256 bits of randomness and SQLite stores only their SHA-256 digests. Links use the configured origin and a URL fragment. Submit the token in the appropriate JSON POST body. New links are limited to one per minute and three per hour for each account and purpose. Public authentication endpoints are also IP-rate-limited. Accepted registration and recovery requests use the same minimum response time. Email delivery runs independently of the HTTP response, and delivery errors reveal no account existence information.
+Verification and recovery tokens use 256 bits of randomness and SQLite stores only their SHA-256 digests. Links use the configured origin and a URL fragment. Submit the token in the appropriate JSON POST body. New links are limited to one per minute and three per hour for each account and purpose. Public authentication endpoints are also rate-limited per IPv4 address or IPv6 /64 network. Accepted registration and recovery requests use the same minimum response time. Email delivery runs independently of the HTTP response, and delivery errors reveal no account existence information.
 
 ## Sessions and context
 
 - `GET /dashboard`: optional `X-Zwei-Actor` header prevents account switching in a stale view. Contains `me` including `emailVerifiedAt`, `pair` (or `null`), `workouts`, `mealPosts`, `goalResults`, `activityTotals`, `weights`, `routines`, `dates`, `meals`, `checkins`, and `encouragements`.
 - Every authenticated write, **including logout**, and `GET /export` binds the account via `X-Zwei-Actor: <me.id>` and the pair via `X-Zwei-Pair: <pair.id>` or `none`. A mismatch returns 409 without a mutation.
 - `POST /logout`: `{}`; revokes the session.
-- `POST /account/delete`: `{password}`; confirmed deletion of the current account. Disconnects the pair. The partner retains their own data.
+- `POST /account/delete`: `{password}`; confirmed deletion of the current account, with up to 20 attempts per minute. Disconnects the pair. The partner retains their own data.
 - `GET /export`: own personal data as JSON. Meals contain a `photoId` instead of the image. Partner weight and partner content are excluded. The export is never forwarded automatically.
 
 ## Pairing
@@ -38,7 +38,7 @@ Verification and recovery tokens use 256 bits of randomness and SQLite stores on
 - `POST /nutrition/photo`: `{image}` with a JPEG data URL of up to 1.5 MB. Returns `{items:[{name,grams,per100,protein,carbs,fat}]}` (per 100 g, nutrients can be `null`) estimated with the ChatGPT plan of the signed-in account. `409` without a connection, `429` at the plan's limit or after 20 photos per hour. Available when `ZWEI_CHATGPT_FILE` is set; the dashboard then contains `chatgpt:{connected,email}`.
 - `POST /meal-posts`: `{id?,title,date,shared,photo?,energy?,protein?,carbs?,fat?,items?}` saves an eaten meal with its totals in kcal and grams. `photo` is a JPEG data URL of up to 1.5 MB, `items` up to 100 `{name,grams}`. `shared=true` needs a current pair. The dashboard lists up to 100 own and 100 shared entries as `mealPosts` with `photoId`.
 - `POST /meal-posts/:id`: `{shared}` shares an own meal or makes it private. `DELETE /meal-posts/:id` removes an own meal together with its photo.
-- `GET /photos/:id`: JPEG image, `no-store`. Readable by its owner, and by the partner only while an entry using it is shared with the current pair. Otherwise 404.
+- `GET /photos/:id`: JPEG image, `no-store`. Readable by its owner, and by the partner only while an entry using it is shared with the current pair. Otherwise 404. Each account can store up to 1 GB of photos; further uploads return 409.
 - `POST /chatgpt/disconnect`: revokes and removes the own connection. `{confirmed}` tells whether OpenAI confirmed it.
 
 - `POST /profile`: `{name}` updates the current account's display name (1–80 characters after trimming). A connected partner sees the name on the dashboard.

@@ -69,6 +69,7 @@ Account setup is optional and its completion state is stored with the account. A
 - Keep health data sharing voluntary and avoid competitive metrics. Render content as text.
 - Authenticated writes require a verified session and validate the expected account and, where applicable, the current pair. Derive the authenticated identity exclusively from the session.
 - For multi-device use, minimize conflicts, add appropriate version checks, and test concurrent writes. Repeated requests require explicit success handling.
+- Deleted rows are overwritten in the database file (`secure_delete`), so deleted accounts and entries do not remain in it or in later backups. Older backups still contain them until they are deleted.
 - SQLite is designed for small private deployments with one server process and a persistent local volume. Before scaling to multiple instances, migrate to PostgreSQL with transaction and migration tests. Use a local disk for SQLite.
 - Before a larger rollout, complete an independent security review including account recovery, test actual email delivery, define privacy, deletion, and retention policies, test backups, perform physical iOS and Android acceptance testing, and add monitoring that excludes sensitive event data.
 

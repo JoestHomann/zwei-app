@@ -3,6 +3,8 @@ import { id } from "./primitives.mjs";
 
 // Length of a JPEG data URL, about 1.1 MB of image data.
 export const maxPhotoLength = 1500000;
+// Thousands of photos per account, but not enough to fill the disk of the server.
+const maxStorage = 1e9;
 export const workoutPhotoPath = /^\/api\/workouts\/([\w-]{1,80})\/photo$/;
 
 export function migratePhotos(db) {
@@ -46,8 +48,14 @@ export function parsePhoto(image) {
 
 // A photo has no sharing state of its own. It is visible to a partner exactly as long
 // as an entry that uses it is shared with the current pair.
-export function photoStore({ one, run }) {
+export function photoStore({ one, run, limit = maxStorage }) {
   const add = (uid, data) => {
+    const used = one(
+      "SELECT COALESCE(SUM(length(data)),0) AS bytes FROM photos WHERE user_id=?",
+      uid,
+    ).bytes;
+    if (used + data.length > limit)
+      fail(409, "Your photo storage is full. Remove some photos first.");
     const photoId = id();
     run("INSERT INTO photos VALUES(?,?,?)", photoId, uid, data);
     return photoId;

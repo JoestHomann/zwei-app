@@ -32,7 +32,7 @@ export { HttpError } from "./validation.mjs";
 
 export function openStore(
   filename,
-  { registrationCode, production = false } = {},
+  { registrationCode, production = false, photoStorage } = {},
 ) {
   const db = new DatabaseSync(filename);
   migrateBase(db);
@@ -104,7 +104,7 @@ export function openStore(
     return rowId;
   };
   const foods = foodStore({ query, one, run, createOnce });
-  const photos = photoStore({ one, run });
+  const photos = photoStore({ one, run, limit: photoStorage });
   const mealPosts = mealPostStore({ query, one, run, createOnce, photos });
   const user = (value) => {
     const row = one(
@@ -276,6 +276,13 @@ export function openStore(
   const today = (b) =>
     b.date === undefined ? now().slice(0, 10) : activityDay(b.date);
   function mutate(uid, actor, pairHeader, path, verb, b) {
+    const result = change(uid, actor, pairHeader, path, verb, b);
+    // The write-ahead log can still contain the deleted rows.
+    if (path === "/api/account/delete")
+      db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    return result;
+  }
+  function change(uid, actor, pairHeader, path, verb, b) {
     return transaction(() => {
       const pairId = ensureContext(uid, actor, pairHeader);
       let result = { ok: true };

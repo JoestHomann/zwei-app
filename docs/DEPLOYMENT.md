@@ -20,7 +20,7 @@ Both partners need access to the same server. ZWEI is a Progressive Web App (PWA
 
 The private beta is available at [https://zwei-app.de](https://zwei-app.de), hosted on an IONOS Ubuntu VPS with DNS managed by netcup and transactional email provided by Brevo. The deployment directory is `/opt/zwei`. The deployed release is exported from the merged `main` branch with `git archive`; `.release-commit` records its exact commit SHA. The server does not need a GitHub access token. Keep `.env.production` and database backups private on the host. Brevo SMTP access is restricted to the VPS's authorized IP address.
 
-For subsequent releases, verify a database backup, export the latest merged commit with `git archive`, and securely transfer and extract the archive into the deployment directory. Preserve `.env.production` and the Compose volumes. Update `.release-commit`, rebuild the stack, and re-run the production and SMTP checks below. Review any removed files between releases so stale files do not remain in the deployed source tree.
+For subsequent releases, verify a database backup, export the latest merged commit with `git archive`, and securely transfer and extract the archive into the deployment directory. Preserve `.env.production` and the Compose volumes. Update `.release-commit`, rebuild the stack with the commands under [Updates](#updates), and re-run the production and SMTP checks below. Review any removed files between releases so stale files do not remain in the deployed source tree.
 
 ## Recommended deployment with Docker and Caddy
 
@@ -63,7 +63,16 @@ The repository includes `Dockerfile`, `compose.yaml` and `deploy/Caddyfile`. The
 
 ### Updates
 
-Create and verify a database backup before pulling a newer release. Then run `git pull --ff-only origin main` and `docker compose --env-file .env.production up -d --build --wait` from the deployment directory. Re-run both deployment checks. Open home-screen apps detect the new release within five minutes or when they return to the foreground, and offer **Update now**. Apps last loaded from a release without this feature must be closed and reopened once. The named volumes retain accounts, data and Caddy certificates. Do not remove the deployment volumes during normal updates or shutdown.
+Create and verify a database backup before pulling a newer release. Then run these commands from the deployment directory. The two `pull` steps fetch security updates for Node.js and Caddy, which a plain rebuild does not.
+
+```sh
+git pull --ff-only origin main
+docker compose --env-file .env.production build --pull app
+docker compose --env-file .env.production pull caddy
+docker compose --env-file .env.production up -d --wait
+```
+
+ Re-run both deployment checks. Open home-screen apps detect the new release within five minutes or when they return to the foreground, and offer **Update now**. Apps last loaded from a release without this feature must be closed and reopened once. The named volumes retain accounts, data and Caddy certificates. Do not remove the deployment volumes during normal updates or shutdown.
 
 ## Alternative direct Node deployment
 
@@ -137,6 +146,8 @@ docker compose --env-file .env.production exec -T app node scripts/backup.mjs ba
 docker compose --env-file .env.production exec -T app node scripts/backup.mjs verify "/data/$backup_name"
 docker compose --env-file .env.production cp "app:/data/$backup_name" "$HOME/zwei-backups/$backup_name"
 chmod 600 "$HOME/zwei-backups/$backup_name"
+# Keep only the protected copy, not a second one next to the live database.
+docker compose --env-file .env.production exec -T app rm "/data/$backup_name"
 ```
 
 For a direct Node deployment, use the following commands:

@@ -3,6 +3,7 @@ export function migrateBase(db) {
 PRAGMA foreign_keys=ON;
 PRAGMA journal_mode=WAL;
 PRAGMA busy_timeout=5000;
+PRAGMA secure_delete=ON;
 CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS account_tokens (digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, purpose TEXT NOT NULL CHECK(purpose IN ('verify','reset')), issued_at TEXT NOT NULL, expires_at TEXT NOT NULL) STRICT;
@@ -37,6 +38,10 @@ CREATE INDEX IF NOT EXISTS encouraging_pair ON encouragements(pair_id,date);
 CREATE INDEX IF NOT EXISTS dates_pair ON dates(pair_id,date);
 CREATE INDEX IF NOT EXISTS meals_pair ON meals(pair_id,date);
 `);
+  // Rebuilds older databases once, because data deleted before secure_delete was
+  // enabled can still be present in unused parts of the file.
+  if (db.prepare("PRAGMA user_version").get().user_version < 1)
+    db.exec("VACUUM; PRAGMA user_version=1; PRAGMA wal_checkpoint(TRUNCATE);");
   if (
     !db
       .prepare("PRAGMA table_info(users)")
