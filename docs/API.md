@@ -24,6 +24,7 @@ Alle Endpunkte sind same-origin unter `/api`. POST mit JSON (`Content-Type: appl
 ## Persönliche Inhalte
 - `POST /personal-goal`: `{minutes}` (optional `null`, privat).
 - `POST /workouts`: `{kind,minutes,date,shared}`. Trainingstitel, Minuten 1..1440, ziviles Datum und expliziter Boolean. Eigene alte Einträge `POST /workouts/:id` mit `{shared}` freigeben/widerrufen; `DELETE /workouts/:id` nur Eigentümer.
+- `POST /workouts/:id`: `{kind,minutes,date,expected:{kind,minutes,date,shared}}` bearbeitet eine eigene Aktivität mit denselben Validierungsregeln wie bei der Erstellung. `expected` enthält die ursprünglich geladenen Angaben inklusive Freigabestatus; eine zwischenzeitliche Änderung führt zu 409. Freigabestatus und ID bleiben bei der Bearbeitung erhalten. Persönliche und gemeinsame Summen berücksichtigen die geänderten Angaben unmittelbar.
 - `POST /weights`: `{kg,date}`, privat. `DELETE /weights/:id` nur Eigentümer. Keine automatische Gewichtsvorgabe.
 - `POST /routines`: `{kind,date,checked,shared}` mit `kind=movement|food|rest`. Teilen setzt `checked=true` und bestehende Bindung voraus. Abwählen oder Widerruf entfernt gemeinsame Sichtbarkeit.
 - `POST /checkins`: `{mood,date}`; bewusst geteiltes freiwilliges Signal.

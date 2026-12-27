@@ -1,7 +1,15 @@
 import { calendarEvent } from "./calendar.mjs";
 import { request, ApiError } from "./api.mjs";
 import { escape, localDay, safeTab } from "./domain.mjs";
-import { auth, nav, today, activity, together, profile } from "./views.mjs";
+import {
+  auth,
+  nav,
+  today,
+  activity,
+  together,
+  profile,
+  workoutHistory,
+} from "./views.mjs";
 
 const main = document.querySelector("#main"),
   navNode = document.querySelector("#nav"),
@@ -35,11 +43,14 @@ const saveSession = (key, value) => {
 };
 const storedActor = () => readSession(actorKey);
 const timers = new Map();
+const historyOptions = { filter: "all", editingId: null };
 const clearView = () => {
   generation++;
   data = null;
   invite = null;
   timers.clear();
+  historyOptions.filter = "all";
+  historyOptions.editingId = null;
 };
 function notice(message, error = false) {
   noticeNode.textContent = message;
@@ -59,13 +70,18 @@ function render() {
     main.innerHTML = auth(mode, locked);
     return;
   }
-  main.innerHTML = view[tab](data);
+  main.innerHTML = view[tab](data, historyOptions);
   navNode.innerHTML = nav(tab);
   updateTimers();
   if (busy)
     main.querySelectorAll("button,input,textarea,select").forEach((el) => {
       el.disabled = true;
     });
+}
+function renderWorkoutHistory() {
+  const section = main.querySelector("[data-workout-history]");
+  if (section) section.innerHTML = workoutHistory(data, historyOptions);
+  return section;
 }
 function remaining(t, now = Date.now()) {
   return Math.max(0, t.remaining - (t.started ? now - t.started : 0));
@@ -150,6 +166,7 @@ async function load({ explicit = false, renderView = true } = {}) {
       409,
     );
   }
+  if (!explicit && renderView && data && hasFormDraft()) return;
   if (explicit) {
     saveSession(actorKey, next.me.id);
     saveSession(lockKey, "no");
@@ -202,16 +219,26 @@ async function refresh() {
 }
 async function mutate(
   path,
-  { method = "POST", body = {}, clear = false, success = "Gespeichert." } = {},
+  {
+    method = "POST",
+    body = {},
+    clear = false,
+    success = "Gespeichert.",
+    onSuccess,
+  } = {},
 ) {
   if (!data || busy || locked || recovery) return;
   const binding = data;
   generation++;
   busy = true;
   notice("");
-  main.querySelectorAll("button,input,textarea,select").forEach((el) => {
+  const controls = main.querySelectorAll(
+    "button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled)",
+  );
+  controls.forEach((el) => {
     el.disabled = true;
   });
+  let keepDraft = false;
   try {
     if (clear) {
       clearView();
@@ -228,7 +255,8 @@ async function mutate(
       notice("Konto gelöscht.");
       return;
     }
-    await load();
+    await load({ renderView: false });
+    onSuccess?.();
     notice(success);
   } catch (err) {
     fail(err);
@@ -236,9 +264,18 @@ async function mutate(
       recovery = true;
       render();
     }
+    keepDraft = Boolean(
+      data &&
+        !locked &&
+        !recovery &&
+        !clear &&
+        controls.length &&
+        main.contains(controls[0]),
+    );
   } finally {
     busy = false;
-    render();
+    if (keepDraft) controls.forEach((el) => (el.disabled = false));
+    else render();
   }
 }
 const fields = (el) => Object.fromEntries(new FormData(el));
@@ -281,6 +318,27 @@ main.addEventListener("submit", async (event) => {
         },
         success: "Aktivität gespeichert!",
       });
+    case "workout-edit": {
+      const workout = data.workouts.find(
+        (w) => w.id === historyOptions.editingId && w.ownerId === data.me.id,
+      );
+      if (!workout) return;
+      return mutate("/workouts/" + encodeURIComponent(workout.id), {
+        body: {
+          kind: v.kind,
+          minutes: Number(v.minutes),
+          date: v.date,
+          expected: {
+            kind: workout.kind,
+            minutes: workout.minutes,
+            date: workout.date,
+            shared: Boolean(workout.shared),
+          },
+        },
+        success: "Aktivität aktualisiert.",
+        onSuccess: () => (historyOptions.editingId = null),
+      });
+    }
     case "weight":
       return mutate("/weights", {
         body: { kg: Number(v.kg), date: v.date },
@@ -403,6 +461,26 @@ main.addEventListener("click", async (event) => {
     return;
   }
   if (!data) return;
+  if (action === "edit-workout") {
+    if (!data.workouts.some((w) => w.id === id && w.ownerId === data.me.id))
+      return;
+    notice("");
+    historyOptions.editingId = id;
+    renderWorkoutHistory()
+      ?.querySelector('form[data-form="workout-edit"] select')
+      ?.focus();
+    return;
+  }
+  if (action === "cancel-workout-edit") {
+    const editingId = historyOptions.editingId;
+    historyOptions.editingId = null;
+    notice("");
+    const section = renderWorkoutHistory();
+    Array.from(section?.querySelectorAll('[data-action="edit-workout"]') ?? [])
+      .find((el) => el.dataset.id === editingId)
+      ?.focus();
+    return;
+  }
   if (action === "timer-toggle" || action === "timer-reset") {
     const el = target.closest("[data-timer-id]");
     if (!el) return;
@@ -575,7 +653,13 @@ main.addEventListener("click", async (event) => {
     }
   }
 });
+main.addEventListener("change", (event) => {
+  if (!event.target.matches("[data-workout-filter]") || busy || !data) return;
+  historyOptions.filter = event.target.value;
+  renderWorkoutHistory()?.querySelector("[data-workout-filter]")?.focus();
+});
 window.addEventListener("hashchange", () => {
+  historyOptions.editingId = null;
   render();
   main.focus({ preventScroll: true });
   window.scrollTo(0, 0);
@@ -588,33 +672,35 @@ window.addEventListener("offline", () => {
     render();
   }
 });
+function hasFormDraft() {
+  return Boolean(
+    historyOptions.editingId ||
+      main.querySelector("input:focus,select:focus,textarea:focus") ||
+      Array.from(main.querySelectorAll("input,textarea,select")).some((el) =>
+        el.type === "checkbox"
+          ? el.checked !== el.defaultChecked
+          : el.tagName === "SELECT"
+            ? el.selectedIndex !==
+              Math.max(
+                0,
+                Array.from(el.options).findIndex((o) => o.defaultSelected),
+              )
+            : el.value !== el.defaultValue,
+      ),
+  );
+}
 document.addEventListener("visibilitychange", () => {
   if (
     document.visibilityState === "visible" &&
     data &&
     !busy &&
-    !main.querySelector("input:focus,textarea:focus,select:focus")
+    !hasFormDraft()
   )
     refresh();
 });
 // Refresh unobtrusively only when no form has a draft, keeping partner changes current.
 setInterval(() => {
-  if (
-    data &&
-    !busy &&
-    !document.hidden &&
-    !main.querySelector("input:focus,select:focus,textarea:focus") &&
-    !Array.from(main.querySelectorAll("input,textarea,select")).some((el) =>
-      el.type === "checkbox"
-        ? el.checked !== el.defaultChecked
-        : el.tagName === "SELECT"
-          ? el.selectedIndex !==
-              Array.from(el.options).findIndex((o) => o.defaultSelected) &&
-            el.selectedIndex !== 0
-          : el.value !== el.defaultValue,
-    )
-  )
-    refresh();
+  if (data && !busy && !document.hidden && !hasFormDraft()) refresh();
 }, 45000);
 if (readSession(lockKey) === "yes") {
   locked = true;

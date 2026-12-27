@@ -616,6 +616,17 @@ summary {
   margin-top: 0;
   justify-content: flex-end;
 }
+.list .workout-actions {
+  margin-top: 10px;
+  justify-content: flex-start;
+}
+.workout-editor,
+.history-count {
+  margin-top: 12px;
+}
+.workout-editor .actions {
+  justify-content: flex-start;
+}
 /* Keep short status badges whole on 320px screens; titles may wrap instead. */
 .row > .tag {
   flex: 0 0 auto;

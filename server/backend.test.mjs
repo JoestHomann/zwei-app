@@ -255,6 +255,64 @@ test("actual HTTP couple flows and privacy", async (t) => {
   assert.equal(partner.weights.length, 0);
   assert.equal(partner.activityTotals.length, 1);
   assert.equal(partner.activityTotals[0].minutes, 30);
+  const { id: workoutId, kind, minutes, shared } = partner.workouts[0];
+  const workoutPath = "/api/workouts/" + workoutId;
+  const edit = {
+    kind: "Radfahren",
+    minutes: 45,
+    date,
+    expected: { kind, minutes, date, shared },
+  };
+  assert.equal((await b.request(workoutPath, edit)).status, 404);
+  assert.equal(
+    (await a.request(workoutPath, { ...edit, minutes: 0 })).status,
+    400,
+  );
+  assert.equal(
+    (await a.request(workoutPath, { ...edit, date: "2024-02-31" })).status,
+    400,
+  );
+  assert.equal((await a.request(workoutPath, edit)).status, 200);
+  assert.equal((await a.request(workoutPath, edit)).status, 409);
+  const updatedPartner = await b.dashboard();
+  assert.equal(updatedPartner.workouts.length, 1);
+  assert.equal(updatedPartner.workouts[0].id, workoutId);
+  assert.equal(updatedPartner.workouts[0].kind, "Radfahren");
+  assert.equal(updatedPartner.workouts[0].shared, true);
+  assert.equal(updatedPartner.activityTotals[0].minutes, 45);
+  assert.equal(updatedPartner.pair.journey.totalMinutes, 45);
+  const editedOwn = await a.dashboard();
+  assert.equal(
+    editedOwn.activityTotals.reduce((sum, w) => sum + w.minutes, 0),
+    65,
+  );
+  const privateWorkout = editedOwn.workouts.find((w) => !w.shared);
+  const privatePath = "/api/workouts/" + privateWorkout.id;
+  const privateEdit = {
+    kind: "Laufen",
+    minutes: 25,
+    date,
+    expected: {
+      kind: privateWorkout.kind,
+      minutes: privateWorkout.minutes,
+      date: privateWorkout.date,
+      shared: false,
+    },
+  };
+  assert.equal((await a.request(privatePath, { shared: true })).status, 200);
+  assert.equal((await a.request(privatePath, privateEdit)).status, 409);
+  assert.equal((await a.request(privatePath, { shared: false })).status, 200);
+  assert.equal(
+    (await a.request(privatePath, { ...privateEdit, date: "2024-01-01" }))
+      .status,
+    200,
+  );
+  const privateAfter = (await a.dashboard()).workouts.find(
+    (w) => w.id === privateWorkout.id,
+  );
+  assert.equal(privateAfter.date, "2024-01-01");
+  assert.equal(privateAfter.shared, false);
+  assert.equal((await b.dashboard()).workouts.length, 1);
   assert.equal(
     (
       await b.request(

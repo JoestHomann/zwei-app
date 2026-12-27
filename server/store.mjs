@@ -277,16 +277,45 @@ export function openStore(
           activityDay(b.date),
         );
       } else if (path.startsWith("/api/workouts/") && verb === "POST") {
-        validate(typeof b.shared === "boolean");
-        if (
-          !run(
+        const workoutId = path.split("/").at(-1);
+        const current = one(
+          "SELECT kind,minutes,date,pair_id IS NOT NULL AS shared FROM workouts WHERE id=? AND user_id=?",
+          workoutId,
+          uid,
+        );
+        if (!current) fail(404, "Eintrag nicht gefunden");
+        if (Object.hasOwn(b, "shared")) {
+          validate(typeof b.shared === "boolean");
+          run(
             "UPDATE workouts SET pair_id=? WHERE id=? AND user_id=?",
             b.shared ? requirePair(pairId) : null,
-            path.split("/").at(-1),
+            workoutId,
             uid,
-          ).changes
-        )
-          fail(404, "Eintrag nicht gefunden");
+          );
+        } else {
+          validate(
+            b.expected &&
+              typeof b.expected.kind === "string" &&
+              typeof b.expected.minutes === "number" &&
+              typeof b.expected.date === "string" &&
+              typeof b.expected.shared === "boolean",
+          );
+          if (
+            current.kind !== b.expected.kind ||
+            current.minutes !== b.expected.minutes ||
+            current.date !== b.expected.date ||
+            Boolean(current.shared) !== b.expected.shared
+          )
+            fail(409, "Aktivität wurde geändert. Bitte neu laden.");
+          run(
+            "UPDATE workouts SET kind=?,minutes=?,date=? WHERE id=? AND user_id=?",
+            text(b.kind, 80),
+            number(b.minutes, 1, 1440),
+            activityDay(b.date),
+            workoutId,
+            uid,
+          );
+        }
       } else if (path.startsWith("/api/workouts/") && verb === "DELETE") {
         if (
           !run(

@@ -9,6 +9,7 @@ import {
   percent,
   connectedWeek,
   localDateTime,
+  weekStart,
 } from "./domain.mjs";
 const heading = (label, title, description) =>
   `<div class="heading"><p class="eyebrow">${e(label)}</p><h1>${e(title)}</h1><p class="subtext">${e(description)}</p></div>`;
@@ -83,21 +84,43 @@ export function nav(active) {
     )
     .join("");
 }
-function workoutForm(d) {
+const workoutKinds = [
+  "Spazieren",
+  "Laufen",
+  "Radfahren",
+  "Krafttraining",
+  "Yoga / Mobility",
+  "Schwimmen",
+  "Sonstiges",
+];
+function workoutForm(d, workout = null) {
+  const kinds =
+    workout && !workoutKinds.includes(workout.kind)
+      ? [...workoutKinds, workout.kind]
+      : workoutKinds;
   return form(
-    "workout",
-    `<label>Was hast du gemacht?<select name="kind" required><option>Spazieren</option><option>Laufen</option><option>Radfahren</option><option>Krafttraining</option><option>Yoga / Mobility</option><option>Schwimmen</option><option>Sonstiges</option></select></label>` +
+    workout ? "workout-edit" : "workout",
+    `<label>Was hast du gemacht?<select name="kind" required>${kinds.map((kind) => `<option${kind === workout?.kind ? " selected" : ""}>${e(kind)}</option>`).join("")}</select></label>` +
       field(
         "Dauer in Minuten",
         "minutes",
         "number",
-        'required min="1" max="1440" placeholder="30"',
+        `required min="1" max="1440" placeholder="30" value="${e(workout?.minutes ?? "")}"`,
       ) +
-      dateField() +
-      (d.pair
-        ? `<label class="check"><input type="checkbox" name="shared"><span>Mit ${e(d.pair.partner.name)} teilen<br><span class="field-hint">Nur diese Aktivität erscheint im gemeinsamen Fortschritt.</span></span></label>`
-        : '<p class="note">Diese Aktivität ist privat.</p>') +
-      submit("Aktivität speichern"),
+      field(
+        "Datum",
+        "date",
+        "date",
+        `required value="${e(workout?.date ?? localDay())}"`,
+      ) +
+      (workout
+        ? `<p class="note">${isShared(workout) ? "Geteilt · Änderungen sind auch für deinen Partner sichtbar." : "Privat · Nur du siehst diesen Eintrag."}</p>`
+        : d.pair
+          ? `<label class="check"><input type="checkbox" name="shared"><span>Mit ${e(d.pair.partner.name)} teilen<br><span class="field-hint">Nur diese Aktivität erscheint im gemeinsamen Fortschritt.</span></span></label>`
+          : '<p class="note">Diese Aktivität ist privat.</p>') +
+      (workout
+        ? `<div class="actions">${submit("Änderungen speichern")}${button("Abbrechen", "cancel-workout-edit")}</div>`
+        : submit("Aktivität speichern")),
   );
 }
 function trend(workouts, options) {
@@ -250,8 +273,49 @@ function weightTrend(weights) {
   const line = points.map((p) => p.join(",")).join(" ");
   return `<div class="weight-chart"><p class="note">Letzte ${values.length} Einträge · Achse ${lo.toFixed(1)}–${hi.toFixed(1)} kg</p><svg viewBox="0 0 320 100" role="img" aria-label="${e(values.map((w) => asDay(w.date) + ": " + w.kg + " kg").join(", "))}"><path d="M12 90H308" stroke="#dce1d7"/><polyline points="${line}" stroke="#416f50" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>${points.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" fill="#416f50"/>`).join("")}</svg></div>`;
 }
-export function activity(d) {
+const historyFilters = {
+  all: "Alle Einträge",
+  week: "Diese Woche",
+  shared: "Geteilt",
+  private: "Privat",
+};
+export function workoutHistory(d, { filter = "all", editingId = null } = {}) {
   const my = own(d, d.workouts).sort((a, b) => b.date.localeCompare(a.date));
+  const start = weekStart();
+  const end = new Date(start);
+  end.setDate(end.getDate() + 7);
+  const visible = my.filter((w) => {
+    if (filter === "week")
+      return w.date >= localDay(start) && w.date < localDay(end);
+    if (filter === "shared") return isShared(w);
+    if (filter === "private") return !isShared(w);
+    return true;
+  });
+  return (
+    '<p class="note">Bis zu 500 deiner neuesten Einträge. Vollständige eigene Daten im Profil exportierbar.</p>' +
+    `<div class="form"><label>Verlauf filtern<select data-workout-filter ${editingId ? "disabled" : ""}>${Object.entries(
+      historyFilters,
+    )
+      .map(
+        ([key, label]) =>
+          `<option value="${key}"${key === filter ? " selected" : ""}>${e(label)}</option>`,
+      )
+      .join("")}</select></label></div>` +
+    `<p class="small history-count" role="status">${visible.length} ${visible.length === 1 ? "Aktivität" : "Aktivitäten"}</p>` +
+    list(
+      visible,
+      (w) =>
+        `<div class="list-title">${e(w.kind)} · ${e(w.minutes)} Min.</div><div class="small">${e(asDay(w.date))}</div>${pill(isShared(w) ? "Geteilt" : "Privat", isShared(w) ? "" : "private")}` +
+        (w.id === editingId
+          ? `<div class="workout-editor">${workoutForm(d, w)}</div>`
+          : `<div class="actions workout-actions">${button("Bearbeiten", "edit-workout", "secondary icon-btn", w.id)}${d.pair ? button(isShared(w) ? "Privat machen" : "Teilen", isShared(w) ? "unshare-workout" : "share-workout", "secondary icon-btn", w.id) : ""}${button("Löschen", "delete-workout", "danger icon-btn", w.id)}</div>`),
+      my.length
+        ? "Keine Aktivitäten für diesen Filter."
+        : "Noch keine Aktivität erfasst.",
+    )
+  );
+}
+export function activity(d, historyOptions = {}) {
   const weights = [...d.weights].sort((a, b) => b.date.localeCompare(a.date));
   return (
     heading(
@@ -266,13 +330,7 @@ export function activity(d) {
     ) +
     card(
       "Trainingsverlauf",
-      '<p class="note">Bis zu 500 deiner neuesten Einträge. Vollständige eigene Daten im Profil exportierbar.</p>' +
-        list(
-          my,
-          (w) =>
-            `<div class="row"><div><div class="list-title">${e(w.kind)} · ${e(w.minutes)} Min.</div><div class="small">${e(asDay(w.date))}</div>${pill(isShared(w) ? "Geteilt" : "Privat", isShared(w) ? "" : "private")}</div><div class="actions">${d.pair ? button(isShared(w) ? "Privat machen" : "Teilen", isShared(w) ? "unshare-workout" : "share-workout", "secondary icon-btn", w.id) : ""}${button("Löschen", "delete-workout", "danger icon-btn", w.id)}</div></div>`,
-          "Noch keine Aktivität erfasst.",
-        ),
+      `<div data-workout-history>${workoutHistory(d, historyOptions)}</div>`,
     ) +
     card(
       "Gewicht · nur für dich",
