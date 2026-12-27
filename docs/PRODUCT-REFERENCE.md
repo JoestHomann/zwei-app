@@ -25,9 +25,9 @@ Added since: activity recording with GPS, eaten meals with photo and nutritional
 ### Screens and navigation
 Five tabs. Use English throughout the application, source code, and documentation. Keep recurring user-facing text in a compact dictionary for consistent phrasing. Avoid premature multi-locale infrastructure. Nutrition contains the optional private ingredient calculator and retailer product comparison, using package labels and public food data.
 
-1. **Today** — brand, current week; personal progress card and partner's shared progress card; joint progress and next accepted/suggested workout date; daily routines; recent shared activity; High Five. Unpaired state: show personal progress and a clear connect button. Never use fake active/online indicators. When a partner's goal is private, display their shared activity minutes.
-2. **Activity** — create workout; history filter, edit/delete own only, dates and optional share toggle; totals. Failure must not drop draft. Partner's items read-only.
-3. **Together** — editable shared weekly minute goal (pair member action), separately labelled shared contribution totals. Workout dates: suggest, accept, decline, cancel, edit own proposal. Display both local times when they differ.
+1. **Today** — feed of the posts both partners shared today, with older posts behind a disclosure. No forms or goals. Unpaired state: a clear connect button. Never use fake active/online indicators.
+2. **Activity** — record or add a workout; own week and private weight; history filter, edit/delete own only, dates and optional share toggle; totals. Failure must not drop draft. Partner's items are not shown.
+3. **Plan** — reunion countdown; editable shared weekly minute goal (pair member action), separately labelled shared contribution totals. Workout dates: suggest, accept, decline, cancel, edit own proposal. Display both local times when they differ. Cooking dates, check-ins and messages. When a partner's goal is private, display their shared activity minutes.
 4. **Profile** — edit display name, private personal goal and weight history (optional private inputs); routine share preferences; connection management, export/delete controls, logout and accessibility settings. Independent account identities replace the demo's profile switcher.
 
 ### Interaction details

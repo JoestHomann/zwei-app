@@ -41,7 +41,8 @@ import {
   nav,
   today,
   activity,
-  together,
+  plan,
+  waitingProposals,
   profile,
   workoutHistory,
   versionStatus,
@@ -68,7 +69,7 @@ noticeNode.removeAttribute("role");
 noticeNode.removeAttribute("aria-live");
 noticeNode.replaceChildren(noticeMessage, noticeReload);
 const updateReady = "A new version of ZWEI is ready.";
-const view = { today, activity, together };
+const view = { today, activity, plan };
 const displayKey = "zwei-display-v1";
 let displayPreferences = { largeText: false, highContrast: false };
 try {
@@ -108,6 +109,7 @@ const historyOptions = {
   filter: "all",
   editingId: null,
   openRoutes: new Set(),
+  openEntries: new Set(),
 };
 // Loaded routes of the signed-in account, in memory only.
 const routes = new Map();
@@ -381,6 +383,7 @@ const clearView = () => {
   historyOptions.filter = "all";
   historyOptions.editingId = null;
   historyOptions.openRoutes = new Set();
+  historyOptions.openEntries = new Set();
   routes.clear();
   forgetPhotos();
   nutrition = newNutritionState();
@@ -562,7 +565,8 @@ function render() {
       : tab === "profile"
         ? profile(data, displayPreferences, updates.state)
         : view[tab](data, historyOptions);
-  navNode.innerHTML = nav(tab);
+  reopenEntries();
+  navNode.innerHTML = nav(tab, data ? waitingProposals(data) : 0);
   pendingDrafts = applyDrafts(main, pendingDrafts);
   main
     .querySelectorAll("[data-schedule-preview]")
@@ -593,9 +597,16 @@ function updateSchedulePreview(form) {
   const times = scheduleTimes(date, data?.pair?.partner?.timeZone);
   preview.textContent = `Your device: ${times.local}${times.partner ? ` · ${data.pair.partner.name}: ${times.partner}` : ""}`;
 }
+// Entries a person has opened stay open when the view is rendered again.
+function reopenEntries() {
+  for (const details of main.querySelectorAll("details[data-entry]"))
+    if (historyOptions.openEntries.has(details.dataset.entry))
+      details.open = true;
+}
 function renderWorkoutHistory() {
   const section = main.querySelector("[data-workout-history]");
   if (section) section.innerHTML = workoutHistory(data, historyOptions);
+  reopenEntries();
   showRoutes();
   showPhotos();
   return section;
@@ -924,13 +935,6 @@ async function saveSetupStep(path, body) {
     render();
   }
   if (data && setupStep !== step) showSetupStep();
-}
-function showSection(id) {
-  const section = Array.from(main.querySelectorAll("[data-section]")).find(
-    (el) => el.dataset.section === id,
-  );
-  section?.focus({ preventScroll: true });
-  section?.scrollIntoView({ block: "start" });
 }
 const fields = (el) => Object.fromEntries(new FormData(el));
 main.addEventListener("submit", async (event) => {
@@ -1317,10 +1321,6 @@ main.addEventListener("click", async (event) => {
   if (!target || busy) return;
   const action = target.dataset.action,
     id = target.dataset.id;
-  if (action === "jump-section") {
-    showSection(id);
-    return;
-  }
   if (action.startsWith("nutrition-") && data) {
     if (action === "nutrition-remove") nutrition.rows.splice(Number(id), 1);
     if (action === "nutrition-clear") {
@@ -1424,7 +1424,7 @@ main.addEventListener("click", async (event) => {
   if (action === "start-recording")
     return recorder.start({
       actorId: data.me.id,
-      kind: main.querySelector("[data-record-kind]").value,
+      kind: main.querySelector("[data-record-kind]:checked").value,
       partner: data.pair?.partner.name ?? null,
     });
   if (action === "setup-next" || action === "setup-back") {
@@ -1722,7 +1722,10 @@ main.addEventListener("input", (event) => {
 main.addEventListener(
   "toggle",
   (event) => {
-    const id = event.target.dataset?.route;
+    const { route: id, entry } = event.target.dataset ?? {};
+    if (entry && event.target.open) historyOptions.openEntries.add(entry);
+    else if (entry && event.target.isConnected)
+      historyOptions.openEntries.delete(entry);
     if (!id) return;
     if (event.target.open) {
       if (historyOptions.openRoutes.has(id)) return;

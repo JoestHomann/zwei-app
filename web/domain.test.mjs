@@ -77,6 +77,7 @@ test("percent bounded and safe routes", () => {
   assert.equal(goalPercentage(200, 100), 200);
   assert.equal(percent(2, 0), 0);
   assert.equal(safeTab("#x"), "today");
+  assert.equal(safeTab("#together"), "plan");
   assert.equal(localDay(new Date(2026, 11, 27)), "2026-12-27");
   assert.equal(asDay("2026-03-15"), "15 Mar");
 });

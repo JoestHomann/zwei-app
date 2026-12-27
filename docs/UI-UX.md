@@ -7,11 +7,11 @@ ZWEI uses a mobile-first interface with an adaptive layout for larger screens. T
 | Principle | Implementation in ZWEI |
 | --- | --- |
 | Visibility of system status | Text feedback for saves, authentication and product searches. Progress indicators identify the goal and its current value. |
-| Match the user's mental model | Five stable, labeled destinations for daily overview, activity, nutrition, shared plans and account settings. |
+| Match the user's mental model | Five stable, labeled destinations, each answering one question. See [Tabs](#tabs). |
 | Control and freedom | Confirm destructive actions, offer edit and remove controls and keep recovery options accessible. |
 | Consistency | Common typography, spacing, surface styles, navigation icons, form controls and primary action colors. |
 | Error prevention and recovery | Native input constraints, clear fields, meaningful error messages and explicit confirmation for clearing the calculator. |
-| Recognition over recall | Visible tab labels and section shortcuts for longer screens. |
+| Recognition over recall | Visible tab labels, and rows that show their current value before they are opened. |
 | Efficiency | Quick access to logs, shopping, plans and account settings. |
 | Minimalism and hierarchy | A single page heading, clear primary buttons, prominent measurements and grouped related information. |
 | Help | Contextual field hints, empty states and data source links. |
@@ -19,15 +19,37 @@ ZWEI uses a mobile-first interface with an adaptive layout for larger screens. T
 
 The accessibility baseline is WCAG 2.2 Level AA, including contrast, keyboard operability, reflow, visible focus and minimum target size. Interactive controls aim for a 48 CSS pixel height where practical. The baseline requires ongoing verification across browsers, devices and assistive technologies.
 
-Errors keep the current screen and the entered values whenever the server has answered. Only a failed connection hides private data, with a clear explanation, automatic reconnection and the unsaved entry restored afterwards. On touch devices, invitations, data exports and calendar files open the system share sheet, with a download as the fallback. Confirmations disappear after a few seconds, while errors stay visible. Existing plans appear before the form for a new one, and a partner's open proposal can be answered from Today.
+Errors keep the current screen and the entered values whenever the server has answered. Only a failed connection hides private data, with a clear explanation, automatic reconnection and the unsaved entry restored afterwards. On touch devices, invitations, data exports and calendar files open the system share sheet, with a download as the fallback. Confirmations disappear after a few seconds, while errors stay visible. Existing plans appear before the form for a new one, and a partner's open proposal can be answered from Plan. The Plan tab shows how many proposals are waiting.
 
 Profile starts with the person, their last four weeks and personal bests. Settings follow as grouped rows that show their current value and open one at a time.
 
-Recording comes first in Activity, and manual entry is the fallback behind a disclosure. While an activity runs, only its time, distance, map and controls are visible, with large targets for use on the move.
+Recording comes first in Activity: choose a type, then Start. Manual entry is the fallback behind a row. While an activity runs, only its time, distance, map and controls are visible, with large targets for use on the move.
 
-Today shows progress, the next plan and recent shared activity. Shared entries appear as posts: activities, meals with photo and nutritional values, and reached goals. A meal is saved with one of two equal choices, sharing it or keeping it private, so nothing is shared by a default. A goal that is not reached yet is described as on the way. Logging belongs to Activity, and check-ins, High Fives and connected days belong to Together.
+Shared entries appear in Today as posts: activities, meals with photo and nutritional values, and reached goals. A post from a partner in another time zone counts as today when the partner logged it on their own current day. Older posts stay behind Earlier posts. A meal is saved with one of two equal choices, sharing it or keeping it private, so nothing is shared by a default. A goal that is not reached yet is described as on the way.
 
 A new account starts with a full-screen setup, one question per screen: weekly active minutes, current and goal weight, time zone and partner. Each step saves when it is confirmed and can be passed with Not now, and Skip setup leaves the flow at any point. If the app is closed midway, setup continues at the first step without a value. The same settings stay editable in Profile, which can also reopen setup. Users can increase text size and contrast from Profile. Date planning clearly identifies the device time zone and displays the partner's corresponding time only when they have chosen to share it. The private weight chart places recorded measurements at their actual dates, adds a smoothed trend line with a seven-day half-life, and includes a textual history.
+
+## Tabs
+
+| Tab | Question | Contains | Leaves out |
+| --- | --- | --- | --- |
+| Today | What happened today? | Shared posts of both partners | Forms, goals, dates |
+| Activity | What am I doing? | Recording, past entries, weight, own week and log | Anything from the partner |
+| Nutrition | What am I eating? | Meal, saved products, product search | |
+| Plan | What do we have ahead? | Reunion countdown, workout and cooking dates, weekly goal, check-ins and messages | Posts, recording |
+| Profile | Who am I here? | Four-week summary, bests, settings | |
+
+Links to the former Together tab open Plan.
+
+## Page structure
+
+- Content sits directly on the page. Sections are separated by space and one rule, not by a box around each of them.
+- A page opens with its main measurement or action at the largest size.
+- Bordered groups are reserved for rows that open in place, as in Profile. They hold forms that are not needed every day.
+- Entries of one kind form a list with one line of facts each. Details and actions open below the line. Entries that need an answer show their buttons without being opened.
+- Posts in Today run edge to edge on a phone, because they mix photos, activities and goals.
+
+These rules follow Apple's guidance on [layout](https://developer.apple.com/design/human-interface-guidelines/layout) (group with negative space or separators, disclose progressively) and Nielsen Norman Group's finding that [cards](https://www.nngroup.com/articles/cards-component/) suit mixed content but are harder to scan than lists for similar items.
 
 ## Design system: Athletic Orange
 

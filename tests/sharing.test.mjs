@@ -365,3 +365,25 @@ test("saving a meal offers sharing as an explicit choice", () => {
   assert.match(paired, /value="private">Save only for me/);
   assert.doesNotMatch(nutritionView(state), /value="share"/);
 });
+
+test("the feed separates today from earlier posts across time zones", () => {
+  const now = new Date();
+  const zone = "Pacific/Kiritimati";
+  const partnerDay = new Intl.DateTimeFormat("en-CA", {
+    timeZone: zone,
+  }).format(now);
+  const post = (date, createdAt) => ({
+    ...data,
+    pair: { ...data.pair, partner: { ...data.pair.partner, timeZone: zone } },
+    mealPosts: [],
+    goalResults: [],
+    workouts: [
+      { ownerId: "b", kind: "Walk", minutes: 5, date, createdAt, shared: true },
+    ],
+  });
+  const current = post(partnerDay, now.toISOString());
+  assert.equal(feedItems(current)[0].date, localDay(now));
+  assert.doesNotMatch(feed(current), /Earlier posts|Nothing shared/);
+  const old = feed(post("2020-01-01", "2020-01-01T10:00:00.000Z"));
+  assert.match(old, /Nothing shared yet today[\s\S]*Earlier posts \(1\)/);
+});

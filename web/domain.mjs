@@ -75,12 +75,13 @@ export const goalPercentage = (value, goal) =>
   Math.max(0, goal > 0 ? Math.round((value / goal) * 100) : 0);
 export const percent = (value, goal) =>
   Math.min(100, goalPercentage(value, goal));
-export const safeTab = (hash) =>
-  ["today", "activity", "nutrition", "together", "profile"].includes(
-    hash.replace("#", ""),
-  )
-    ? hash.replace("#", "")
-    : "today";
+const tabs = ["today", "activity", "nutrition", "plan", "profile"];
+export const safeTab = (hash) => {
+  const name = hash.replace("#", "");
+  // Links saved before Plan replaced Together still work.
+  if (name === "together") return "plan";
+  return tabs.includes(name) ? name : "today";
+};
 export function connectedWeek(days, date = new Date()) {
   const monday = weekStart(date);
   return Array.from({ length: 7 }, (_, i) => {
