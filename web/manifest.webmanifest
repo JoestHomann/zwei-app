@@ -1,9 +1,9 @@
 {
   "id": "/",
-  "name": "ZWEI · Gemeinsam fit",
+  "name": "ZWEI · Fit together",
   "short_name": "ZWEI",
-  "lang": "de",
-  "description": "Zwei Städte. Ein Team.",
+  "lang": "en",
+  "description": "Two cities. One team.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

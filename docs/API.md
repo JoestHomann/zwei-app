@@ -1,52 +1,59 @@
-# API-Vertrag (v0.1.0)
+# API contract (v0.1.0)
 
-Alle Endpunkte sind same-origin unter `/api`. POST mit JSON (`Content-Type: application/json`, erlaubte `Origin`), Antwort JSON; Fehler `{error: "..."}` mit HTTP-Status. Private Antworten `Cache-Control: no-store`; undurchsichtige 30-Tage-Sitzung als HttpOnly-Cookie, in Produktion zusätzlich Secure. Das Backend ermittelt die Identität aus der Sitzung, nie aus dem Body.
+All endpoints are same-origin under `/api`. POST requests use JSON (`Content-Type: application/json` and an allowed `Origin`), and responses are JSON. Errors have the form `{error: "..."}` with an HTTP status. Private responses use `Cache-Control: no-store`. Opaque 30-day sessions use HttpOnly cookies and additionally Secure cookies in production. The backend derives the account identity from the session.
 
-## Öffentliche Endpunkte
-- `GET /health`: Betriebs-/Registrierungsstatus ohne Kontodaten, einschließlich `emailVerificationRequired=true`.
-- `POST /register`: `{name,email,password,code?}`; Passwort 12–128 Zeichen. Code zur privaten Registrierungsfreigabe getrennt von Partnercode. Antwort `{ok:true,verificationRequired:true}` und kein gültiges Sitzungscookie. Für eine neue Adresse wird ein Bestätigungslink per E-Mail veranlasst. Bereits registrierte Adressen erhalten dieselbe Antwort.
-- `POST /login`: `{email,password}`. Korrektes Passwort und verifizierte E-Mail führen zu einer neuen Sitzung; vorheriges Cookie widerrufen. Bei korrektem Passwort für ein unbestätigtes Konto `{ok:true,verificationRequired:true}` ohne gültiges Sitzungscookie und erneute Bestätigungsmail innerhalb der Sendelimits.
-- `POST /verify-email`: `{token,password}`. Einmaliger Bestätigungslink (24 Stunden) und bisheriges Konto-Passwort bestätigen gemeinsam die Adresse. Erfolgreich `{ok:true}`; vorherige Sitzungen und Kontolinks werden widerrufen. Anschließend normal anmelden.
-- `POST /recover`: `{email}` → `{ok:true}` für registrierte und unbekannte gültige Adressen. Nur bestätigte Konten erhalten einen Wiederherstellungslink. Keine Änderung der Sitzung oder des Kontos.
-- `POST /reset-password`: `{token,password,passwordConfirmation}`. Einmaliger Wiederherstellungslink (30 Minuten), neues Passwort 12–128 Zeichen, identische Bestätigung. Erfolgreich `{ok:true}`, alle alten Sitzungen und Kontolinks werden atomar widerrufen. Eine separate E-Mail informiert über die Änderung. Anschließend normal anmelden.
+## Public endpoints
 
-Verifizierungs- und Wiederherstellungstoken werden mit 256 Bit Zufall erzeugt und ausschließlich als SHA-256-Digest in SQLite gespeichert. Links verwenden die konfigurierte Origin und ein URL-Fragment; Token werden ausschließlich im JSON-Body des entsprechenden POST-Endpunkts übergeben. Neue Links sind pro Konto und Zweck auf einen pro Minute und drei pro Stunde begrenzt. Öffentliche Auth-Endpunkte sind zusätzlich IP-begrenzt. Akzeptierte Registrierungs- und Wiederherstellungsanfragen haben eine einheitliche Mindestantwortzeit. Der Versand erfolgt unabhängig von der HTTP-Antwort; Mailfehler geben keine Informationen über registrierte Adressen preis.
+- `GET /health`: operational and registration status without account data, including `emailVerificationRequired=true`.
+- `POST /register`: `{name,email,password,code?}`. Passwords have 12–128 characters. The private registration access code is separate from the partner invitation code. Returns `{ok:true,verificationRequired:true}` without a valid session cookie. A verification email is initiated for a new address. Previously registered addresses receive the same response.
+- `POST /login`: `{email,password}`. A correct password and verified email create a new session and revoke the previous cookie. A correct password for an unverified account returns `{ok:true,verificationRequired:true}` without a valid session cookie and initiates another verification email within the sending limits.
+- `POST /verify-email`: `{token,password}`. The single-use verification link (24 hours) and existing account password confirm the address together. Success returns `{ok:true}` and revokes existing sessions and account links. Sign in normally afterwards.
+- `POST /recover`: `{email}` → `{ok:true}` for known and unknown valid addresses. Only verified accounts receive a recovery link. The session and account stay unchanged.
+- `POST /reset-password`: `{token,password,passwordConfirmation}`. Single-use recovery link (30 minutes), new password of 12–128 characters, and matching confirmation. Success returns `{ok:true}` and atomically revokes all old sessions and account links. A separate email announces the change. Sign in normally afterwards.
 
-## Sitzung und Kontext
-- `GET /dashboard`: optionaler Header `X-Zwei-Actor` verhindert Kontoübernahme in einer alten Ansicht. Enthält `me` inklusive `emailVerifiedAt`, `pair` (oder `null`), `workouts`, `activityTotals`, `weights`, `routines`, `dates`, `meals`, `checkins`, `encouragements`.
-- Jeder authentifizierte Schreibzugriff **inklusive Abmelden** und `GET /export` bindet das Konto über `X-Zwei-Actor: <me.id>` sowie die Paarbindung über `X-Zwei-Pair: <pair.id>` oder `none`. Abweichung → 409, keine Mutation.
-- `POST /logout`: `{}`; Sitzung widerrufen.
-- `POST /account/delete`: `{password}`; bestätigte Löschung des eigenen Kontos. Paar auflösen; Partner behält eigene Daten.
-- `GET /export`: eigene personenbezogene Inhalte als JSON, ohne Partnergewicht oder Partnerinhalte. Nicht automatisch weitergeleitet.
+Verification and recovery tokens use 256 bits of randomness and SQLite stores only their SHA-256 digests. Links use the configured origin and a URL fragment. Submit the token in the appropriate JSON POST body. New links are limited to one per minute and three per hour for each account and purpose. Public authentication endpoints are also IP-rate-limited. Accepted registration and recovery requests use the same minimum response time. Email delivery runs independently of the HTTP response, and delivery errors reveal no account existence information.
 
-## Paarbindung
-- `POST /pair/invite`: `{}` → `{code,expiresAt,invite}`. Code zufällig, 24 Stunden, einmalig. Klartext nur bei Erstellung, in DB nur Digest.
-- `POST /pair/join`: `{code}`. Maximal zwei Konten je Paar, Transaktion. Kein Drittkonto.
-- `POST /pair/disconnect`: `{}`. Entfernt gemeinsame Paar-Domänen; eigene Trainings/Routinen werden privat und nicht automatisch erneut geteilt.
-- `POST /pair/goal`: `{goalMinutes,reunionDate,goalDays?}`. Wochenziel `1..10080` Minuten oder `null`; neue Paare starten ohne Minutenziel, bestehende behalten ihr bisheriges Ziel. Optionales Wiedersehen als Datum `YYYY-MM-DD` oder `null`, Tagesziel `1..7` oder `null`. Die gemeinsamen Einstellungen können beide Mitglieder ändern, letzte bestätigte Speicherung gewinnt. `pair.goalUpdatedAt` enthält den Zeitpunkt der letzten Speicherung (UTC-ISO oder `null` für ältere Daten).
-- `POST /journey`: `{startDay,targetMinutes}`. Start als ziviles Datum; `targetMinutes=null` entfernt den symbolischen Weg. Fortschritt sind alle explizit geteilten Aktivitätsminuten seit dem Startdatum; kein GPS.
+## Sessions and context
 
-## Persönliche Inhalte
-- `POST /profile`: `{name}` aktualisiert den eigenen Anzeigenamen (1..80 Zeichen nach Trimmen). Eine verbundene Person sieht den Namen im Dashboard.
-- `POST /personal-goal`: `{minutes,shared?,expected?}`. `minutes=1..10080` oder `null`. `shared=true` gibt den Zielwert für die aktuelle Paarbindung frei. Ohne ausdrückliche Freigabe bleibt das Ziel privat. `expected:{minutes,shared}` ist optional und verhindert das Überschreiben einer zwischenzeitlich geänderten Einstellung (409). Entfernen des Ziels oder Trennung widerruft auch die Freigabe. `me.personalGoalMinutes` und `me.personalGoalShared` sind die eigenen Einstellungen; `pair.partner.sharedGoalMinutes` ist ausschließlich der ausdrücklich für dieses Paar freigegebene Zielwert oder `null`. Die privaten Trainingsminuten des Partners bleiben verborgen.
-- `POST /weight-goal`: `{kg}` setzt ein selbst gewähltes privates Ziel (20..500 kg, auf Gramm gerundet) oder entfernt es mit `kg=null`. Nur `me.weightGoalKg` und der eigene Datenexport enthalten diesen Wert. Es gibt keinen Standardwert und keine Freigabemöglichkeit.
-- `POST /workouts`: `{kind,minutes,date,shared}`. Trainingstitel, Minuten 1..1440, ziviles Datum und expliziter Boolean. Eigene alte Einträge `POST /workouts/:id` mit `{shared}` freigeben/widerrufen; `DELETE /workouts/:id` nur Eigentümer.
-- `POST /workouts/:id`: `{kind,minutes,date,expected:{kind,minutes,date,shared}}` bearbeitet eine eigene Aktivität mit denselben Validierungsregeln wie bei der Erstellung. `expected` enthält die ursprünglich geladenen Angaben inklusive Freigabestatus; eine zwischenzeitliche Änderung führt zu 409. Freigabestatus und ID bleiben bei der Bearbeitung erhalten. Persönliche und gemeinsame Summen berücksichtigen die geänderten Angaben unmittelbar.
-- `POST /weights`: `{kg,date}`, privat. `DELETE /weights/:id` nur Eigentümer. Keine automatische Gewichtsvorgabe.
-- `POST /routines`: `{kind,date,checked,shared}` mit `kind=movement|food|rest`. Teilen setzt `checked=true` und bestehende Bindung voraus. Abwählen oder Widerruf entfernt gemeinsame Sichtbarkeit.
-- `POST /checkins`: `{mood,date}`; bewusst geteiltes freiwilliges Signal.
-- `POST /encouragements`: `{text}`; dauerhaftes, im aktuellen Paar sichtbares In-App-Signal. High Five verwendet `High Five! 🙌`. Pro Sender und aktueller Paarbindung maximal ein Signal je 30 Sekunden und zehn innerhalb von 24 Stunden, sonst 429 ohne zusätzlichen Eintrag. Keine externe Push-Nachricht.
+- `GET /dashboard`: optional `X-Zwei-Actor` header prevents account switching in a stale view. Contains `me` including `emailVerifiedAt`, `pair` (or `null`), `workouts`, `activityTotals`, `weights`, `routines`, `dates`, `meals`, `checkins`, and `encouragements`.
+- Every authenticated write, **including logout**, and `GET /export` binds the account via `X-Zwei-Actor: <me.id>` and the pair via `X-Zwei-Pair: <pair.id>` or `none`. A mismatch returns 409 without a mutation.
+- `POST /logout`: `{}`; revokes the session.
+- `POST /account/delete`: `{password}`; confirmed deletion of the current account. Disconnects the pair. The partner retains their own data.
+- `GET /export`: own personal data as JSON. Partner weight and partner content are excluded. The export is never forwarded automatically.
 
-## Sport-Dates
-- `POST /dates`: `{title,date,minutes}`, Termin als kanonischer UTC-ISO-String (`YYYY-MM-DDTHH:mm:ss.sssZ`). Minuten 1..240. Anlegen → `proposed`.
-- `POST /dates/:id`: `{action,expectedDate,expectedRevision}`. Aktionen `accept|decline|cancel|complete|ready|unready`. Nur Empfänger kann annehmen/ablehnen. Absagen/Verschieben verboten, wenn bereits eine Person abgeschlossen hat. Bereitschaft läuft nach 15 Minuten ab, kein impliziter Online-Status. `complete` je Konto, nach beiden abgeschlossen.
-- `reschedule` als dieselbe Route mit zusätzlich `{date,minutes}`: erhöht Terminrevision, macht Vorschlag des ändernden Mitglieds, erfordert erneute Zustimmung und entfernt alte Bereitschaft. Alte Terminaktionen werden abgewiesen. Lokaler Countdown wird niemals als Workout erfasst.
-- Kalenderexport entsteht lokal im Browser erst nach frisch bestätigtem Termin; ICS ohne Teilnehmende, keine Einladung.
+## Pairing
 
-## Koch-Dates
-- `POST /meals`: `{title,date,notes}`; Datum heute bis etwa ein Jahr im Voraus, Notiz optional. Ersteller startet `planned`, andere Person `undecided`.
-- `POST /meals/:id`: `{state,expectedRevision}`. `planned|cooked|skipped|undecided`; jeweils eigene Revision. Alte Aktionen werden abgelehnt.
-- `DELETE /meals/:id`: nur Ersteller, löscht gemeinsamen Plan nach UI-Bestätigung.
+- `POST /pair/invite`: `{}` → `{code,expiresAt,invite}`. The code is random, valid for 24 hours, and single-use. Plaintext is returned at creation only. The database stores its digest.
+- `POST /pair/join`: `{code}`. A pair has at most two accounts, enforced transactionally.
+- `POST /pair/disconnect`: `{}`. Removes shared pair-specific data. Personal workouts and routines become private and require explicit sharing in a future pairing.
+- `POST /pair/goal`: `{goalMinutes,reunionDate,goalDays?}`. Weekly goal `1..10080` minutes or `null`; new pairs start without a minute goal, and existing pairs retain their previous goal. Optional reunion date `YYYY-MM-DD` or `null`, day goal `1..7` or `null`. Both members can change shared settings, with the last confirmed save taking effect. `pair.goalUpdatedAt` contains the last save time (UTC ISO string or `null` for older data).
+- `POST /journey`: `{startDay,targetMinutes}`. Start as a civil date. `targetMinutes=null` removes the symbolic journey. Progress counts all explicitly shared activity minutes since that date without GPS.
 
-## Datenumfang und Kalender
-Eigene und geteilte Trainingshistorien jeweils bis 500 neueste Zeilen; Diagramm/Minutenziel aggregieren alle aktuellen Wochen unabhängig vom Listenlimit. Gewichtsverlauf bis 500 Einträge, Paardomänen begrenzte aktuelle Historie. Vollständiger eigener Datenexport ohne Listenlimit. Wochen basieren auf Montag–Sonntag und lokalen zivilen Datumseinträgen. Für unterschiedliche Zeitzonen ist eine explizite gemeinsame Team-Zeitzone eine spätere Erweiterung; Sport-Dates verwenden UTC und werden lokal dargestellt.
+## Personal content
+
+- `POST /profile`: `{name}` updates the current account's display name (1–80 characters after trimming). A connected partner sees the name on the dashboard.
+- `POST /personal-goal`: `{minutes,shared?,expected?}`. `minutes=1..10080` or `null`. `shared=true` shares the goal value with the current pair. The goal is private by default. Optional `expected:{minutes,shared}` prevents overwriting an intervening change (409). Removing the goal or disconnecting revokes sharing. `me.personalGoalMinutes` and `me.personalGoalShared` are own settings. `pair.partner.sharedGoalMinutes` is the goal value explicitly shared with this pair or `null`. The partner's private activity minutes remain hidden.
+- `POST /weight-goal`: `{kg}` sets a self-chosen private goal (20–500 kg, rounded to grams) or clears it with `kg=null`. The value appears only in `me.weightGoalKg` and the owner's export. There is no default or sharing option.
+- `POST /workouts`: `{kind,minutes,date,shared}`. Workout title, 1–1440 minutes, civil date, explicit Boolean. Share or revoke sharing of an existing own entry through `POST /workouts/:id` with `{shared}`. `DELETE /workouts/:id` is restricted to the owner.
+- `POST /workouts/:id`: `{kind,minutes,date,expected:{kind,minutes,date,shared}}` edits an own activity with the same validation rules as creation. `expected` contains the originally loaded fields including sharing status. An intervening change returns 409. Sharing status and ID are preserved. Personal and shared totals immediately reflect the edited values.
+- `POST /weights`: `{kg,date}`, private. `DELETE /weights/:id` is restricted to the owner. There are no automatic weight targets.
+- `POST /routines`: `{kind,date,checked,shared}` with `kind=movement|food|rest`. Sharing requires `checked=true` and a current pair. Unchecking or revoking sharing removes shared visibility.
+- `POST /checkins`: `{mood,date}`; consciously shared voluntary signal.
+- `POST /encouragements`: `{text}`; durable in-app signal visible to the current pair. The High Five uses `High Five! 🙌`. Each sender in the current pair may send at most one signal per 30 seconds and ten in 24 hours. Further requests return 429 without creating an entry. Signals are displayed in the app.
+
+## Workout dates
+
+- `POST /dates`: `{title,date,minutes}`, with a canonical UTC ISO timestamp (`YYYY-MM-DDTHH:mm:ss.sssZ`). 1–240 minutes. New status is `proposed`.
+- `POST /dates/:id`: `{action,expectedDate,expectedRevision}`. Actions `accept|decline|cancel|complete|ready|unready`. Only the recipient can accept or decline. Cancellation or rescheduling is prohibited after either person has completed the date. Readiness expires after 15 minutes. Completion is per account; the date is completed after both finish.
+- `reschedule` uses the same route with additional `{date,minutes}`: increments the schedule revision, makes the editing member the proposer, requires renewed consent, and clears previous readiness. Stale date actions are rejected. The local countdown never creates a workout.
+- Calendar export is generated locally in the browser after the date is confirmed. ICS files contain no participants or invitations.
+
+## Cooking dates
+
+- `POST /meals`: `{title,date,notes}`; date from today to approximately one year in the future, optional notes. The creator starts as `planned`, and the other person as `undecided`.
+- `POST /meals/:id`: `{state,expectedRevision}`. States `planned|cooked|skipped|undecided`, with individual revisions. Stale actions are rejected.
+- `DELETE /meals/:id`: restricted to the creator. Deletes the shared plan after UI confirmation.
+
+## Data scope and calendar
+
+Own and shared workout histories contain up to 500 most recent rows each. Charts and minute goals aggregate all relevant weeks regardless of the list limit. Weight history contains up to 500 entries, and shared domains have limited recent histories. The full own data export has no list limit. Weeks use Monday–Sunday and local civil dates. An explicit shared team timezone for different timezones is a future extension. Workout dates use UTC and are displayed in local time.

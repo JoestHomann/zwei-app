@@ -61,10 +61,10 @@ function notice(message, error = false) {
 function render() {
   const tab = safeTab(location.hash);
   navNode.hidden = !data || locked || recovery;
-  context.textContent = data?.pair ? "Euer Team" : "Gemeinsam fit";
+  context.textContent = data?.pair ? "Your team" : "Fit together";
   if (recovery) {
     main.innerHTML =
-      '<section class="card"><p class="eyebrow">Verbindung</p><h1>Ansicht nicht verfügbar</h1><p>Deine privaten Daten werden erst nach einer bestätigten Verbindung wieder angezeigt. Nicht bestätigte Änderungen werden nicht automatisch wiederholt.</p><div class="actions"><button type="button" class="primary" data-action="refresh">Erneut laden</button><button type="button" class="secondary" data-action="lock">Ansicht sperren</button></div></section>';
+      '<section class="card"><p class="eyebrow">Connection</p><h1>View unavailable</h1><p>Your private data will be shown again once the connection is confirmed. Unconfirmed changes are never retried automatically.</p><div class="actions"><button type="button" class="primary" data-action="refresh">Reload</button><button type="button" class="secondary" data-action="lock">Lock view</button></div></section>';
     return;
   }
   if (!data || locked) {
@@ -144,9 +144,7 @@ function openAccountLink() {
   authToken = /^[0-9a-f]{64}$/.test(match[2]) ? match[2] : null;
   mode = authToken ? match[1] : match[1] === "verify" ? "login" : "recover";
   notice(
-    authToken
-      ? ""
-      : "Dieser Kontolink ist ungültig. Bitte fordere einen neuen an.",
+    authToken ? "" : "This account link is invalid. Please request a new one.",
     !authToken,
   );
   render();
@@ -154,7 +152,7 @@ function openAccountLink() {
 }
 function normalize(d) {
   if (!d?.me || typeof d.me.id !== "string")
-    throw new ApiError("Ungültige Kontodaten. Bitte erneut anmelden.");
+    throw new ApiError("Invalid account data. Please sign in again.");
   return {
     ...d,
     workouts: Array.isArray(d.workouts) ? d.workouts : [],
@@ -180,16 +178,13 @@ async function load({ explicit = false, renderView = true } = {}) {
   if (expected && expected !== next.me.id) {
     lock();
     throw new ApiError(
-      "Das Konto in diesem Browser hat sich geändert. Bitte erneut anmelden.",
+      "The account in this browser has changed. Please sign in again.",
       409,
     );
   }
   if (!explicit && !expected) {
     lock();
-    throw new ApiError(
-      "Bitte bestätige dein Konto durch eine erneute Anmeldung.",
-      409,
-    );
+    throw new ApiError("Please confirm your account by signing in again.", 409);
   }
   if (!explicit && renderView && data && hasFormDraft()) return;
   if (explicit) {
@@ -215,7 +210,7 @@ async function load({ explicit = false, renderView = true } = {}) {
   if (renderView) render();
 }
 function fail(err) {
-  notice(err.message || "Die Anfrage konnte nicht abgeschlossen werden.", true);
+  notice(err.message || "The request could not be completed.", true);
   if (err.status === 401) {
     lock();
     return;
@@ -248,7 +243,7 @@ async function mutate(
     method = "POST",
     body = {},
     clear = false,
-    success = "Gespeichert.",
+    success = "Saved.",
     onSuccess,
   } = {},
 ) {
@@ -277,7 +272,7 @@ async function mutate(
       };
     if (path === "/account/delete") {
       lock();
-      notice("Konto gelöscht.");
+      notice("Account deleted.");
       return;
     }
     await load({ renderView: false });
@@ -323,10 +318,10 @@ main.addEventListener("submit", async (event) => {
     });
     try {
       if (type === "reset-password" && v.password !== v.passwordConfirmation)
-        throw new ApiError("Die Passwörter stimmen nicht überein.", 400);
+        throw new ApiError("The passwords do not match.", 400);
       const linkForm = type === "verify-email" || type === "reset-password";
       if (linkForm && !authToken)
-        throw new ApiError("Bitte öffne deinen Kontolink erneut.", 400);
+        throw new ApiError("Please reopen your account link.", 400);
       const result = await request("/" + type, {
         method: "POST",
         body: linkForm ? { ...v, token: authToken } : v,
@@ -334,7 +329,7 @@ main.addEventListener("submit", async (event) => {
       if (type === "login" && !result.verificationRequired) {
         await load({ explicit: true });
         location.hash = "#today";
-        notice("Willkommen zurück.");
+        notice("Welcome back.");
       } else {
         clearView();
         locked = true;
@@ -346,8 +341,8 @@ main.addEventListener("submit", async (event) => {
           mode = "login";
           notice(
             type === "verify-email"
-              ? "E-Mail bestätigt. Du kannst dich jetzt anmelden."
-              : "Passwort geändert. Melde dich mit deinem neuen Passwort an.",
+              ? "Email verified. You can now sign in."
+              : "Password changed. Sign in with your new password.",
           );
         } else mode = "check-email";
       }
@@ -368,7 +363,7 @@ main.addEventListener("submit", async (event) => {
           date: v.date,
           shared: v.shared === "on",
         },
-        success: "Aktivität gespeichert!",
+        success: "Activity saved!",
       });
     case "workout-edit": {
       const workout = data.workouts.find(
@@ -387,29 +382,29 @@ main.addEventListener("submit", async (event) => {
             shared: Boolean(workout.shared),
           },
         },
-        success: "Aktivität aktualisiert.",
+        success: "Activity updated.",
         onSuccess: () => (historyOptions.editingId = null),
       });
     }
     case "weight":
       return mutate("/weights", {
         body: { kg: Number(v.kg), date: v.date },
-        success: "Privater Gewichtseintrag gespeichert.",
+        success: "Private weight entry saved.",
       });
     case "profile":
       return mutate("/profile", {
         body: { name: v.name },
-        success: "Anzeigename gespeichert.",
+        success: "Display name saved.",
       });
     case "weight-goal":
       return mutate("/weight-goal", {
         body: { kg: v.kg ? Number(v.kg) : null },
-        success: v.kg
-          ? "Privates Gewichtsziel gespeichert."
-          : "Gewichtsziel entfernt.",
+        success: v.kg ? "Private weight goal saved." : "Weight goal removed.",
       });
     case "account-delete":
-      if (confirm("Dein Konto und alle eigenen Daten unwiderruflich löschen?"))
+      if (
+        confirm("Permanently delete your account and all your personal data?")
+      )
         return mutate("/account/delete", {
           body: { password: v.password },
           clear: true,
@@ -418,7 +413,7 @@ main.addEventListener("submit", async (event) => {
     case "join":
       return mutate("/pair/join", {
         body: { code: v.code.trim() },
-        success: "Ihr seid jetzt verbunden!",
+        success: "You are now paired!",
       });
     case "goal":
       return mutate("/pair/goal", {
@@ -445,26 +440,24 @@ main.addEventListener("submit", async (event) => {
             shared: Boolean(data.me.personalGoalShared),
           },
         },
-        success: v.minutes
-          ? "Persönliches Ziel gespeichert."
-          : "Persönliches Ziel entfernt.",
+        success: v.minutes ? "Personal goal saved." : "Personal goal removed.",
       });
     case "checkin":
       return mutate("/checkins", {
         body: { mood: v.mood, date: localDay() },
-        success: "Check-in geteilt.",
+        success: "Check-in shared.",
       });
     case "encouragement":
       return mutate("/encouragements", {
         body: { text: v.text },
-        success: "Ermutigung gesendet.",
+        success: "Encouragement sent.",
       });
     case "reschedule": {
       const event = data.dates.find((x) => x.id === v.id);
       if (!event) return;
       const date = new Date(v.date);
       if (Number.isNaN(date.getTime()))
-        return notice("Bitte wähle einen gültigen Termin.", true);
+        return notice("Please select a valid date.", true);
       return mutate("/dates/" + encodeURIComponent(event.id), {
         body: {
           action: "reschedule",
@@ -473,26 +466,26 @@ main.addEventListener("submit", async (event) => {
           date: date.toISOString(),
           minutes: Number(v.minutes),
         },
-        success: "Geänderter Termin vorgeschlagen.",
+        success: "Updated date proposed.",
       });
     }
     case "sport-date": {
       const date = new Date(v.date);
       if (Number.isNaN(date.getTime()))
-        return notice("Bitte wähle einen gültigen Termin.", true);
+        return notice("Please select a valid date.", true);
       return mutate("/dates", {
         body: {
           title: v.title,
           date: date.toISOString(),
           minutes: Number(v.minutes),
         },
-        success: "Sport-Date vorgeschlagen.",
+        success: "Workout date proposed.",
       });
     }
     case "meal":
       return mutate("/meals", {
         body: { title: v.title, date: v.date, notes: v.notes },
-        success: "Koch-Date vorgeschlagen.",
+        success: "Cooking date proposed.",
       });
   }
 });
@@ -511,7 +504,7 @@ main.addEventListener("click", async (event) => {
   if (action === "refresh") return refresh();
   if (action === "lock") {
     lock();
-    notice("Ansicht lokal gesperrt. Du kannst dich erneut anmelden.");
+    notice("View locked locally. You can sign in again.");
     return;
   }
   if (action === "logout") {
@@ -523,12 +516,9 @@ main.addEventListener("click", async (event) => {
     });
     try {
       await request("/logout", { method: "POST", body: {}, binding });
-      notice("Abgemeldet.");
+      notice("Signed out.");
     } catch (err) {
-      notice(
-        "Ansicht gesperrt, aber serverseitige Abmeldung konnte nicht bestätigt werden.",
-        true,
-      );
+      notice("View locked. Server sign-out could not be confirmed.", true);
     } finally {
       busy = false;
       render();
@@ -539,7 +529,7 @@ main.addEventListener("click", async (event) => {
   if (action === "high-five" && data.pair)
     return mutate("/encouragements", {
       body: { text: highFiveText },
-      success: "High Five gesendet! 🙌",
+      success: "High Five sent! 🙌",
     });
   if (action === "edit-workout") {
     if (!data.workouts.some((w) => w.id === id && w.ownerId === data.me.id))
@@ -594,30 +584,27 @@ main.addEventListener("click", async (event) => {
   if (
     action === "disconnect" &&
     confirm(
-      "Verbindung wirklich trennen? Gemeinsame Daten sind danach nicht mehr sichtbar.",
+      "Disconnect from your partner? Shared data will no longer be visible.",
     )
   )
     return mutate("/pair/disconnect", {
       clear: true,
-      success: "Verbindung getrennt.",
+      success: "Disconnected.",
     });
   if (action === "share-workout" || action === "unshare-workout")
     return mutate("/workouts/" + encodeURIComponent(id), {
       body: { shared: action === "share-workout" },
     });
   if (action === "invite")
-    return mutate("/pair/invite", { success: "Einladungscode erstellt." });
-  if (
-    action === "delete-workout" &&
-    confirm("Diesen Aktivitätseintrag löschen?")
-  )
+    return mutate("/pair/invite", { success: "Invitation code created." });
+  if (action === "delete-workout" && confirm("Delete this activity entry?"))
     return mutate("/workouts/" + encodeURIComponent(id), {
       method: "DELETE",
       body: undefined,
     });
   if (
     action === "delete-weight" &&
-    confirm("Diesen privaten Gewichtseintrag löschen?")
+    confirm("Delete this private weight entry?")
   )
     return mutate("/weights/" + encodeURIComponent(id), {
       method: "DELETE",
@@ -625,10 +612,10 @@ main.addEventListener("click", async (event) => {
     });
   if (action === "sport-template") {
     const template = {
-      walk: ["Telefon-Spaziergang", 20],
-      mobility: ["Mobility zusammen", 10],
-      parallel: ["Parallel-Workout", 30],
-      dance: ["Tanzen", 10],
+      walk: ["Phone walk", 20],
+      mobility: ["Mobility together", 10],
+      parallel: ["Parallel workout", 30],
+      dance: ["Dancing", 10],
     }[id];
     const form = main.querySelector('form[data-form="sport-date"]');
     if (template && form) {
@@ -657,7 +644,10 @@ main.addEventListener("click", async (event) => {
         current.status !== "accepted" ||
         Date.parse(current.date) <= Date.now()
       )
-        throw new ApiError("Termin verändert oder nicht mehr verfügbar.", 409);
+        throw new ApiError(
+          "The date has changed or is no longer available.",
+          409,
+        );
       const url = URL.createObjectURL(
         new Blob([calendarEvent(current)], {
           type: "text/calendar;charset=utf-8",
@@ -665,10 +655,10 @@ main.addEventListener("click", async (event) => {
       );
       const a = document.createElement("a");
       a.href = url;
-      a.download = "ZWEI-Sport-Date.ics";
+      a.download = "ZWEI-workout-date.ics";
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
-      notice("Kalenderdatei heruntergeladen.");
+      notice("Calendar file downloaded.");
     } catch (err) {
       fail(err);
     } finally {
@@ -677,7 +667,7 @@ main.addEventListener("click", async (event) => {
     return;
   }
   if (action.startsWith("date-")) {
-    if (action === "date-cancel" && !confirm("Sport-Date wirklich absagen?"))
+    if (action === "date-cancel" && !confirm("Cancel this workout date?"))
       return;
     const event = data.dates.find((x) => x.id === id);
     if (!event) return;
@@ -690,7 +680,7 @@ main.addEventListener("click", async (event) => {
     });
   }
   if (action === "meal-delete") {
-    if (confirm("Diesen Koch-Date-Plan für euch beide löschen?"))
+    if (confirm("Delete this cooking date plan for both of you?"))
       return mutate("/meals/" + encodeURIComponent(id), {
         method: "DELETE",
         body: undefined,
@@ -714,7 +704,7 @@ main.addEventListener("click", async (event) => {
         data.me.id !== source.me.id ||
         data.pair?.id !== source.pair?.id
       )
-        throw new ApiError("Kontokontext geändert.", 409);
+        throw new ApiError("Account context changed.", 409);
       const url = URL.createObjectURL(
         new Blob([JSON.stringify(result, null, 2)], {
           type: "application/json",
@@ -722,10 +712,10 @@ main.addEventListener("click", async (event) => {
       );
       const a = document.createElement("a");
       a.href = url;
-      a.download = "ZWEI-meine-daten.json";
+      a.download = "ZWEI-my-data.json";
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
-      notice("Eigene Kontodaten exportiert.");
+      notice("Personal account data exported.");
     } catch (err) {
       fail(err);
     } finally {
@@ -749,7 +739,7 @@ window.addEventListener("offline", () => {
   if (data) {
     clearView();
     recovery = true;
-    notice("Verbindung unterbrochen. Private Ansicht ausgeblendet.", true);
+    notice("Connection interrupted. Private view hidden.", true);
     render();
   }
 });

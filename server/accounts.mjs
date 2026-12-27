@@ -8,12 +8,12 @@ const validPassword = (password) =>
     typeof password === "string" &&
       password.length >= 12 &&
       password.length <= 128,
-    "Passwort: 12–128 Zeichen",
+    "Password: 12–128 characters",
   );
 const validLoginPassword = (password) =>
   validate(typeof password === "string" && password.length <= 128);
 const invalidLink = () =>
-  fail(400, "Link ungültig oder abgelaufen. Bitte fordere einen neuen an.");
+  fail(400, "This link is invalid or expired. Please request a new one.");
 export function accounts({
   one,
   run,
@@ -81,7 +81,7 @@ export function accounts({
       (registrationCode && !matching(body.code, registrationCode)) ||
       (production && !registrationCode)
     )
-      fail(403, "Registrierung nicht verfügbar oder Code ungültig");
+      fail(403, "Registration is unavailable or the access code is invalid");
     const name = text(body.name, 80),
       address = email(body.email),
       password = body.password;
@@ -109,7 +109,7 @@ export function accounts({
     const account = one("SELECT * FROM users WHERE email=?", address);
     const hashed = hashPassword(password, account?.salt ?? dummySalt);
     if (!account || !matching(hashed, account.hash))
-      fail(401, "Anmeldung fehlgeschlagen");
+      fail(401, "Sign-in failed");
     return transaction(() =>
       account.email_verified_at
         ? { token: startSession(account.id) }
@@ -131,7 +131,7 @@ export function accounts({
       )
         fail(
           400,
-          "Link oder Passwort ungültig. Bitte prüfe deine Angaben oder fordere einen neuen Link an.",
+          "The link or password is invalid. Check your details or request a new link.",
         );
       run("UPDATE users SET email_verified_at=? WHERE id=?", now(), account.id);
       run("DELETE FROM account_tokens WHERE user_id=?", account.id);
@@ -152,7 +152,7 @@ export function accounts({
     validPassword(body.password);
     validate(
       body.password === body.passwordConfirmation,
-      "Die Passwörter stimmen nicht überein.",
+      "The passwords do not match.",
     );
     return transaction(() => {
       const account = accountForLink(body.token, "reset");
@@ -171,13 +171,13 @@ export function accounts({
   }
   function authenticate(token) {
     if (typeof token !== "string" || !tokenPattern.test(token))
-      fail(401, "Bitte anmelden");
+      fail(401, "Please sign in");
     const account = one(
       "SELECT s.user_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.digest=? AND s.expires_at>? AND u.email_verified_at IS NOT NULL",
       sha(token),
       now(),
     );
-    if (!account) fail(401, "Bitte anmelden");
+    if (!account) fail(401, "Please sign in");
     return account.user_id;
   }
   function logout(token) {

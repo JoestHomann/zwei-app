@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   auth,
+  nav,
   today,
   activity,
   together,
@@ -28,6 +29,9 @@ test("all four screens render empty accounts safely and do not render unescaped 
   }
   assert.match(auth("signup"), /name="password"/);
   assert.doesNotMatch(today(d), /name="shared"/);
+  const navigation = nav("today");
+  for (const label of ["Today", "Activity", "Together", "Profile"])
+    assert.ok(navigation.includes(label));
 });
 test("account confirmation and recovery views provide the required forms and neutral email instructions", () => {
   assert.match(auth("login"), /data-action="recover-mode"/);
@@ -36,7 +40,7 @@ test("account confirmation and recovery views provide the required forms and neu
   assert.match(auth("recover"), /data-form="recover"/);
   assert.match(
     auth("recover-sent"),
-    /Falls die Adresse zu einem bestätigten Konto gehört/,
+    /If the address belongs to a verified account/,
   );
   const reset = auth("reset");
   assert.match(reset, /data-form="reset-password"/);
@@ -58,8 +62,8 @@ test("paired view defaults workout sharing off and never renders another weight"
   };
   assert.match(today(paired), /type="checkbox" name="shared">/);
   assert.doesNotMatch(together(paired), /88 kg/);
-  assert.match(together(paired), /Gemeinsame Tage diese Woche/);
-  assert.match(activity(paired), /Gewicht · nur für dich/);
+  assert.match(together(paired), /Connected days this week/);
+  assert.match(activity(paired), /Weight · only for you/);
 });
 test("weekly goal displays actual percentages and a partner's explicitly shared target", () => {
   const date = localDay();
@@ -77,16 +81,16 @@ test("weekly goal displays actual percentages and a partner's explicitly shared 
       goalMinutes: 10,
     },
     workouts: [
-      { ownerId: "a", kind: "Laufen", minutes: 30, date, shared: false },
-      { ownerId: "b", kind: "Laufen", minutes: 25, date, shared: true },
+      { ownerId: "a", kind: "Running", minutes: 30, date, shared: false },
+      { ownerId: "b", kind: "Running", minutes: 25, date, shared: true },
     ],
   };
   const home = today(paired);
   assert.match(home, /250 %/);
   assert.match(home, /150 %/);
   assert.match(home, /aria-valuenow="100"/);
-  assert.match(home, /aria-valuetext="25 von 10 Min\. \(250 %\)"/);
-  assert.doesNotMatch(home, /Geteiltes Ziel/);
+  assert.match(home, /aria-valuetext="25 of 10 min \(250 %\)"/);
+  assert.doesNotMatch(home, /Shared goal/);
   assert.match(
     today({
       ...paired,
@@ -95,11 +99,11 @@ test("weekly goal displays actual percentages and a partner's explicitly shared 
         partner: { ...paired.pair.partner, sharedGoalMinutes: 20 },
       },
     }),
-    /Geteiltes Ziel 20 Min\. · 125 %/,
+    /Shared goal 20 min · 125 %/,
   );
   assert.match(
     today({ ...paired, pair: { ...paired.pair, goalMinutes: null } }),
-    /Kein Ziel/,
+    /No goal/,
   );
   assert.match(profile(paired), /name="shared" checked/);
   assert.match(profile(paired), /name="kg"[^>]+value="84\.5"/);
@@ -134,7 +138,7 @@ test("workout history filters and prefills only the account owner's editable ent
       {
         id: "1",
         ownerId: "a",
-        kind: "Laufen",
+        kind: "Running",
         minutes: 35,
         date,
         shared: true,
@@ -142,7 +146,7 @@ test("workout history filters and prefills only the account owner's editable ent
       {
         id: "2",
         ownerId: "a",
-        kind: "Alt <Training>",
+        kind: "Legacy <workout>",
         minutes: 17,
         date: "2020-01-01",
         shared: false,
@@ -150,26 +154,29 @@ test("workout history filters and prefills only the account owner's editable ent
       {
         id: "3",
         ownerId: "b",
-        kind: "Partnertraining",
+        kind: "Partner workout",
         minutes: 20,
         date,
         shared: true,
       },
     ],
   };
-  assert.doesNotMatch(workoutHistory(history), /Partnertraining/);
+  assert.doesNotMatch(workoutHistory(history), /Partner workout/);
   assert.doesNotMatch(
     workoutHistory(history, { filter: "shared" }),
-    /Alt &lt;Training&gt;/,
+    /Legacy &lt;workout&gt;/,
   );
-  assert.doesNotMatch(workoutHistory(history, { filter: "private" }), /Laufen/);
+  assert.doesNotMatch(
+    workoutHistory(history, { filter: "private" }),
+    /Running/,
+  );
   assert.doesNotMatch(
     workoutHistory(history, { filter: "week" }),
-    /Alt &lt;Training&gt;/,
+    /Legacy &lt;workout&gt;/,
   );
   const edit = workoutHistory(history, { filter: "private", editingId: "2" });
   assert.match(edit, /data-form="workout-edit"/);
-  assert.match(edit, /<option selected>Alt &lt;Training&gt;<\/option>/);
+  assert.match(edit, /<option selected>Legacy &lt;workout&gt;<\/option>/);
   assert.match(edit, /name="minutes"[^>]+value="17"/);
   assert.match(edit, /name="date"[^>]+value="2020-01-01"/);
   assert.doesNotMatch(edit, /name="shared"/);

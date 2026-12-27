@@ -11,14 +11,14 @@ import { dirname, resolve, join } from "node:path";
 
 export function verify(filename) {
   if (!existsSync(filename) || !lstatSync(filename).isFile())
-    throw new Error("Datenbankdatei fehlt oder ist keine reguläre Datei.");
+    throw new Error("Database file is missing or is not a regular file.");
   const db = new DatabaseSync(filename, { readOnly: true });
   try {
     const result = db.prepare("PRAGMA integrity_check").all();
     if (result.length !== 1 || result[0].integrity_check !== "ok")
-      throw new Error("SQLite-Integritätsprüfung fehlgeschlagen.");
+      throw new Error("SQLite integrity check failed.");
     if (db.prepare("PRAGMA foreign_key_check").all().length)
-      throw new Error("Fremdschlüsselprüfung fehlgeschlagen.");
+      throw new Error("Foreign key check failed.");
     if (
       !db
         .prepare(
@@ -26,7 +26,7 @@ export function verify(filename) {
         )
         .all().length
     )
-      throw new Error("Leere Datenbank.");
+      throw new Error("Empty database.");
   } finally {
     db.close();
   }
@@ -36,7 +36,7 @@ export async function makeBackup(source, target) {
   source = resolve(source);
   target = resolve(target);
   if (source === target)
-    throw new Error("Quelle und Ziel müssen verschieden sein.");
+    throw new Error("Source and target must be different.");
   const occupied = () =>
     ["", "-wal", "-shm", "-journal"].some((s) => {
       try {
@@ -48,7 +48,7 @@ export async function makeBackup(source, target) {
       }
     });
   if (occupied())
-    throw new Error("Zieldatei oder Seitendatei existiert bereits.");
+    throw new Error("Target file or sidecar file already exists.");
   verify(source);
   const staging = mkdtempSync(join(dirname(target), ".zwei-backup-"));
   const staged = join(staging, "snapshot.sqlite");
@@ -67,7 +67,7 @@ export async function makeBackup(source, target) {
     }
     chmodSync(staged, 0o600);
     verify(staged);
-    if (occupied()) throw new Error("Ziel wurde inzwischen erstellt.");
+    if (occupied()) throw new Error("The target was created in the meantime.");
     // Atomic no-overwrite publication, on the same filesystem.
     linkSync(staged, target);
   } finally {
@@ -86,9 +86,9 @@ if (
       await makeBackup(source, target);
     else
       throw new Error(
-        "Aufruf: npm run backup -- verify DATEI | backup QUELLE ZIEL",
+        "Usage: npm run backup -- verify FILE | backup SOURCE TARGET",
       );
-    console.log("Erfolgreich geprüft.");
+    console.log("Verification successful.");
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

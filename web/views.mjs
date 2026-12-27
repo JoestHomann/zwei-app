@@ -34,30 +34,30 @@ const list = (items, render, noItems) =>
     : empty(noItems);
 const go = (tab, label) =>
   `<a href="#${tab}" class="btn secondary full">${e(label)}</a>`;
-const dateField = (label = "Datum", name = "date") =>
+const dateField = (label = "Date", name = "date") =>
   field(label, name, "date", `required value="${localDay()}"`);
 const nameOf = (d, id) =>
-  id === d.me.id ? "Du" : (d.pair?.partner?.name ?? "Partner");
+  id === d.me.id ? "You" : (d.pair?.partner?.name ?? "Partner");
 const isShared = (w) => w.shared === true || w.shared === 1;
 const moodLabels = {
-  good: "Mir geht’s gut",
-  motivation: "Motivation wäre schön",
-  together: "Lust auf etwas zusammen",
-  support: "Heute brauche ich Rückhalt",
+  good: "I'm feeling good",
+  motivation: "I could use some motivation",
+  together: "I'd love to do something together",
+  support: "I need some support today",
 };
 const sportStatus = {
-  pending: "Vorgeschlagen",
-  proposed: "Vorgeschlagen",
-  accepted: "Bestätigt",
-  declined: "Abgelehnt",
-  cancelled: "Abgesagt",
-  completed: "Abgeschlossen",
+  pending: "Proposed",
+  proposed: "Proposed",
+  accepted: "Confirmed",
+  declined: "Declined",
+  cancelled: "Cancelled",
+  completed: "Completed",
 };
 const mealStatus = {
-  planned: "Geplant",
-  cooked: "Gekocht",
-  skipped: "Heute nicht",
-  undecided: "Noch offen",
+  planned: "Planned",
+  cooked: "Cooked",
+  skipped: "Not today",
+  undecided: "Undecided",
 };
 const dayCount = (iso) => {
   const [y, m, d] = String(iso).split("-").map(Number);
@@ -69,17 +69,17 @@ const dayCount = (iso) => {
   );
 };
 export function auth(mode, locked = false) {
-  const back = button("Zur Anmeldung", "login-mode", "secondary full");
+  const back = button("Back to sign-in", "login-mode", "secondary full");
   if (mode === "check-email")
     return (
       heading(
-        "Dein Konto",
-        "E-Mail bestätigen",
-        "Schau in deinem Postfach nach dem Bestätigungslink.",
+        "Your account",
+        "Verify your email",
+        "Check your inbox for the verification link.",
       ) +
       card(
-        "Ein Schritt fehlt noch",
-        '<p class="subtext">Falls eine neue Bestätigung erforderlich ist, erhältst du eine E-Mail. Öffne den Link und bestätige mit deinem Passwort. Kein Link angekommen? Versuche nach einer Minute erneut, dich mit E-Mail und Passwort anzumelden.</p><div class="actions">' +
+        "One more step",
+        '<p class="subtext">If a new verification is required, you will receive an email. Open the link and confirm with your password. If no link arrives, wait a minute and try signing in again with your email and password.</p><div class="actions">' +
           back +
           "</div>",
       )
@@ -87,14 +87,14 @@ export function auth(mode, locked = false) {
   if (mode === "recover-sent")
     return (
       heading(
-        "Dein Konto",
-        "Prüfe dein Postfach",
-        "Falls die Adresse zu einem bestätigten Konto gehört, erhältst du einen Wiederherstellungslink.",
+        "Your account",
+        "Check your inbox",
+        "If the address belongs to a verified account, you will receive a recovery link.",
       ) +
       card(
-        "Passwort wiederherstellen",
-        '<p class="subtext">Der Link ist 30 Minuten gültig. Prüfe bei Bedarf den Spam-Ordner. Du kannst einen neuen Link anfordern, wenn die E-Mail nicht ankommt.</p><div class="actions">' +
-          button("Erneut anfordern", "recover-mode", "secondary full") +
+        "Recover your password",
+        '<p class="subtext">The link is valid for 30 minutes. Check your spam folder if needed. You can request a new link if the email does not arrive.</p><div class="actions">' +
+          button("Request again", "recover-mode", "secondary full") +
           back +
           "</div>",
       )
@@ -102,79 +102,79 @@ export function auth(mode, locked = false) {
   if (mode === "recover")
     return (
       heading(
-        "Dein Konto",
-        "Passwort vergessen?",
-        "Gib die bestätigte E-Mail-Adresse deines Kontos ein.",
+        "Your account",
+        "Forgot your password?",
+        "Enter the verified email address for your account.",
       ) +
       card(
-        "Link anfordern",
+        "Request link",
         form(
           "recover",
           field(
-            "E-Mail",
+            "Email",
             "email",
             "email",
             'required autocomplete="email" maxlength="254"',
-          ) + submit("Wiederherstellungslink anfordern"),
+          ) + submit("Request recovery link"),
         ) + `<div class="actions">${back}</div>`,
       )
     );
   if (mode === "verify")
     return (
       heading(
-        "Dein Konto",
-        "E-Mail bestätigen",
-        "Bestätige die Adresse mit dem Passwort, das du für dieses Konto gewählt hast.",
+        "Your account",
+        "Verify your email",
+        "Confirm the address using the password you chose for this account.",
       ) +
       card(
-        "Bestätigung abschließen",
+        "Complete verification",
         form(
           "verify-email",
           field(
-            "Dein Passwort",
+            "Your password",
             "password",
             "password",
             'required maxlength="128" autocomplete="current-password"',
-          ) + submit("E-Mail-Adresse bestätigen"),
+          ) + submit("Verify email address"),
         ) + `<div class="actions">${back}</div>`,
       )
     );
   if (mode === "reset")
     return (
       heading(
-        "Dein Konto",
-        "Neues Passwort",
-        "Wähle ein neues Passwort mit mindestens 12 Zeichen. Bisherige Sitzungen werden danach beendet.",
+        "Your account",
+        "New password",
+        "Choose a new password with at least 12 characters. Your previous sessions will end.",
       ) +
       card(
-        "Passwort zurücksetzen",
+        "Reset password",
         form(
           "reset-password",
           field(
-            "Neues Passwort",
+            "New password",
             "password",
             "password",
             'required minlength="12" maxlength="128" autocomplete="new-password"',
           ) +
             field(
-              "Passwort wiederholen",
+              "Confirm password",
               "passwordConfirmation",
               "password",
               'required minlength="12" maxlength="128" autocomplete="new-password"',
             ) +
-            submit("Neues Passwort speichern"),
+            submit("Save new password"),
         ) + `<div class="actions">${back}</div>`,
       )
     );
   const signup = mode === "signup";
-  return `<div class="auth-intro"><section class="card hero"><p class="eyebrow">Euer gemeinsamer Weg</p><h1>Zwei Städte.<br>Ein Team.</h1><p class="subtext">Bewegt euch zusammen, unterstützt einander und bleibt auf eurem eigenen Weg. Ohne Vergleiche, ohne Druck.</p></section><div class="auth-options">${button("Anmelden", "login-mode", signup ? "secondary" : "primary")}${button("Registrieren", "signup-mode", signup ? "primary" : "secondary")}</div>${card(signup ? "Dein Konto erstellen" : "Willkommen zurück", form(signup ? "register" : "login", (signup ? field("Dein Name", "name", "text", 'required maxlength="60" autocomplete="given-name"') : "") + field("E-Mail", "email", "email", 'required autocomplete="email" maxlength="254"') + field("Passwort", "password", "password", `required minlength="${signup ? "12" : "1"}" maxlength="128" autocomplete="${signup ? "new-password" : "current-password"}"`) + (signup ? field("Zugangs-Code (falls erforderlich)", "code", "text", 'autocomplete="off"') : "") + submit(signup ? "Konto erstellen" : "Anmelden")) + (signup ? '<p class="note">Bestätige deine E-Mail-Adresse, bevor du dich anmeldest.</p>' : `<div class="actions">${button("Passwort vergessen?", "recover-mode", "secondary full")}</div>`) + `<p class="note">${locked ? "Die vorherige Ansicht wurde gesperrt. Bitte melde dich erneut an." : "Jede Person hat ein eigenes Konto. Gewichtsangaben bleiben privat."}</p>`)}</div>`;
+  return `<div class="auth-intro"><section class="card hero"><p class="eyebrow">Your shared journey</p><h1>Two cities.<br>One team.</h1><p class="subtext">Stay active together, support each other, and follow your own path. No comparisons or pressure.</p></section><div class="auth-options">${button("Sign in", "login-mode", signup ? "secondary" : "primary")}${button("Register", "signup-mode", signup ? "primary" : "secondary")}</div>${card(signup ? "Create your account" : "Welcome back", form(signup ? "register" : "login", (signup ? field("Your name", "name", "text", 'required maxlength="60" autocomplete="given-name"') : "") + field("Email", "email", "email", 'required autocomplete="email" maxlength="254"') + field("Password", "password", "password", `required minlength="${signup ? "12" : "1"}" maxlength="128" autocomplete="${signup ? "new-password" : "current-password"}"`) + (signup ? field("Access code (if required)", "code", "text", 'autocomplete="off"') : "") + submit(signup ? "Create account" : "Sign in")) + (signup ? '<p class="note">Verify your email address before signing in.</p>' : `<div class="actions">${button("Forgot your password?", "recover-mode", "secondary full")}</div>`) + `<p class="note">${locked ? "The previous view was locked. Please sign in again." : "Each person has their own account. Weight records stay private."}</p>`)}</div>`;
 }
 export function nav(active) {
   const tabs = [
-    ["today", "⌂", "Heute"],
-    ["activity", "↗", "Aktivität"],
-    ["together", "∞", "Zusammen"],
-    ["profile", "○", "Profil"],
+    ["today", "⌂", "Today"],
+    ["activity", "↗", "Activity"],
+    ["together", "∞", "Together"],
+    ["profile", "○", "Profile"],
   ];
   return tabs
     .map(
@@ -184,13 +184,13 @@ export function nav(active) {
     .join("");
 }
 const workoutKinds = [
-  "Spazieren",
-  "Laufen",
-  "Radfahren",
-  "Krafttraining",
+  "Walking",
+  "Running",
+  "Cycling",
+  "Strength training",
   "Yoga / Mobility",
-  "Schwimmen",
-  "Sonstiges",
+  "Swimming",
+  "Other",
 ];
 function workoutForm(d, workout = null) {
   const kinds =
@@ -199,37 +199,37 @@ function workoutForm(d, workout = null) {
       : workoutKinds;
   return form(
     workout ? "workout-edit" : "workout",
-    `<label>Was hast du gemacht?<select name="kind" required>${kinds.map((kind) => `<option${kind === workout?.kind ? " selected" : ""}>${e(kind)}</option>`).join("")}</select></label>` +
+    `<label>What did you do?<select name="kind" required>${kinds.map((kind) => `<option${kind === workout?.kind ? " selected" : ""}>${e(kind)}</option>`).join("")}</select></label>` +
       field(
-        "Dauer in Minuten",
+        "Duration in minutes",
         "minutes",
         "number",
         `required min="1" max="1440" placeholder="30" value="${e(workout?.minutes ?? "")}"`,
       ) +
       field(
-        "Datum",
+        "Date",
         "date",
         "date",
         `required value="${e(workout?.date ?? localDay())}"`,
       ) +
       (workout
-        ? `<p class="note">${isShared(workout) ? "Geteilt · Änderungen sind auch für deinen Partner sichtbar." : "Privat · Nur du siehst diesen Eintrag."}</p>`
+        ? `<p class="note">${isShared(workout) ? "Shared · Changes are also visible to your partner." : "Private · Only you can see this entry."}</p>`
         : d.pair
-          ? `<label class="check"><input type="checkbox" name="shared"><span>Mit ${e(d.pair.partner.name)} teilen<br><span class="field-hint">Nur diese Aktivität erscheint im gemeinsamen Fortschritt.</span></span></label>`
-          : '<p class="note">Diese Aktivität ist privat.</p>') +
+          ? `<label class="check"><input type="checkbox" name="shared"><span>Share with ${e(d.pair.partner.name)}<br><span class="field-hint">Only this activity contributes to your shared progress.</span></span></label>`
+          : '<p class="note">This activity is private.</p>') +
       (workout
-        ? `<div class="actions">${submit("Änderungen speichern")}${button("Abbrechen", "cancel-workout-edit")}</div>`
-        : submit("Aktivität speichern")),
+        ? `<div class="actions">${submit("Save changes")}${button("Cancel", "cancel-workout-edit")}</div>`
+        : submit("Save activity")),
   );
 }
 function trend(workouts, options) {
   const values = activityTrend(workouts, options),
     max = Math.max(1, ...values.map((v) => v.value));
-  return `<div class="chart" role="img" aria-label="${e(values.map((v) => v.label + ": " + v.value + " Minuten").join(", "))}">${values.map((v) => `<div class="chart-col" style="height:${Math.max(2, Math.round((v.value / max) * 100))}%"></div>`).join("")}</div><div class="chart-labels" aria-hidden="true">${values.map((v, i) => `<span>${i % 2 === 0 || i === 7 ? e(v.label) : ""}</span>`).join("")}</div><details><summary>Wochenwerte anzeigen</summary>${list(values, (v) => `<div class="row"><span>${e(v.label)}</span><strong>${v.value} Min.</strong></div>`, "")}</details>`;
+  return `<div class="chart" role="img" aria-label="${e(values.map((v) => v.label + ": " + v.value + " minutes").join(", "))}">${values.map((v) => `<div class="chart-col" style="height:${Math.max(2, Math.round((v.value / max) * 100))}%"></div>`).join("")}</div><div class="chart-labels" aria-hidden="true">${values.map((v, i) => `<span>${i % 2 === 0 || i === 7 ? e(v.label) : ""}</span>`).join("")}</div><details><summary>Show weekly totals</summary>${list(values, (v) => `<div class="row"><span>${e(v.label)}</span><strong>${v.value} min</strong></div>`, "")}</details>`;
 }
 function progressBar(total, target, label) {
   const fill = percent(total, target);
-  return `<div class="progress" role="progressbar" aria-label="${e(label)}" aria-valuenow="${fill}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="${e(`${total} von ${target} Min. (${goalPercentage(total, target)} %)`)}"><span style="width:${fill}%"></span></div>`;
+  return `<div class="progress" role="progressbar" aria-label="${e(label)}" aria-valuenow="${fill}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="${e(`${total} of ${target} min (${goalPercentage(total, target)} %)`)}"><span style="width:${fill}%"></span></div>`;
 }
 function goal(d) {
   const total = weeklyMinutes(d.activityTotals ?? d.workouts, {
@@ -237,31 +237,31 @@ function goal(d) {
     }),
     target = Number(d.pair?.goalMinutes) || 0;
   return card(
-    "Unser Wochenziel",
-    `<div class="row"><span class="big">${total} <small>Min.</small></span>${pill(target ? `${goalPercentage(total, target)} %` : "Kein Ziel")}</div>${target ? `<p class="subtext">Ziel: ${target} Min.</p>${progressBar(total, target, "Gemeinsame Bewegungszeit")}` : '<p class="subtext">Ihr könnt unter Zusammen freiwillig ein Wochenziel festlegen.</p>'}<p class="subtext">Nur bewusst geteilte Aktivitäten zählen. Jeder Schritt ist wertvoll.</p>`,
+    "Our weekly goal",
+    `<div class="row"><span class="big">${total} <small>min</small></span>${pill(target ? `${goalPercentage(total, target)} %` : "No goal")}</div>${target ? `<p class="subtext">Goal: ${target} min</p>${progressBar(total, target, "Shared activity time")}` : '<p class="subtext">You can set an optional weekly goal in Together.</p>'}<p class="subtext">Only explicitly shared activities count. Every step matters.</p>`,
     "hero",
   );
 }
-const kgLabel = (kg) => Number(kg).toLocaleString("de-DE") + " kg";
+const kgLabel = (kg) => Number(kg).toLocaleString("en-GB") + " kg";
 function personalProgress(d, my) {
   const goal = d.me.personalGoalMinutes;
   const partner = d.pair?.partner;
   const weight = d.weights.at(0);
-  const weightCard = `<section class="card stat"><p class="eyebrow">Dein Gewicht</p><div class="value">${weight ? e(kgLabel(weight.kg)) : "–"}</div><div class="small">Nur für dich${d.me.weightGoalKg != null ? ` · Ziel ${e(kgLabel(d.me.weightGoalKg))}` : ""}</div></section>`;
-  const personal = `<section class="card stat"><p class="eyebrow">Deine Woche</p><div class="value">${my} min</div><div class="small">Deine ganze Aktivität${goal ? ` · Ziel ${e(goal)} Min. · ${goalPercentage(my, goal)} %` : ""}</div>${goal ? progressBar(my, goal, "Dein Wochenziel") : ""}</section>`;
+  const weightCard = `<section class="card stat"><p class="eyebrow">Your weight</p><div class="value">${weight ? e(kgLabel(weight.kg)) : "–"}</div><div class="small">Only for you${d.me.weightGoalKg != null ? ` · Goal ${e(kgLabel(d.me.weightGoalKg))}` : ""}</div></section>`;
+  const personal = `<section class="card stat"><p class="eyebrow">Your week</p><div class="value">${my} min</div><div class="small">All your activity${goal ? ` · Goal ${e(goal)} min · ${goalPercentage(my, goal)} %` : ""}</div>${goal ? progressBar(my, goal, "Your weekly goal") : ""}</section>`;
   if (!partner) return `<div class="grid">${personal}${weightCard}</div>`;
   const shared = weeklyMinutes(d.activityTotals ?? d.workouts, {
     ownerId: partner.id,
     sharedOnly: true,
   });
   const sharedGoal = partner.sharedGoalMinutes;
-  const partnerCard = `<section class="card stat"><p class="eyebrow">${e(partner.name)}</p><div class="value">${shared} min</div><div class="small">Geteilte Bewegung${sharedGoal ? ` · Geteiltes Ziel ${e(sharedGoal)} Min. · ${goalPercentage(shared, sharedGoal)} %` : ""}</div>${sharedGoal ? progressBar(shared, sharedGoal, "Geteilte Minuten zum Wochenziel") : ""}</section>`;
+  const partnerCard = `<section class="card stat"><p class="eyebrow">${e(partner.name)}</p><div class="value">${shared} min</div><div class="small">Shared activity${sharedGoal ? ` · Shared goal ${e(sharedGoal)} min · ${goalPercentage(shared, sharedGoal)} %` : ""}</div>${sharedGoal ? progressBar(shared, sharedGoal, "Shared minutes towards the weekly goal") : ""}</section>`;
   return `<div class="grid">${personal}${partnerCard}</div>${weightCard}`;
 }
 const routineLabels = {
-  movement: "Etwas Bewegung",
-  food: "Bewusst gegessen",
-  rest: "Zeit für Erholung",
+  movement: "Move a little",
+  food: "Eat mindfully",
+  rest: "Take time to rest",
 };
 function routineCard(d) {
   const date = localDay(),
@@ -276,19 +276,19 @@ function routineCard(d) {
       )
     : [];
   return card(
-    "Kleine Schritte heute",
-    `<p class="subtext">Du entscheidest, was heute passt. Nur ausdrücklich geteilte Schritte sind für dein Team sichtbar.</p><ul class="list">${Object.entries(
+    "Small steps today",
+    `<p class="subtext">Choose what feels right today. Your partner can see the steps you explicitly share.</p><ul class="list">${Object.entries(
       routineLabels,
     )
       .map(([kind, label]) => {
         const value = ownEntries.find((x) => x.kind === kind);
         const checked = Boolean(value?.checked),
           shared = Boolean(value?.shared);
-        return `<li><div class="row"><button type="button" class="routine-toggle ${checked ? "routine-done" : ""}" aria-pressed="${checked}" data-action="routine-toggle" data-id="${kind}"><span class="routine-mark" aria-hidden="true">${checked ? "✓" : "○"}</span>${e(label)}</button>${checked && d.pair ? button(shared ? "Privat machen" : "Teilen", shared ? "routine-unshare" : "routine-share", "secondary", kind) : ""}</div>${checked ? `<p class="note">${shared ? "Geteilt" : "Privat"}</p>` : ""}</li>`;
+        return `<li><div class="row"><button type="button" class="routine-toggle ${checked ? "routine-done" : ""}" aria-pressed="${checked}" data-action="routine-toggle" data-id="${kind}"><span class="routine-mark" aria-hidden="true">${checked ? "✓" : "○"}</span>${e(label)}</button>${checked && d.pair ? button(shared ? "Make private" : "Share", shared ? "routine-unshare" : "routine-share", "secondary", kind) : ""}</div>${checked ? `<p class="note">${shared ? "Shared" : "Private"}</p>` : ""}</li>`;
       })
       .join(
         "",
-      )}</ul>${other.length ? `<p class="note">${e(d.pair.partner.name)} hat geteilt: ${e(other.map((r) => routineLabels[r.kind]).join(", "))}.</p>` : ""}`,
+      )}</ul>${other.length ? `<p class="note">${e(d.pair.partner.name)} shared: ${e(other.map((r) => routineLabels[r.kind]).join(", "))}.</p>` : ""}`,
   );
 }
 function connectedCard(d) {
@@ -296,8 +296,8 @@ function connectedCard(d) {
     count = days.filter((x) => x.connected).length,
     target = d.pair?.goalDays;
   return card(
-    "Gemeinsame Tage diese Woche",
-    `<div class="row"><span class="big">${count} <small>von ${target ?? 7}</small></span>${pill(target ? "Euer Ziel" : "Kein Tagesziel")}</div><div class="week-dots" role="img" aria-label="${e(days.map((day, i) => ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i] + ": " + (day.connected ? "beide verbunden" : "noch offen")).join(", "))}">${days.map((day, i) => `<span><b class="${day.connected ? "connected" : ""}">${day.connected ? "✓" : "·"}</b>${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i]}</span>`).join("")}</div><p class="subtext">Ein Tag zählt, wenn beide eine Aktivität oder einen kleinen Schritt ausdrücklich teilen. Keine Gewichtsvergleiche, kein Muss.</p>${days.some((x) => x.day === localDay() && x.connected) ? '<p class="tag">Heute verbunden!</p>' : ""}`,
+    "Connected days this week",
+    `<div class="row"><span class="big">${count} <small>of ${target ?? 7}</small></span>${pill(target ? "Your goal" : "No day goal")}</div><div class="week-dots" role="img" aria-label="${e(days.map((day, i) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i] + ": " + (day.connected ? "both connected" : "not yet")).join(", "))}">${days.map((day, i) => `<span><b class="${day.connected ? "connected" : ""}">${day.connected ? "✓" : "·"}</b>${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i]}</span>`).join("")}</div><p class="subtext">A day counts when both of you explicitly share an activity or a small step. Participation is voluntary.</p>${days.some((x) => x.day === localDay() && x.connected) ? '<p class="tag">Connected today!</p>' : ""}`,
   );
 }
 function highFiveCard(d) {
@@ -305,11 +305,11 @@ function highFiveCard(d) {
     (signal) => signal.ownerId === d.pair.partner.id,
   );
   return card(
-    "Ein High Five für euch",
+    "A High Five for you both",
     (incoming
-      ? `<p class="subtext">Letztes Zeichen von ${e(d.pair.partner.name)}</p><p><strong>${e(incoming.text)}</strong><br><span class="small">${e(asLocal(incoming.date))}</span></p>`
-      : `<p class="subtext">Zeig ${e(d.pair.partner.name)}, dass du an eure kleinen Erfolge denkst.</p>`) +
-      `<div class="actions">${button("High Five senden", "high-five", "primary full")}</div>`,
+      ? `<p class="subtext">Latest message from ${e(d.pair.partner.name)}</p><p><strong>${e(incoming.text)}</strong><br><span class="small">${e(asLocal(incoming.date))}</span></p>`
+      : `<p class="subtext">Let ${e(d.pair.partner.name)} know you're thinking of your shared wins.</p>`) +
+      `<div class="actions">${button("Send High Five", "high-five", "primary full")}</div>`,
   );
 }
 export function today(d) {
@@ -329,60 +329,60 @@ export function today(d) {
     .sort((a, b) => a.date.localeCompare(b.date))[0];
   return (
     heading(
-      "Dein Tag",
-      `Hallo, ${d.me.name}!`,
+      "Your day",
+      `Hello, ${d.me.name}!`,
       d.pair
-        ? `Heute seid ihr ein Team, auch aus zwei Städten.`
-        : "Gemeinsam beginnt mit deinem eigenen Schritt.",
+        ? `You're a team today, even from two different cities.`
+        : "Every shared journey starts with your own step.",
     ) +
     (d.pair
       ? goal(d)
       : card(
-          "Zwei Städte. Ein Team.",
-          '<p class="subtext">Verbinde dich mit deiner Lieblingsperson und teilt eure kleinen Erfolge.</p><div class="actions">' +
-            go("profile", "Partner verbinden") +
+          "Two cities. One team.",
+          '<p class="subtext">Connect with your favourite person and share your small wins.</p><div class="actions">' +
+            go("profile", "Connect with your partner") +
             "</div>",
           "hero",
         )) +
     personalProgress(d, my) +
-    card("Heute bewegt?", workoutForm(d)) +
+    card("Active today?", workoutForm(d)) +
     routineCard(d) +
     (d.pair ? highFiveCard(d) : "") +
     (d.pair ? connectedCard(d) : "") +
     (d.pair?.journey
       ? card(
-          "Euer Weg zum Wiedersehen",
-          `<div class="row"><strong>${d.pair.journey.totalMinutes} / ${d.pair.journey.targetMinutes} Min.</strong>${pill(goalPercentage(d.pair.journey.totalMinutes, d.pair.journey.targetMinutes) + " %")}</div>${progressBar(d.pair.journey.totalMinutes, d.pair.journey.targetMinutes, "Symbolischer gemeinsamer Weg")}<p class="note">Nur bewusst geteilte Bewegungsminuten.</p>`,
+          "Your journey to the reunion",
+          `<div class="row"><strong>${d.pair.journey.totalMinutes} / ${d.pair.journey.targetMinutes} min</strong>${pill(goalPercentage(d.pair.journey.totalMinutes, d.pair.journey.targetMinutes) + " %")}</div>${progressBar(d.pair.journey.totalMinutes, d.pair.journey.targetMinutes, "Shared symbolic journey")}<p class="note">Only explicitly shared activity minutes count.</p>`,
         )
       : "") +
     (reunion
       ? card(
-          "Bis zum Wiedersehen",
-          `<div class="big">${Math.max(0, dayCount(reunion))} <small>Tage</small></div><p class="subtext">${e(asDay(reunion))} · Euer nächster gemeinsamer Moment.</p>`,
+          "Until your reunion",
+          `<div class="big">${Math.max(0, dayCount(reunion))} <small>days</small></div><p class="subtext">${e(asDay(reunion))} · Your next moment together.</p>`,
         )
       : "") +
     (date || meal
       ? card(
-          "Nächster gemeinsamer Moment",
+          "Next moment together",
           (date
             ? `<p><strong>${e(date.title)}</strong><br><span class="small">${e(asLocal(date.date))}</span></p>`
             : "") +
             (meal
-              ? `<p><strong>${e(meal.title)}</strong><br><span class="small">${e(asDay(meal.date))} · Koch-Date</span></p>`
+              ? `<p><strong>${e(meal.title)}</strong><br><span class="small">${e(asDay(meal.date))} · Cooking date</span></p>`
               : "") +
-            go("together", "Gemeinsam planen"),
+            go("together", "Plan together"),
         )
       : "") +
     (d.pair
       ? card(
-          "Wie fühlst du dich heute?",
+          "How are you feeling today?",
           form(
             "checkin",
-            `<label>Für deinen Partner sichtbar<select name="mood">${Object.entries(
+            `<label>Visible to your partner<select name="mood">${Object.entries(
               moodLabels,
             )
               .map(([v, t]) => `<option value="${v}">${e(t)}</option>`)
-              .join("")}</select></label>` + submit("Check-in teilen"),
+              .join("")}</select></label>` + submit("Share check-in"),
           ),
         )
       : "")
@@ -402,13 +402,13 @@ function weightTrend(weights) {
     90 - ((n - lo) / (hi - lo)) * 70,
   ]);
   const line = points.map((p) => p.join(",")).join(" ");
-  return `<div class="weight-chart"><p class="note">Letzte ${values.length} Einträge · Achse ${lo.toFixed(1)}–${hi.toFixed(1)} kg</p><svg viewBox="0 0 320 100" role="img" aria-label="${e(values.map((w) => asDay(w.date) + ": " + w.kg + " kg").join(", "))}"><path d="M12 90H308" stroke="#dce1d7"/><polyline points="${line}" stroke="#416f50" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>${points.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" fill="#416f50"/>`).join("")}</svg></div>`;
+  return `<div class="weight-chart"><p class="note">Latest ${values.length} entries · Range ${lo.toFixed(1)}–${hi.toFixed(1)} kg</p><svg viewBox="0 0 320 100" role="img" aria-label="${e(values.map((w) => asDay(w.date) + ": " + w.kg + " kg").join(", "))}"><path d="M12 90H308" stroke="#dce1d7"/><polyline points="${line}" stroke="#416f50" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>${points.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" fill="#416f50"/>`).join("")}</svg></div>`;
 }
 const historyFilters = {
-  all: "Alle Einträge",
-  week: "Diese Woche",
-  shared: "Geteilt",
-  private: "Privat",
+  all: "All entries",
+  week: "This week",
+  shared: "Shared",
+  private: "Private",
 };
 export function workoutHistory(d, { filter = "all", editingId = null } = {}) {
   const my = own(d, d.workouts).sort((a, b) => b.date.localeCompare(a.date));
@@ -423,8 +423,8 @@ export function workoutHistory(d, { filter = "all", editingId = null } = {}) {
     return true;
   });
   return (
-    '<p class="note">Bis zu 500 deiner neuesten Einträge. Vollständige eigene Daten im Profil exportierbar.</p>' +
-    `<div class="form"><label>Verlauf filtern<select data-workout-filter ${editingId ? "disabled" : ""}>${Object.entries(
+    '<p class="note">Up to 500 of your latest entries. Export all your data from Profile.</p>' +
+    `<div class="form"><label>Filter history<select data-workout-filter ${editingId ? "disabled" : ""}>${Object.entries(
       historyFilters,
     )
       .map(
@@ -432,17 +432,17 @@ export function workoutHistory(d, { filter = "all", editingId = null } = {}) {
           `<option value="${key}"${key === filter ? " selected" : ""}>${e(label)}</option>`,
       )
       .join("")}</select></label></div>` +
-    `<p class="small history-count" role="status">${visible.length} ${visible.length === 1 ? "Aktivität" : "Aktivitäten"}</p>` +
+    `<p class="small history-count" role="status">${visible.length} ${visible.length === 1 ? "Activity" : "Activities"}</p>` +
     list(
       visible,
       (w) =>
-        `<div class="list-title">${e(w.kind)} · ${e(w.minutes)} Min.</div><div class="small">${e(asDay(w.date))}</div>${pill(isShared(w) ? "Geteilt" : "Privat", isShared(w) ? "" : "private")}` +
+        `<div class="list-title">${e(w.kind)} · ${e(w.minutes)} min</div><div class="small">${e(asDay(w.date))}</div>${pill(isShared(w) ? "Shared" : "Private", isShared(w) ? "" : "private")}` +
         (w.id === editingId
           ? `<div class="workout-editor">${workoutForm(d, w)}</div>`
-          : `<div class="actions workout-actions">${button("Bearbeiten", "edit-workout", "secondary icon-btn", w.id)}${d.pair ? button(isShared(w) ? "Privat machen" : "Teilen", isShared(w) ? "unshare-workout" : "share-workout", "secondary icon-btn", w.id) : ""}${button("Löschen", "delete-workout", "danger icon-btn", w.id)}</div>`),
+          : `<div class="actions workout-actions">${button("Edit", "edit-workout", "secondary icon-btn", w.id)}${d.pair ? button(isShared(w) ? "Make private" : "Share", isShared(w) ? "unshare-workout" : "share-workout", "secondary icon-btn", w.id) : ""}${button("Delete", "delete-workout", "danger icon-btn", w.id)}</div>`),
       my.length
-        ? "Keine Aktivitäten für diesen Filter."
-        : "Noch keine Aktivität erfasst.",
+        ? "No activities match this filter."
+        : "No activities recorded yet.",
     )
   );
 }
@@ -450,42 +450,42 @@ export function activity(d, historyOptions = {}) {
   const weights = [...d.weights].sort((a, b) => b.date.localeCompare(a.date));
   return (
     heading(
-      "Dein eigener Weg",
-      "Aktivität",
-      "Bewegung und Fortschritt ganz in deinem Rhythmus.",
+      "Your own journey",
+      "Activity",
+      "Stay active and make progress at your own pace.",
     ) +
-    card("Aktivität erfassen", workoutForm(d)) +
+    card("Log activity", workoutForm(d)) +
     card(
-      "Deine acht Wochen",
-      `<p class="subtext">Alle deine erfassten Bewegungsminuten.</p>${trend(d.activityTotals ?? d.workouts, { ownerId: d.me.id })}`,
+      "Your last eight weeks",
+      `<p class="subtext">All your recorded activity minutes.</p>${trend(d.activityTotals ?? d.workouts, { ownerId: d.me.id })}`,
     ) +
     card(
-      "Trainingsverlauf",
+      "Workout history",
       `<div data-workout-history>${workoutHistory(d, historyOptions)}</div>`,
     ) +
     card(
-      "Gewicht · nur für dich",
-      `<p class="subtext">Optional und privat. Dein Partner sieht keine Werte.</p>` +
+      "Weight · only for you",
+      `<p class="subtext">Optional and private. Your partner cannot see these values.</p>` +
         (d.me.weightGoalKg != null
-          ? `<p class="note">Dein persönliches Ziel: ${e(kgLabel(d.me.weightGoalKg))}</p>`
+          ? `<p class="note">Your personal goal: ${e(kgLabel(d.me.weightGoalKg))}</p>`
           : "") +
         form(
           "weight",
           field(
-            "Gewicht in kg",
+            "Weight in kg",
             "kg",
             "number",
             'required min="20" max="500" step="0.1"',
           ) +
             dateField() +
-            submit("Gewicht speichern"),
+            submit("Save weight"),
         ) +
         weightTrend(weights) +
         list(
           weights,
           (w) =>
-            `<div class="row"><div><strong>${e(kgLabel(w.kg))}</strong><div class="small">${e(asDay(w.date))}</div></div>${button("Löschen", "delete-weight", "danger icon-btn", w.id)}</div>`,
-          "Noch keine Gewichtsangaben.",
+            `<div class="row"><div><strong>${e(kgLabel(w.kg))}</strong><div class="small">${e(asDay(w.date))}</div></div>${button("Delete", "delete-weight", "danger icon-btn", w.id)}</div>`,
+          "No weight records yet.",
         ),
     )
   );
@@ -506,43 +506,38 @@ function sportCards(d) {
     let actions = "";
     if (pending && !mine)
       actions +=
-        button("Annehmen", "date-accept", "primary", x.id) +
-        button("Ablehnen", "date-decline", "secondary", x.id);
+        button("Accept", "date-accept", "primary", x.id) +
+        button("Decline", "date-decline", "secondary", x.id);
     if (
       (pending && mine) ||
       (x.status === "accepted" && !complete && !partnerComplete)
     )
-      actions += button("Absagen", "date-cancel", "danger", x.id);
+      actions += button("Cancel date", "date-cancel", "danger", x.id);
     if (x.status === "accepted" && !complete) {
       if (new Date(x.date) > new Date())
         actions += button(
-          ready ? "Bereit zurückziehen" : "Ich bin bereit",
+          ready ? "Clear readiness" : "I'm ready",
           ready ? "date-unready" : "date-ready",
           "secondary",
           x.id,
         );
-      actions += button(
-        "Als erledigt markieren",
-        "date-complete",
-        "primary",
-        x.id,
-      );
+      actions += button("Mark as complete", "date-complete", "primary", x.id);
     }
     const canShift =
       ["proposed", "accepted"].includes(x.status) &&
       !complete &&
       !partnerComplete;
     const shift = canShift
-      ? `<details><summary>Termin verschieben</summary>${form("reschedule", `<input type="hidden" name="id" value="${e(x.id)}">` + field("Neuer Termin", "date", "datetime-local", `required value="${localDateTime(x.date)}"`) + field("Neue Dauer in Minuten", "minutes", "number", `required min="1" max="240" value="${x.minutes}"`) + submit("Änderung vorschlagen"))}<p class="note">Die andere Person bestätigt den geänderten Termin erneut.</p></details>`
+      ? `<details><summary>Reschedule</summary>${form("reschedule", `<input type="hidden" name="id" value="${e(x.id)}">` + field("New date and time", "date", "datetime-local", `required value="${localDateTime(x.date)}"`) + field("New duration in minutes", "minutes", "number", `required min="1" max="240" value="${x.minutes}"`) + submit("Propose change"))}<p class="note">The other person must confirm the new date.</p></details>`
       : "";
     if (x.status === "accepted" && new Date(x.date) > new Date())
-      actions += button("Kalenderdatei", "date-calendar", "secondary", x.id);
-    return `<article><div class="row"><h3>${e(x.title)}</h3>${pill(sportStatus[x.status] ?? x.status, pending ? "pending" : "")}</div><p class="small">${e(asLocal(x.date))} · ${e(x.minutes)} Min. · Von ${e(nameOf(d, x.creatorId))}</p>${complete || partnerComplete ? `<p class="note">${complete ? "Du: fertig" : "Du: offen"} · ${e(d.pair.partner.name)}: ${partnerComplete ? "fertig" : "offen"}</p>` : ""}${bothReady ? '<p class="tag">Ihr seid beide bereit!</p>' : ""}${x.status === "accepted" && !complete ? `<div class="timer" data-timer-id="${e(x.id)}" data-scheduled="${e(x.date)}" data-minutes="${Number(x.minutes)}"><div class="meter" data-timer-display>${String(x.minutes).padStart(2, "0")}:00</div><div class="actions">${button("Start / Pause", "timer-toggle", "secondary", x.id)}${button("Zurücksetzen", "timer-reset", "secondary", x.id)}</div><p class="note">Dein lokaler Timer. Er startet nicht automatisch und speichert keine Trainingszeit.</p></div>` : ""}<div class="actions">${actions}</div>${shift}</article>`;
+      actions += button("Calendar file", "date-calendar", "secondary", x.id);
+    return `<article><div class="row"><h3>${e(x.title)}</h3>${pill(sportStatus[x.status] ?? x.status, pending ? "pending" : "")}</div><p class="small">${e(asLocal(x.date))} · ${e(x.minutes)} min · By ${e(nameOf(d, x.creatorId))}</p>${complete || partnerComplete ? `<p class="note">${complete ? "You: done" : "You: pending"} · ${e(d.pair.partner.name)}: ${partnerComplete ? "done" : "pending"}</p>` : ""}${bothReady ? '<p class="tag">You are both ready!</p>' : ""}${x.status === "accepted" && !complete ? `<div class="timer" data-timer-id="${e(x.id)}" data-scheduled="${e(x.date)}" data-minutes="${Number(x.minutes)}"><div class="meter" data-timer-display>${String(x.minutes).padStart(2, "0")}:00</div><div class="actions">${button("Start / Pause", "timer-toggle", "secondary", x.id)}${button("Reset", "timer-reset", "secondary", x.id)}</div><p class="note">Your local timer. It starts manually and does not record activity time.</p></div>` : ""}<div class="actions">${actions}</div>${shift}</article>`;
   }
   return (
-    list(active, sport, "Noch kein gemeinsamer Sport-Termin.") +
+    list(active, sport, "No workout dates planned yet.") +
     (past.length
-      ? `<details><summary>Vergangene Termine (${past.length})</summary>${list(past, sport, "")}</details>`
+      ? `<details><summary>Past dates (${past.length})</summary>${list(past, sport, "")}</details>`
       : "")
   );
 }
@@ -550,7 +545,7 @@ function meals(d) {
   return list(
     [...d.meals].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30),
     (x) =>
-      `<article><div class="row"><h3>${e(x.title)}</h3>${pill(asDay(x.date))}</div>${x.notes ? `<p class="subtext">${e(x.notes)}</p>` : ""}<p class="small">Du: ${e(mealStatus[x.state] ?? x.state ?? "Offen")} · ${e(d.pair.partner.name)}: ${e(mealStatus[x.partnerState] ?? x.partnerState ?? "Offen")}</p><div class="actions">${Object.entries(
+      `<article><div class="row"><h3>${e(x.title)}</h3>${pill(asDay(x.date))}</div>${x.notes ? `<p class="subtext">${e(x.notes)}</p>` : ""}<p class="small">You: ${e(mealStatus[x.state] ?? x.state ?? "Undecided")} · ${e(d.pair.partner.name)}: ${e(mealStatus[x.partnerState] ?? x.partnerState ?? "Undecided")}</p><div class="actions">${Object.entries(
         mealStatus,
       )
         .filter(([v]) => v !== "undecided")
@@ -559,26 +554,26 @@ function meals(d) {
         )
         .join(
           "",
-        )}${x.creatorId === d.me.id ? button("Plan löschen", "meal-delete", "danger", x.id) : ""}</div></article>`,
-    "Noch kein Koch-Date geplant.",
+        )}${x.creatorId === d.me.id ? button("Delete plan", "meal-delete", "danger", x.id) : ""}</div></article>`,
+    "No cooking dates planned yet.",
   );
 }
 function journeyCard(d) {
   const j = d.pair?.journey;
   const progress = j ? percent(j.totalMinutes, j.targetMinutes) : 0;
   return card(
-    "Distanz überwinden",
-    `<p class="subtext">Ein symbolischer Weg zum Wiedersehen. Jede bewusst geteilte Bewegungsminute bringt euer Team weiter – ohne GPS oder geschätzte Kilometer.</p>${j ? `<div class="journey-road" aria-hidden="true"><span>●</span><div class="journey-line"><div style="width:${progress}%"></div><span class="journey-dot" style="left:${progress}%"></span></div><span>♥</span></div><div class="row"><strong>${j.totalMinutes} / ${j.targetMinutes} Min.</strong>${pill(goalPercentage(j.totalMinutes, j.targetMinutes) + " %")}</div><p class="note">Seit ${e(asDay(j.startDay))}${d.pair.reunionDate ? " · Wiedersehen: " + e(asDay(d.pair.reunionDate)) : ""}</p>` : ""}${form("journey", field("Startdatum", "startDay", "date", `required value="${e(j?.startDay ?? localDay())}"`) + field("Gemeinsames Minutenziel (optional)", "targetMinutes", "number", `min="1" max="100000" value="${e(j?.targetMinutes ?? "")}"`) + submit(j ? "Weg aktualisieren" : "Weg starten"))}<p class="note">Keine Empfehlung für Trainingsdauer. Lasst das Ziel leer, wenn ihr keinen Weg verfolgen möchtet.</p>`,
+    "Bridge the distance",
+    `<p class="subtext">A symbolic journey to your reunion. Each explicitly shared activity minute moves your team forward without GPS or distance estimates.</p>${j ? `<div class="journey-road" aria-hidden="true"><span>●</span><div class="journey-line"><div style="width:${progress}%"></div><span class="journey-dot" style="left:${progress}%"></span></div><span>♥</span></div><div class="row"><strong>${j.totalMinutes} / ${j.targetMinutes} min</strong>${pill(goalPercentage(j.totalMinutes, j.targetMinutes) + " %")}</div><p class="note">Since ${e(asDay(j.startDay))}${d.pair.reunionDate ? " · Reunion: " + e(asDay(d.pair.reunionDate)) : ""}</p>` : ""}${form("journey", field("Start date", "startDay", "date", `required value="${e(j?.startDay ?? localDay())}"`) + field("Shared minute goal (optional)", "targetMinutes", "number", `min="1" max="100000" value="${e(j?.targetMinutes ?? "")}"`) + submit(j ? "Update journey" : "Start journey"))}<p class="note">Choose a goal that suits you, or leave it blank if you do not want to track a journey.</p>`,
   );
 }
 export function together(d) {
   if (!d.pair)
     return (
-      heading("Euer Team", "Zusammen", "Zwei Menschen. Gemeinsame Momente.") +
+      heading("Your team", "Together", "Two people. Shared moments.") +
       card(
-        "Verbindet eure Konten",
-        '<p class="subtext">Mit einem Einladungscode beginnt euer gemeinsamer Weg. Ihr entscheidet selbst, was ihr teilt.</p><div class="actions">' +
-          go("profile", "Partner verbinden") +
+        "Connect your accounts",
+        '<p class="subtext">Start your shared journey with an invitation code. You decide what to share.</p><div class="actions">' +
+          go("profile", "Connect with your partner") +
           "</div>",
         "hero",
       )
@@ -592,130 +587,130 @@ export function together(d) {
   }));
   return (
     heading(
-      "Euer Team",
-      "Zusammen",
-      `Du und ${d.pair.partner.name}: gemeinsam, auch wenn euch Kilometer trennen.`,
+      "Your team",
+      "Together",
+      `You and ${d.pair.partner.name}: together, even across the distance.`,
     ) +
     goal(d) +
     card(
-      "Eure Beiträge diese Woche",
-      '<p class="subtext">Geteilte Bewegungsminuten für euer Team.</p>' +
+      "Your contributions this week",
+      '<p class="subtext">Shared activity minutes for your team.</p>' +
         list(
           contributions,
           (person) =>
-            `<div class="row"><span>${e(person.name)}</span><strong>${person.minutes} Min.</strong></div>`,
+            `<div class="row"><span>${e(person.name)}</span><strong>${person.minutes} min</strong></div>`,
           "",
         ),
     ) +
     connectedCard(d) +
     journeyCard(d) +
     card(
-      "Eure Bewegung · 8 Wochen",
-      `<p class="subtext">Gemeinsam geteilte Minuten statt Wettbewerb.</p>${trend(d.activityTotals ?? d.workouts, { sharedOnly: true })}`,
+      "Your activity · 8 weeks",
+      `<p class="subtext">Shared activity minutes for your team.</p>${trend(d.activityTotals ?? d.workouts, { sharedOnly: true })}`,
     ) +
     card(
-      "Geteilte Aktivitäten",
+      "Shared activities",
       list(
         d.workouts.filter(isShared).slice(0, 20),
         (w) =>
-          `<div class="row"><div><strong>${e(nameOf(d, w.ownerId))}: ${e(w.kind)}</strong><div class="small">${e(asDay(w.date))}</div></div><strong>${e(w.minutes)} Min.</strong></div>`,
-        "Noch keine geteilte Aktivität.",
+          `<div class="row"><div><strong>${e(nameOf(d, w.ownerId))}: ${e(w.kind)}</strong><div class="small">${e(asDay(w.date))}</div></div><strong>${e(w.minutes)} min</strong></div>`,
+        "No shared activity yet.",
       ),
     ) +
     card(
-      "Gemeinsame Ziele",
+      "Shared goals",
       form(
         "goal",
         field(
-          "Wochenziel in Minuten (optional)",
+          "Weekly goal in minutes (optional)",
           "goalMinutes",
           "number",
           `min="1" max="10080" value="${e(d.pair.goalMinutes ?? "")}"`,
         ) +
           field(
-            "Gemeinsame Tage als Wochenziel (optional)",
+            "Connected days per week (optional)",
             "goalDays",
             "number",
             `min="1" max="7" value="${e(d.pair.goalDays ?? "")}"`,
           ) +
           field(
-            "Nächstes Wiedersehen (optional)",
+            "Next reunion (optional)",
             "reunionDate",
             "date",
             `value="${e(d.pair.reunionDate ?? "")}"`,
           ) +
-          submit("Ziele speichern"),
+          submit("Save goals"),
       ) +
-        `<p class="note">Beide können die gemeinsamen Ziele ändern.${d.pair.goalUpdatedAt ? ` Zuletzt gespeichert: ${e(asLocal(d.pair.goalUpdatedAt))}.` : ""} Lass das Wochenziel leer, wenn ihr ohne Minutenziel aktiv seid.</p>`,
+        `<p class="note">Both of you can change the shared goals.${d.pair.goalUpdatedAt ? ` Last saved: ${e(asLocal(d.pair.goalUpdatedAt))}.` : ""} Leave the weekly goal blank if you prefer to stay active without a minute target.</p>`,
     ) +
     card(
-      "Ein Sport-Date planen",
-      `<p class="subtext">Spazieren und telefonieren, gemeinsam Mobility machen oder zur gleichen Zeit unabhängig trainieren.</p><div class="actions">${button("Telefon-Spaziergang", "sport-template", "secondary", "walk")}${button("Mobility", "sport-template", "secondary", "mobility")}${button("Parallel-Workout", "sport-template", "secondary", "parallel")}${button("Tanzen", "sport-template", "secondary", "dance")}</div>` +
+      "Plan a workout date",
+      `<p class="subtext">Take a walk on the phone, do mobility exercises together, or work out independently at the same time.</p><div class="actions">${button("Phone walk", "sport-template", "secondary", "walk")}${button("Mobility", "sport-template", "secondary", "mobility")}${button("Parallel workout", "sport-template", "secondary", "parallel")}${button("Dancing", "sport-template", "secondary", "dance")}</div>` +
         form(
           "sport-date",
           field(
-            "Was ist euer Plan?",
+            "What's your plan?",
             "title",
             "text",
-            'required maxlength="100" placeholder="Spaziergang am Telefon"',
+            'required maxlength="100" placeholder="Phone walk"',
           ) +
             field(
-              "Termin (deine Ortszeit)",
+              "Date and time (your local time)",
               "date",
               "datetime-local",
               "required",
             ) +
             field(
-              "Dauer in Minuten",
+              "Duration in minutes",
               "minutes",
               "number",
               'required min="1" max="240" value="20"',
             ) +
-            submit("Termin vorschlagen"),
+            submit("Propose date"),
         ) +
         sportCards(d),
       "date-card",
     ) +
     card(
-      "Ein Koch-Date planen",
-      `<p class="subtext">Dasselbe Rezept, zwei Küchen. Plant euren Abend oder kocht unabhängig voneinander.</p>` +
+      "Plan a cooking date",
+      `<p class="subtext">Same recipe, two kitchens. Plan your evening or cook independently.</p>` +
         form(
           "meal",
           field(
-            "Gericht",
+            "Dish",
             "title",
             "text",
-            'required maxlength="100" placeholder="Bunte Gemüse-Bowl"',
+            'required maxlength="100" placeholder="Colourful vegetable bowl"',
           ) +
             dateField() +
-            `<label>Rezept oder Einkaufsnotiz<textarea name="notes" maxlength="500" placeholder="Zutaten, Idee oder Rezeptlink"></textarea></label>` +
-            submit("Koch-Date vorschlagen"),
+            `<label>Recipe or shopping note<textarea name="notes" maxlength="500" placeholder="Ingredients, idea or recipe link"></textarea></label>` +
+            submit("Propose cooking date"),
         ) +
         meals(d),
       "meal-card",
     ) +
     card(
-      "Eine kleine Ermutigung",
-      `<p class="subtext">Auch eine Nachricht kann viel bewegen.</p>` +
+      "A little encouragement",
+      `<p class="subtext">A small message can make a difference.</p>` +
         form(
           "encouragement",
-          `<label>Signal wählen<select name="text"><option>Ich bin stolz auf dich!</option><option>Du schaffst das.</option><option>${e(highFiveText)}</option><option>Ich denke an dich.</option></select></label>` +
-            submit("Ermutigung senden"),
+          `<label>Choose a message<select name="text"><option>I'm proud of you!</option><option>You've got this.</option><option>${e(highFiveText)}</option><option>I'm thinking of you.</option></select></label>` +
+            submit("Send encouragement"),
         ) +
         list(
           d.encouragements.slice(0, 8),
           (x) =>
             `<div><strong>${e(nameOf(d, x.ownerId))}</strong> · ${e(x.text)}<div class="small">${e(asDay(x.date))}</div></div>`,
-          "Noch keine Ermutigungen.",
+          "No encouragements yet.",
         ),
     ) +
     card(
-      "Eure Check-ins",
+      "Your check-ins",
       list(
         d.checkins.slice(0, 10),
         (x) =>
           `<div><strong>${e(nameOf(d, x.ownerId))}</strong> · ${e(moodLabels[x.mood] ?? x.mood)}<div class="small">${e(asDay(x.date))}</div></div>`,
-        "Noch keine gemeinsamen Check-ins.",
+        "No shared check-ins yet.",
       ),
     )
   );
@@ -723,97 +718,97 @@ export function together(d) {
 export function profile(d) {
   return (
     heading(
-      "Deine Einstellungen",
-      "Profil",
-      "Dein Konto. Deine Entscheidung, was du teilst.",
+      "Your settings",
+      "Profile",
+      "Your account. You decide what to share.",
     ) +
     card(
-      "Dein Profil",
-      `<p class="subtext">${e(d.me.email)} ${d.me.emailVerifiedAt ? pill("Bestätigt") : ""}</p>` +
+      "Your profile",
+      `<p class="subtext">${e(d.me.email)} ${d.me.emailVerifiedAt ? pill("Verified") : ""}</p>` +
         form(
           "profile",
           field(
-            "Anzeigename",
+            "Display name",
             "name",
             "text",
             `required maxlength="80" autocomplete="given-name" value="${e(d.me.name)}"`,
-          ) + submit("Namen speichern"),
+          ) + submit("Save name"),
         ) +
-        '<p class="note">Dein Name ist für deine verbundene Person sichtbar.</p>',
+        '<p class="note">Your connected partner can see your name.</p>',
     ) +
     card(
-      "Dein persönliches Ziel",
-      `<p class="subtext">Freiwillig und von dir gewählt. Lass das Feld leer, wenn du kein Ziel möchtest.</p>` +
+      "Your personal goal",
+      `<p class="subtext">Choose a goal if you want one. Leave the field blank if you prefer.</p>` +
         form(
           "personal-goal",
           field(
-            "Aktive Minuten pro Woche (optional)",
+            "Active minutes per week (optional)",
             "minutes",
             "number",
             `min="1" max="10080" value="${e(d.me.personalGoalMinutes ?? "")}"`,
           ) +
             (d.pair
-              ? `<label class="check"><input type="checkbox" name="shared"${d.me.personalGoalShared ? " checked" : ""}><span>Ziel mit ${e(d.pair.partner.name)} teilen<br><span class="field-hint">Nur der Zielwert wird freigegeben. Private Aktivitäten und Minuten bleiben privat.</span></span></label>`
-              : '<p class="note">Dein Wochenziel ist privat.</p>') +
-            submit("Persönliches Ziel speichern"),
+              ? `<label class="check"><input type="checkbox" name="shared"${d.me.personalGoalShared ? " checked" : ""}><span>Share goal with ${e(d.pair.partner.name)}<br><span class="field-hint">Only the goal value is shared. Private activities and minutes stay private.</span></span></label>`
+              : '<p class="note">Your weekly goal is private.</p>') +
+            submit("Save personal goal"),
         ),
     ) +
     card(
-      "Dein privates Gewichtsziel",
-      '<p class="subtext">Optional und nur für dich sichtbar. Du kannst dein selbst gewähltes Ziel jederzeit ändern oder entfernen.</p>' +
+      "Your private weight goal",
+      '<p class="subtext">Optional and visible only to you. You can change or remove your chosen goal at any time.</p>' +
         form(
           "weight-goal",
           field(
-            "Gewichtsziel in kg (optional)",
+            "Weight goal in kg (optional)",
             "kg",
             "number",
             `min="20" max="500" step="0.001" value="${e(d.me.weightGoalKg ?? "")}"`,
-          ) + submit("Gewichtsziel speichern"),
+          ) + submit("Save weight goal"),
         ),
     ) +
     (d.pair
       ? card(
-          "Dein Team",
-          `<p class="subtext">Verbunden mit <strong>${e(d.pair.partner.name)}</strong>.</p><div class="actions">${button("Verbindung trennen", "disconnect", "danger")}</div><p class="note">Dein eigenes Konto und private Fortschritte bleiben erhalten.</p>`,
+          "Your team",
+          `<p class="subtext">Connected with <strong>${e(d.pair.partner.name)}</strong>.</p><div class="actions">${button("Disconnect", "disconnect", "danger")}</div><p class="note">Your own account and private progress are preserved.</p>`,
         )
       : card(
-          "Partner verbinden",
-          `<p class="subtext">Erstelle einen zeitlich begrenzten Einladungscode oder gib den Code deiner Lieblingsperson ein.</p>` +
+          "Connect with your partner",
+          `<p class="subtext">Create a time-limited invitation code or enter the code from your favourite person.</p>` +
             (d.invite
-              ? `<p class="code">${e(d.invite.code)}</p><p class="small">Gültig bis ${e(asLocal(d.invite.expiresAt))}</p>`
+              ? `<p class="code">${e(d.invite.code)}</p><p class="small">Valid until ${e(asLocal(d.invite.expiresAt))}</p>`
               : "") +
-            `<div class="actions">${button("Einladungscode erstellen", "invite", "primary")}</div><hr style="border:0;border-top:1px solid var(--line);margin:18px 0">` +
+            `<div class="actions">${button("Create invitation code", "invite", "primary")}</div><hr style="border:0;border-top:1px solid var(--line);margin:18px 0">` +
             form(
               "join",
               field(
-                "Einladungscode",
+                "Invitation code",
                 "code",
                 "text",
                 'required maxlength="100" autocomplete="off"',
-              ) + submit("Mit Partner verbinden"),
+              ) + submit("Connect with partner"),
             ),
         )) +
     card(
-      "Datenschutz und Konto",
-      `<p class="subtext">Lade deine eigenen Kontodaten herunter oder melde dich auf diesem Gerät ab.</p><div class="actions">${button("Aktualisieren", "refresh")}${button("Meine Daten exportieren", "export")}${button("Abmelden", "logout", "danger")}</div>`,
+      "Privacy and account",
+      `<p class="subtext">Download your personal account data or sign out on this device.</p><div class="actions">${button("Refresh", "refresh")}${button("Export my data", "export")}${button("Sign out", "logout", "danger")}</div>`,
     ) +
     card(
-      "Konto löschen",
-      `<p class="subtext">Deine Daten werden endgültig gelöscht. Eine bestehende Verbindung wird getrennt.</p>` +
+      "Delete account",
+      `<p class="subtext">Your data will be permanently deleted and any current pairing will end.</p>` +
         form(
           "account-delete",
           field(
-            "Passwort bestätigen",
+            "Confirm password",
             "password",
             "password",
             'required autocomplete="current-password"',
           ) +
-            '<button type="submit" class="danger full">Konto unwiderruflich löschen</button>',
+            '<button type="submit" class="danger full">Permanently delete account</button>',
         ),
     ) +
     card(
-      "ZWEI auf deinem Handy",
-      '<p class="subtext">Öffne ZWEI im Browser. Auf iOS: Teilen → Zum Home-Bildschirm. Auf Android: Browsermenü → App installieren. Ein erreichbarer HTTPS-Server ist dafür erforderlich.</p>',
+      "ZWEI on your phone",
+      '<p class="subtext">Open ZWEI in your browser. On iOS: Share → Add to Home Screen. On Android: Browser menu → Install app. A reachable HTTPS server is required.</p>',
     )
   );
 }

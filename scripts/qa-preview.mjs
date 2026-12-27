@@ -30,7 +30,7 @@ await new Promise((resolve, reject) => {
   backend.listen(0, "127.0.0.1", resolve);
 });
 const inner = backend.address().port;
-const frame = `<!doctype html><html lang="de"><meta charset="utf-8"><title>ZWEI Smartphone QA</title><style>body{margin:0;padding:12px;background:#d9dedb;font:16px system-ui;text-align:center}button{padding:10px;margin:5px;font:inherit}iframe{display:block;width:390px;height:780px;border:6px solid #142b21;border-radius:20px;margin:10px auto;background:#fff}</style><p>Lokale Smartphone-Abnahme · Nur synthetische Testkonten</p><p><a href="/__qa-mail.html" target="_blank" rel="noopener noreferrer">Testpostfach öffnen</a></p><button onclick="phone.style.width='320px'">320 px</button><button onclick="phone.style.width='390px'">390 px</button><button onclick="phone.style.width='430px'">430 px</button><iframe title="ZWEI Smartphone" id="phone" src="/"></iframe></html>`;
+const frame = `<!doctype html><html lang="en"><meta charset="utf-8"><title>ZWEI Smartphone QA</title><style>body{margin:0;padding:12px;background:#d9dedb;font:16px system-ui;text-align:center}button{padding:10px;margin:5px;font:inherit}iframe{display:block;width:390px;height:780px;border:6px solid #142b21;border-radius:20px;margin:10px auto;background:#fff}</style><p>Local mobile QA · Synthetic test accounts only</p><p><a href="/__qa-mail.html" target="_blank" rel="noopener noreferrer">Open test inbox</a></p><button onclick="phone.style.width='320px'">320 px</button><button onclick="phone.style.width='390px'">390 px</button><button onclick="phone.style.width='430px'">430 px</button><iframe title="ZWEI Smartphone" id="phone" src="/"></iframe></html>`;
 const outer = http.createServer((req, res) => {
   if (req.headers.host !== `${host}:${port}`) {
     res.writeHead(403);
@@ -47,7 +47,7 @@ const outer = http.createServer((req, res) => {
         "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
     });
     return res.end(
-      `<!doctype html><html lang="de"><meta charset="utf-8"><title>ZWEI Testpostfach</title><style>body{font:16px system-ui;max-width:740px;margin:24px auto;padding:16px}article{border-top:1px solid #ccc;padding:12px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>ZWEI Testpostfach</h1><p>Nur lokale synthetische Nachrichten. <a href="/__qa-mail.html">Aktualisieren</a></p>${messages.length ? messages.map((message) => `<article><h2>${escape(message.subject)}</h2><p>An: ${escape(message.to)}</p><pre>${escape(message.text)}</pre>${message.link ? `<a href="${escape(message.link)}" rel="noreferrer">Kontolink öffnen</a>` : ""}</article>`).join("") : "<p>Noch keine Nachrichten.</p>"}</html>`,
+      `<!doctype html><html lang="en"><meta charset="utf-8"><title>ZWEI Test Inbox</title><style>body{font:16px system-ui;max-width:740px;margin:24px auto;padding:16px}article{border-top:1px solid #ccc;padding:12px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>ZWEI Test Inbox</h1><p>Local synthetic messages only. <a href="/__qa-mail.html">Refresh</a></p>${messages.length ? messages.map((message) => `<article><h2>${escape(message.subject)}</h2><p>To: ${escape(message.to)}</p><pre>${escape(message.text)}</pre>${message.link ? `<a href="${escape(message.link)}" rel="noreferrer">Open account link</a>` : ""}</article>`).join("") : "<p>No messages yet.</p>"}</html>`,
     );
   }
   if (req.url === "/__qa-mobile.html") {

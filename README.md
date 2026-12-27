@@ -1,10 +1,10 @@
-# ZWEI · Gemeinsam fit
+# ZWEI · Fit together
 
-**Zwei Städte. Ein Team.** Eine mobile App für Paare in Fernbeziehungen, die gemeinsam aktiv bleiben möchten, ohne dabei den persönlichen Fortschritt miteinander vergleichen zu müssen.
+**Two cities. One team.** A mobile app for couples in long-distance relationships who want to stay active together while following their own personal goals.
 
-## Starten
+## Getting started
 
-Voraussetzung: Node.js 24+. Nodemailer übernimmt den SMTP-Versand; Prettier dient der reproduzierbaren Entwicklungsprüfung.
+Requires Node.js 24+. Nodemailer handles SMTP delivery and Prettier provides reproducible development checks.
 
 ```sh
 npm ci
@@ -12,57 +12,57 @@ npm run check
 npm run dev
 ```
 
-Öffne **http://127.0.0.1:4173/__qa-mobile.html**. In Windows PowerShell kann `npm.cmd` anstelle von `npm` nötig sein. Die lokale Vorschau nutzt eine temporäre Datenbank und liefert Bestätigungs- und Wiederherstellungsmails ausschließlich in das [Testpostfach](http://127.0.0.1:4173/__qa-mail.html). Erstelle synthetische Testkonten, öffne dort den jeweiligen Bestätigungslink, bestätige mit dem Konto-Passwort und melde dich an. Echte Konten benötigen die SMTP-Konfiguration unter [Deployment](docs/DEPLOYMENT.md).
+Open **http://127.0.0.1:4173/__qa-mobile.html**. On Windows PowerShell, use `npm.cmd` if script execution is restricted. The local preview uses a temporary database and delivers verification and recovery emails exclusively to the [test inbox](http://127.0.0.1:4173/__qa-mail.html). Create synthetic test accounts, open their verification links in the inbox, confirm with the account password, and sign in. Real accounts require the SMTP configuration described in [Deployment](docs/DEPLOYMENT.md).
 
-## Auf iPhone und Android
+## iPhone and Android
 
-ZWEI ist in diesem Paket eine installierbare Progressive Web App mit echter serverseitiger Datenspeicherung, kein rein visueller Prototyp. Auf eurem gemeinsamen HTTPS-Host könnt ihr die App in Safari/Chrome öffnen und zum Home-Bildschirm hinzufügen. Zwei voneinander unabhängige Konten synchronisieren ihre ausdrücklich geteilten Inhalte über denselben Backend-Server. Die Verbindung über zwei Städte erfordert einen erreichbaren Server, nicht lediglich lokales WLAN.
+ZWEI is an installable Progressive Web App with persistent server-side storage. Open the app in Safari or Chrome on your shared HTTPS host and add it to the home screen. Two independent accounts synchronize explicitly shared content through the same backend server. Connecting from two different cities requires a reachable server.
 
-## Funktionen
+## Features
 
-- Vier mobile Bereiche: Heute, Aktivität, Zusammen, Profil.
-- Persönliches Trainingstagebuch mit Bearbeitung und Filtern für die aktuelle Woche sowie private/geteilte Einträge. Optionale private Gewichtsaufzeichnungen.
-- Zwei separate Konten, Einladung über zeitlich begrenzten, einmaligen Code und Trennung der Paarverbindung.
-- E-Mail-Verifizierung vor Anmeldung, zeitlich begrenzte Passwort-Wiederherstellung per E-Mail und Beenden aller alten Sitzungen nach Passwortänderung.
-- Gemeinsame Bewegungszeit, freiwilliges gemeinsames Wochenziel, gemeinsame Tage und Wiedersehens-Countdown. Symbolischer Weg zum Wiedersehen, nur bewusst freigegebene Minuten zählen.
-- Kleine tägliche Routinen: Bewegung, bewusst essen, Erholung, mit freiwilliger separater Freigabe. Persönliches Wochenziel mit optionaler Freigabe des Zielwerts; private Bewegungsminuten bleiben privat.
-- Freiwilliges, ausschließlich privates Gewichtsziel und bearbeitbarer Anzeigename im Profil.
-- Sport-Dates mit Vorlagen, Vorschlag/erneuter Bestätigung nach Änderung, Bereitschaftssignal, getrenntem Abschluss, lokalem Timer und Kalenderdatei.
-- Koch-Dates mit Rezept-/Einkaufsnotiz sowie separaten Teilnahmezuständen.
-- Gemeinsame Check-ins und positive unterstützende Botschaften, mit direktem High Five auf der Startseite und Sendelimit.
-- Datenschutz: geteilte Aktivitäten widerrufbar; kein Zugriff auf Gewicht des Partners; Datenexport des eigenen Kontos. Passwortbestätigte Kontolöschung.
+- Four mobile tabs: Today, Activity, Together, and Profile.
+- Personal workout journal with editing and filters for the current week and shared/private entries. Optional private weight records.
+- Two independent accounts, pairing with a time-limited single-use invitation code, and the ability to disconnect.
+- Email verification before sign-in, time-limited password recovery via email, and revocation of previous sessions after a password change.
+- Shared activity minutes, an optional joint weekly goal, connected days, and a reunion countdown. A symbolic journey to the reunion counts explicitly shared minutes.
+- Small daily routines for movement, mindful eating, and rest, with independent optional sharing. A personal weekly goal can be shared explicitly while private activity minutes remain private.
+- Optional, exclusively private weight goal and editable profile display name.
+- Workout dates with templates, proposals and renewed confirmation after changes, readiness signals, independent completion, local timer, and calendar file.
+- Cooking dates with recipe or shopping notes and independent participation.
+- Shared check-ins and supportive messages, including a one-tap High Five on the home screen with sending limits.
+- Privacy controls for revoking activity sharing, keeping weight private, and exporting personal data. Password-confirmed account deletion.
 
-## Server-Konfiguration
+## Server configuration
 
-| Umgebungsvariable | Standard / Bedeutung |
+| Environment variable | Default / purpose |
 |---|---|
-| `HOST` | `127.0.0.1` (für lokalen Zugriff) |
+| `HOST` | `127.0.0.1` for local access |
 | `PORT` | `3000` |
-| `ZWEI_DB` | `data/zwei.sqlite` (sicheres persistentes lokales Verzeichnis) |
-| `NODE_ENV` | `production` für produktive Nutzung |
-| `ZWEI_ORIGIN` | Exakte öffentliche HTTPS-Origin in Produktion, z. B. `https://zwei.example.net` |
-| `ZWEI_REGISTRATION_CODE` | Optional bei lokaler Entwicklung. In Produktion ohne Code neue Registrierungen geschlossen. Mindestens 16 Zeichen in Produktion; zufällige lange Zeichenfolge wählen und getrennt von Partner-Einladungscode behandeln. |
-| `ZWEI_SMTP_HOST` | SMTP-Host des eigenen Maildienstes |
-| `ZWEI_SMTP_PORT` | `587` mit verpflichtendem STARTTLS oder `465` mit TLS ab Verbindungsbeginn |
-| `ZWEI_SMTP_USER`, `ZWEI_SMTP_PASSWORD` | SMTP-Zugangsdaten aus privatem Geheimnisspeicher |
-| `ZWEI_MAIL_FROM` | Einzelne, beim Maildienst zugelassene Absenderadresse |
+| `ZWEI_DB` | `data/zwei.sqlite` on a secure, persistent local volume |
+| `NODE_ENV` | `production` for production use |
+| `ZWEI_ORIGIN` | Exact public HTTPS origin in production, e.g. `https://zwei.example.net` |
+| `ZWEI_REGISTRATION_CODE` | Optional in local development. In production, registration is closed when absent. At least 16 characters in production. Use a long random value distinct from partner invitation codes. |
+| `ZWEI_SMTP_HOST` | SMTP host for your email service |
+| `ZWEI_SMTP_PORT` | `587` with mandatory STARTTLS, or `465` with TLS from the start |
+| `ZWEI_SMTP_USER`, `ZWEI_SMTP_PASSWORD` | SMTP credentials from a private secret store |
+| `ZWEI_MAIL_FROM` | Single sender address authorized by the email service |
 
-Die öffentlich erreichbare Origin muss TLS nutzen; der interne Node-Port bleibt privat und ist nur für Reverse Proxy/Host erreichbar. Keine Kosten, Serverkonten oder DNS-Einträge wurden angelegt. Siehe [DEPLOYMENT](docs/DEPLOYMENT.md).
+The public origin must use TLS. Keep the internal Node port private and accessible only to the reverse proxy or host. Hosting, accounts, and DNS records have yet to be provisioned. See [Deployment](docs/DEPLOYMENT.md).
 
-## Projektstruktur
+## Project structure
 
 ```text
-server/       HTTP-Schnittstelle, Authentifizierung, Datenbank-/Domänenlogik, Integrationstests
-web/          Mobile UI, API-Client, Domänenberechnungen, Installationsmanifest, statische Assets
-scripts/      Syntaxprüfung, isolierte Smartphone-QA, SQLite-Backup, Release-Paket
-tests/       Automatisierte zusätzliche Prüfungen
-docs/        Architektur, API-Vertrag, Betrieb, Produktreferenz und QA-Ergebnisse
+server/       HTTP API, authentication, database and domain logic, integration tests
+web/          Mobile UI, API client, domain calculations, install manifest, static assets
+scripts/      Syntax checks, isolated mobile QA, SQLite backup, release packaging
+tests/        Additional automated tests
+docs/         Architecture, API contract, operations, product reference, QA results
 ```
 
-`npm run check` prüft Formatierung, JavaScript-Syntax und führt instrumentierte Tests aus. `npm run dev` startet den disponiblen synthetischen lokalen QA-Server mit Smartphone-Rahmen und Testpostfach. Der Produktionsserver `npm start` benötigt eine gültige Origin und SMTP-Konfiguration. `npm run backup --` siehe Betriebshandbuch. `npm run package` erzeugt eine neue ZIP mit SHA256-Manifest (Linux/macOS mit zip/unzip).
+`npm run check` checks formatting and JavaScript syntax and runs automated tests. `npm run dev` starts the disposable local QA server with a mobile preview and test inbox. The production server, `npm start`, requires a valid origin and SMTP configuration. See the deployment guide for `npm run backup --`. `npm run package` creates a ZIP archive with a SHA-256 manifest (Linux/macOS with zip/unzip).
 
-## Status und Grenzen
+## Status and limitations
 
-Private Beta, keine medizinische Beratung, keine App-Store-Veröffentlichung, keine Zertifizierung. Push-Benachrichtigungen, Gerätesynchronisierung mit HealthKit/Health Connect und vollständig offline synchronisierte Daten sind spätere Erweiterungen. Vor einer produktiven Nutzung sind tatsächliche Geräteabnahme, erreichbares HTTPS-Hosting, ein konfigurierter und getesteter SMTP-Dienst, gesicherte Datenbank, Zugriffsschutz und eine weitere Sicherheitsprüfung nötig.
+Private beta. The app does not provide medical advice, an app store release, or certification. Push notifications, HealthKit/Health Connect synchronization, and fully offline synchronization are future extensions. Production use requires physical-device testing, reachable HTTPS hosting, a configured and tested SMTP service, a protected database, access controls, and an independent security review.
 
-Das konkrete Testprotokoll der **gelieferten** Version steht in `docs/QA-RESULTS.md`.
+The QA results for the original delivered release are recorded in [QA results](docs/QA-RESULTS.md).

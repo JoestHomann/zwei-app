@@ -57,6 +57,7 @@ test("HTTP verification and recovery hide account existence, preserve data and r
   assert.equal((await dashboard(verify.cookie.split(";")[0])).status, 401);
   assert.equal(messages.length, 1);
   assert.equal(messages[0].to, account.email);
+  assert.equal(messages[0].subject, "ZWEI · Verify your email address");
   assert.match(
     messages[0].link,
     /^https:\/\/zwei\.example\.test\/#verify=[0-9a-f]{64}$/,
@@ -142,6 +143,7 @@ test("HTTP verification and recovery hide account existence, preserve data and r
   const known = await post("recover", { email: account.email });
   assert.deepEqual(known.data, unknownRecovery.data);
   assert.equal(messages.length, 2);
+  assert.equal(messages.at(-1).subject, "ZWEI · Reset your password");
   assert.match(
     messages.at(-1).link,
     /^https:\/\/zwei\.example\.test\/#reset=[0-9a-f]{64}$/,
@@ -169,6 +171,7 @@ test("HTTP verification and recovery hide account existence, preserve data and r
   assert.equal(reset.status, 200);
   assert.match(reset.cookie, /Max-Age=0/);
   assert.equal(messages.length, 3);
+  assert.equal(messages.at(-1).subject, "ZWEI · Your password has changed");
   assert.equal(messages.at(-1).link, undefined);
   assert.doesNotMatch(messages.at(-1).text, /New-password-456/);
   for (const cookie of cookies)

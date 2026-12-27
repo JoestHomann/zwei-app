@@ -7,7 +7,7 @@ export class HttpError extends Error {
 export const fail = (status, msg) => {
   throw new HttpError(status, msg);
 };
-export const validate = (ok, message = "Ungültige Eingabe") => {
+export const validate = (ok, message = "Invalid input") => {
   if (!ok) fail(400, message);
 };
 export const text = (value, max = 120) => {
@@ -41,7 +41,7 @@ export const activityDay = (value) => {
   // One-day allowance accommodates differing local dates at UTC boundaries.
   validate(
     validated <= new Date(Date.now() + 864e5).toISOString().slice(0, 10),
-    "Datum liegt in der Zukunft",
+    "Date is in the future",
   );
   return validated;
 };
@@ -68,7 +68,7 @@ export const planDay = (value) => {
   validate(
     parsed >= new Date(Date.now() - 864e5).toISOString().slice(0, 10) &&
       parsed <= new Date(Date.now() + 366 * 864e5).toISOString().slice(0, 10),
-    "Koch-Date: heute bis in einem Jahr",
+    "Cooking date: today through one year from now",
   );
   return parsed;
 };
@@ -78,7 +78,7 @@ export const email = (value) => {
     /^[^\s@,;<>\\()[\]":\x00-\x1f\x7f]+@[^\s@,;<>\\()[\]":\x00-\x1f\x7f]+\.[^\s@,;<>\\()[\]":\x00-\x1f\x7f]+$/.test(
       out,
     ),
-    "Ungültige E-Mail-Adresse",
+    "Invalid email address",
   );
   return out;
 };

@@ -144,11 +144,11 @@ test("actual HTTP couple flows and privacy", async (t) => {
   );
   assert.equal((await a.request("/api/profile", { name: "   " })).status, 400);
   assert.equal(
-    (await a.request("/api/profile", { name: " A Neu " })).status,
+    (await a.request("/api/profile", { name: " A Updated " })).status,
     200,
   );
-  assert.equal((await a.dashboard()).me.name, "A Neu");
-  assert.equal((await b.dashboard()).pair.partner.name, "A Neu");
+  assert.equal((await a.dashboard()).me.name, "A Updated");
+  assert.equal((await b.dashboard()).pair.partner.name, "A Updated");
   for (const [shared, minutes] of [
     [true, 30],
     [false, 20],
@@ -375,7 +375,7 @@ test("actual HTTP couple flows and privacy", async (t) => {
   const { id: workoutId, kind, minutes, shared } = partner.workouts[0];
   const workoutPath = "/api/workouts/" + workoutId;
   const edit = {
-    kind: "Radfahren",
+    kind: "Cycling",
     minutes: 45,
     date,
     expected: { kind, minutes, date, shared },
@@ -394,7 +394,7 @@ test("actual HTTP couple flows and privacy", async (t) => {
   const updatedPartner = await b.dashboard();
   assert.equal(updatedPartner.workouts.length, 1);
   assert.equal(updatedPartner.workouts[0].id, workoutId);
-  assert.equal(updatedPartner.workouts[0].kind, "Radfahren");
+  assert.equal(updatedPartner.workouts[0].kind, "Cycling");
   assert.equal(updatedPartner.workouts[0].shared, true);
   assert.equal(updatedPartner.activityTotals[0].minutes, 45);
   assert.equal(updatedPartner.pair.journey.totalMinutes, 45);
@@ -406,7 +406,7 @@ test("actual HTTP couple flows and privacy", async (t) => {
   const privateWorkout = editedOwn.workouts.find((w) => !w.shared);
   const privatePath = "/api/workouts/" + privateWorkout.id;
   const privateEdit = {
-    kind: "Laufen",
+    kind: "Running",
     minutes: 25,
     date,
     expected: {
@@ -597,7 +597,7 @@ test("actual HTTP couple flows and privacy", async (t) => {
   assert.equal(signals[0].ownerId, da.me.id);
   assert.equal(signals[0].text, "High Five! 🙌");
   assert.equal(
-    (await b.request("/api/encouragements", { text: "Du schaffst das." }))
+    (await b.request("/api/encouragements", { text: "You've got this." }))
       .status,
     200,
   );
@@ -913,8 +913,12 @@ test("production opt-in admission sets Secure cookies; QA route is absent", asyn
   const page = await fetch(base + "/");
   assert.equal(page.status, 200);
   assert.equal(page.headers.get("x-frame-options"), "DENY");
-  assert.match(await page.text(), /ZWEI · Gemeinsam fit/);
+  const html = await page.text();
+  assert.match(html, /ZWEI · Fit together/);
+  assert.match(html, /<html lang="en">/);
   const manifest = await fetch(base + "/manifest.webmanifest");
   assert.equal(manifest.status, 200);
-  assert.equal((await manifest.json()).display, "standalone");
+  const manifestData = await manifest.json();
+  assert.equal(manifestData.display, "standalone");
+  assert.equal(manifestData.lang, "en");
 });

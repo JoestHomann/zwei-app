@@ -21,19 +21,19 @@ export function accountMessage(origin, delivery) {
   if (purpose === "password-changed")
     return {
       to,
-      subject: "ZWEI · Dein Passwort wurde geändert",
-      text: "Das Passwort deines ZWEI-Kontos wurde geändert. Alle bisherigen Sitzungen wurden beendet. Falls du die Änderung nicht veranlasst hast, fordere auf der ZWEI-Anmeldeseite einen neuen Wiederherstellungslink an.",
+      subject: "ZWEI · Your password has changed",
+      text: "Your ZWEI account password has been changed. All previous sessions have ended. If you did not make this change, request a new recovery link from the ZWEI sign-in page.",
     };
   const verify = purpose === "verify";
   const link = `${origin}/#${verify ? "verify" : "reset"}=${token}`;
   return {
     to,
     subject: verify
-      ? "ZWEI · Bestätige deine E-Mail-Adresse"
-      : "ZWEI · Passwort zurücksetzen",
+      ? "ZWEI · Verify your email address"
+      : "ZWEI · Reset your password",
     text: verify
-      ? `Bestätige deine E-Mail-Adresse für ZWEI mit deinem bisherigen Passwort. Der Link ist 24 Stunden gültig.\n\n${link}\n\nFalls du kein Konto angelegt oder keinen Link angefordert hast, kannst du diese E-Mail ignorieren.`
-      : `Mit diesem Link kannst du ein neues Passwort für ZWEI vergeben. Er ist 30 Minuten gültig.\n\n${link}\n\nFalls du die Anfrage nicht gestellt hast, ignoriere diese E-Mail. Dein Konto bleibt unverändert.`,
+      ? `Verify your email address for ZWEI using your existing password. The link is valid for 24 hours.\n\n${link}\n\nIf you did not create an account or request this link, you can ignore this email.`
+      : `Use this link to set a new password for ZWEI. It is valid for 30 minutes.\n\n${link}\n\nIf you did not request this, you can ignore this email. Your account will remain unchanged.`,
     link,
   };
 }

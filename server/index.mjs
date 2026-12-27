@@ -29,21 +29,21 @@ const fail = (status, message) => {
 };
 async function readJson(req) {
   if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] ?? ""))
-    fail(415, "JSON erwartet");
+    fail(415, "Expected JSON");
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 16384) fail(413, "Anfrage zu groß");
+    if (size > 16384) fail(413, "Request too large");
     chunks.push(chunk);
   }
   try {
     const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     if (!body || typeof body !== "object" || Array.isArray(body))
-      fail(400, "JSON-Objekt erwartet");
+      fail(400, "Expected a JSON object");
     return body;
   } catch {
-    fail(400, "Ungültiges JSON");
+    fail(400, "Invalid JSON");
   }
 }
 function sessionToken(req) {
@@ -115,10 +115,9 @@ export function createApp({
     for (const [key, value] of authRate)
       if (value.reset < t) authRate.delete(key);
     const record = authRate.get(ip) ?? { n: 0, reset: t + 60000 };
-    if (record.n >= 20)
-      fail(429, "Zu viele Anfragen. Bitte später erneut versuchen.");
+    if (record.n >= 20) fail(429, "Too many requests. Please try again later.");
     if (authRate.size >= 10000 && !authRate.has(ip))
-      fail(503, "Bitte später erneut versuchen");
+      fail(503, "Please try again later");
     record.n++;
     authRate.set(ip, record);
   };
@@ -140,11 +139,10 @@ export function createApp({
       const verb = req.method;
       if (path.startsWith("/api/")) {
         if (!["GET", "POST", "DELETE"].includes(verb))
-          fail(405, "Methode nicht unterstützt");
+          fail(405, "Method not supported");
         if (verb !== "GET") {
           const allowed = origin ?? "http://" + req.headers.host;
-          if (req.headers.origin !== allowed)
-            fail(403, "Herkunft nicht erlaubt");
+          if (req.headers.origin !== allowed) fail(403, "Origin not allowed");
         }
         if (path === "/api/health" && verb === "GET")
           return json(res, 200, {
@@ -219,7 +217,7 @@ export function createApp({
         }
         const uid = store.authenticate(token);
         if (req.headers["x-zwei-actor"] && req.headers["x-zwei-actor"] !== uid)
-          fail(409, "Konto geändert. Bitte neu anmelden.");
+          fail(409, "Account changed. Please sign in again.");
         if (path === "/api/dashboard" && verb === "GET")
           return json(res, 200, store.dashboard(uid));
         if (path === "/api/export" && verb === "GET") {
@@ -249,16 +247,15 @@ export function createApp({
           if (path === "/api/account/delete") setSession(res, null, production);
           return json(res, 200, result);
         }
-        fail(404, "Endpunkt nicht gefunden");
+        fail(404, "Endpoint not found");
       }
-      if (verb !== "GET" && verb !== "HEAD")
-        fail(405, "Methode nicht unterstützt");
+      if (verb !== "GET" && verb !== "HEAD") fail(405, "Method not supported");
       const target = resolve(root, "." + (path === "/" ? "/index.html" : path));
-      if (!target.startsWith(root + sep)) fail(404, "Nicht gefunden");
+      if (!target.startsWith(root + sep)) fail(404, "Not found");
       const mime = types[extname(target)];
-      if (!mime) fail(404, "Nicht gefunden");
+      if (!mime) fail(404, "Not found");
       const info = await stat(target).catch(() => null);
-      if (!info?.isFile()) fail(404, "Nicht gefunden");
+      if (!info?.isFile()) fail(404, "Not found");
       res.writeHead(200, {
         "Content-Type": mime,
         "Cache-Control": "no-cache",
@@ -272,7 +269,7 @@ export function createApp({
         console.error("Request failed", e?.code ?? e?.name);
       }
       json(res, e instanceof HttpError ? e.status : 500, {
-        error: e instanceof HttpError ? e.message : "Interner Serverfehler",
+        error: e instanceof HttpError ? e.message : "Internal server error",
       });
     }
   });
