@@ -8,6 +8,7 @@ import {
   chmodSync,
 } from "node:fs";
 import { dirname, resolve, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export function verify(filename) {
   if (!existsSync(filename) || !lstatSync(filename).isFile())
@@ -77,7 +78,7 @@ export async function makeBackup(source, target) {
 
 if (
   process.argv[1] &&
-  resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   const [operation, source, target] = process.argv.slice(2);
   try {

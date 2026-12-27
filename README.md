@@ -16,7 +16,11 @@ Open **http://127.0.0.1:4173/__qa-mobile.html**. On Windows PowerShell, use `npm
 
 ## iPhone and Android
 
-ZWEI is an installable Progressive Web App with persistent server-side storage. Open the app in Safari or Chrome on your shared HTTPS host and add it to the home screen. Two independent accounts synchronize explicitly shared content through the same backend server. Connecting from two different cities requires a reachable server.
+ZWEI is an installable Progressive Web App with persistent server-side storage. On an iPhone, open the shared HTTPS address in Safari, choose Share → Add to Home Screen, enable Open as Web App if offered, and tap Add. Launch from the ZWEI icon and sign in to your own verified account. Both partners install from the same web address. No App Store submission is required. See the [installation and two-phone test guide](docs/DEPLOYMENT.md#install-on-a-smartphone).
+
+## Production deployment
+
+The Docker Compose configuration provides the Node application, a persistent private SQLite volume, a Caddy HTTPS reverse proxy and health checks. Copy `deploy/production.env.example` to `.env.production` on a Linux host and configure your real DNS name, SMTP service and private registration code. Follow the [deployment guide](docs/DEPLOYMENT.md#recommended-deployment-with-docker-and-caddy) for startup, verification, backups and updates. Hosting and DNS are yet to be provisioned.
 
 ## Interface design
 
@@ -54,8 +58,9 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 | `ZWEI_SMTP_PORT` | `587` with mandatory STARTTLS, or `465` with TLS from the start |
 | `ZWEI_SMTP_USER`, `ZWEI_SMTP_PASSWORD` | SMTP credentials from a private secret store |
 | `ZWEI_MAIL_FROM` | Single sender address authorized by the email service |
+| `ZWEI_TRUST_PROXY` | Optional, set to `1` only behind a trusted reverse proxy that overwrites `X-Zwei-Client-IP` and keeps the Node port private. The supplied Compose configuration handles this. |
 
-The public origin must use TLS. Keep the internal Node port private and accessible only to the reverse proxy or host. Hosting, accounts, and DNS records have yet to be provisioned. See [Deployment](docs/DEPLOYMENT.md).
+The public origin must use TLS. Keep the internal Node port private and accessible only to the reverse proxy or host. Production requires an explicit persistent database path and configured SMTP delivery. See [Deployment](docs/DEPLOYMENT.md).
 
 ## Project structure
 

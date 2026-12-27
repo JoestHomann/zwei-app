@@ -14,7 +14,54 @@ Open http://127.0.0.1:4173/__qa-mobile.html (or the configured port). The synthe
 
 ## Connect from different cities
 
-Both partners need access to the same server. Use a private host with a stable HTTPS domain, controlled account registration, and a private persistent data directory. Keep port 3000 private and use HTTPS for health data. A TLS reverse proxy should forward the public HTTPS origin to the local Node process. Example for an existing private Linux host (use your own domain and replace the placeholders):
+Both partners need access to the same server. ZWEI is a Progressive Web App (PWA) served from a stable HTTPS address. A small Linux VPS with Docker and Docker Compose is sufficient for the two-person private beta. An existing Linux server is also suitable if it is continuously reachable. The deployment requires a public DNS name pointed at the server, persistent storage, outbound SMTP access, and an authenticated email service with a verified sender.
+
+## Recommended deployment with Docker and Caddy
+
+The repository includes `Dockerfile`, `compose.yaml` and `deploy/Caddyfile`. The app runs as an unprivileged user with a read-only container filesystem and a writable SQLite volume. Caddy is the only internet-facing service and obtains and renews publicly trusted TLS certificates. Its certificate storage and the app's database persist across container replacement. Follow the [Caddy HTTPS requirements](https://caddyserver.com/docs/automatic-https) and [Docker volume documentation](https://docs.docker.com/engine/storage/volumes/).
+
+1. Prepare a Linux host with Docker Engine and the Compose plugin. Configure a DNS A record for the host name (and an AAAA record only if IPv6 is working). Allow inbound TCP ports 80 and 443 and optionally UDP 443 for HTTP/3. Keep the application port 3000 private. Allow the host to reach your SMTP provider on its configured TLS port.
+2. Clone this private repository on the host using an authorized GitHub connection. Check out `main` and prepare a private environment file from the template.
+
+   ```sh
+   git switch main
+   git pull --ff-only origin main
+   umask 077
+   cp deploy/production.env.example .env.production
+   chmod 600 .env.production
+   openssl rand -hex 24
+   ```
+
+   Fill in `.env.production` on the host with your real domain, the generated registration access code, and SMTP settings. Keep the code and credentials private. Set `ZWEI_DOMAIN` to the host name only, without `https://`, a path or a trailing slash. The Compose stack derives `ZWEI_ORIGIN` from this name. The `.env.production` file is ignored by Git and excluded from the build context.
+
+3. Validate the configuration and start the services.
+
+   ```sh
+   docker compose --env-file .env.production config --quiet
+   docker compose --env-file .env.production up -d --build --wait
+   docker compose --env-file .env.production ps
+   docker compose --env-file .env.production exec -T app node scripts/verify-deployment.mjs --internal
+   docker compose --env-file .env.production exec -T app node scripts/verify-smtp.mjs
+   ```
+
+   The internal check verifies the app shell, installable manifest, icons, production headers and protected endpoints. The SMTP check verifies the connection and authentication without sending an email. On your development machine, verify the public TLS endpoint after DNS and certificate issuance, using the real address.
+
+   ```sh
+   npm run deploy:verify -- https://zwei.example.net
+   ```
+
+   This check requires a valid TLS certificate. If the endpoint is unavailable, inspect the service status and Caddy logs with `docker compose --env-file .env.production logs --tail=100 app caddy`. The application health endpoint is `/api/health`. Keep the app container private so Caddy's overwritten `X-Zwei-Client-IP` header can be trusted for per-client authentication rate limiting.
+
+4. Open the public HTTPS app on each phone. Register two independent accounts using the private registration code, verify both email addresses and sign in. Send a partner invitation from Profile and enter it on the other phone. Check that shared minutes appear on both phones and private entries remain private.
+5. After creating and verifying the two accounts, make `ZWEI_REGISTRATION_CODE` blank in `.env.production` and apply the configuration with `docker compose --env-file .env.production up -d --wait`. Re-run the public verification command, which should report that registration is closed. Keep SMTP configured for recovery.
+
+### Updates
+
+Create and verify a database backup before pulling a newer release. Then run `git pull --ff-only origin main` and `docker compose --env-file .env.production up -d --build --wait` from the deployment directory. Re-run both deployment checks. Close and reopen the home-screen app on each phone to allow an updated service worker to activate. The named volumes retain accounts, data and Caddy certificates. Do not remove the deployment volumes during normal updates or shutdown.
+
+## Alternative direct Node deployment
+
+For an existing Linux host with its own process manager and TLS reverse proxy, use the same production environment settings. Bind Node to loopback and configure the persistent database path. Example with placeholders:
 
 ```sh
 export NODE_ENV=production
@@ -33,7 +80,7 @@ npm ci --omit=dev
 npm start
 ```
 
-Example Caddy configuration (live testing pending):
+Example Caddy configuration for a directly managed Node process:
 
 ```caddyfile
 zwei.example.net {
@@ -41,7 +88,7 @@ zwei.example.net {
 }
 ```
 
-After creating and confirming your two accounts, remove `ZWEI_REGISTRATION_CODE` and restart the server to close registration. Keep SMTP configured for email verification and password recovery. See the README and API contract for further settings. Use a single process per database file. Public deployment and a hosting subscription have yet to be provisioned.
+Use a persistent service manager so the application restarts after outages and host reboots. After confirming the two accounts, remove `ZWEI_REGISTRATION_CODE` and restart the server to close registration. Keep SMTP configured for email verification and password recovery. Use a single process per database file. For a managed container host, configure its persistent disk at `/data`, run the same Dockerfile, and set `ZWEI_ORIGIN` to the exact HTTPS URL assigned to the app. A trusted-proxy rate-limit setting is opt-in and should only be enabled when the proxy overwrites the dedicated client IP header and the Node port is private.
 
 ## Email delivery and existing accounts
 
@@ -52,15 +99,41 @@ After creating and confirming your two accounts, remove `ZWEI_REGISTRATION_CODE`
 
 ## Install on a smartphone
 
-- iPhone: open the HTTPS URL in Safari, tap Share → Add to Home Screen, and then launch from the icon.
+- iPhone: open the same HTTPS URL in Safari on both iPhones. Tap Share (in the Page Menu on some Safari versions), then Add to Home Screen. If necessary, find it under Edit Actions. Enable Open as Web App if offered, then tap Add. Launch ZWEI from the new home-screen icon. No Apple Developer account or App Store submission is required. See [Apple's iPhone installation guide](https://support.apple.com/en-us/guide/iphone/iphea86e5236/ios).
 - Android: open the HTTPS URL in Chrome, then Menu → Install app or Add to Home Screen.
-- Sign in with independent accounts, generate an invitation code in Profile, and share it manually with your partner.
+- Use separate verified accounts. Email verification and recovery links may open in Safari instead of the installed app; after completing the link, return to the ZWEI icon and sign in there. Select Keep me signed in on this device only on your personal phone to resume the verified session after closing the app. Browser storage clearing, cookie expiration and password recovery require a new sign-in.
+- Generate the partner invitation code in Profile and share it manually with the other account. Both phones use the same server address, even on different Wi-Fi or mobile networks.
 
-Home-screen installation is a PWA installation. Separate physical-device acceptance testing is needed, especially for mobile Safari inputs, secure sessions, home-screen behavior, keyboard, safe areas, network outages, and local time.
+### Two-phone acceptance test
+
+Run the smoke test with synthetic data before entering actual personal information. On two physical iPhones:
+
+1. Install ZWEI and verify each email. Check the icon, app name, standalone layout, portrait and landscape safe areas, and keyboard when editing forms.
+2. Sign in with independent accounts, enable remembered sign-in on your own devices, close the web apps and relaunch from the icons. Verify that sign-out and a password reset require a new sign-in.
+3. Connect the pair and use two different networks. Share a workout and routine, refresh the other phone, and verify shared totals. Add a private workout, weight and nutrition calculation; confirm they are private. Test unsharing and changing a workout date.
+4. Switch to airplane mode. Private information should be hidden when the connection is lost. Reconnect and verify loading the authenticated view again. Check larger text and contrast and make sure all navigation and inputs remain usable.
+5. Verify real SMTP delivery and recovery, restore a backup into an isolated test instance, and close registration before the private beta begins.
+
+Physical iPhone acceptance testing and a public deployment with real SMTP credentials remain pending until a host and domain are selected.
 
 ## Backups
 
 Keep the database directory on regularly backed up, encrypted storage accessible only to the server user. Create the target directory securely beforehand. Use the supplied backup command to create a consistent, separate SQLite snapshot with no overwrite:
+
+For the Docker deployment, create a snapshot inside the private data volume and copy it to a protected host directory. Copy an encrypted backup off the server as well.
+
+```sh
+umask 077
+backup_name="zwei-$(date -u +%Y%m%dT%H%M%SZ).sqlite"
+mkdir -p "$HOME/zwei-backups"
+chmod 700 "$HOME/zwei-backups"
+docker compose --env-file .env.production exec -T app node scripts/backup.mjs backup /data/zwei.sqlite "/data/$backup_name"
+docker compose --env-file .env.production exec -T app node scripts/backup.mjs verify "/data/$backup_name"
+docker compose --env-file .env.production cp "app:/data/$backup_name" "$HOME/zwei-backups/$backup_name"
+chmod 600 "$HOME/zwei-backups/$backup_name"
+```
+
+For a direct Node deployment, use the following commands:
 
 ```sh
 npm run backup -- backup /path/to/live.sqlite /private/backup-2026-12-27.sqlite

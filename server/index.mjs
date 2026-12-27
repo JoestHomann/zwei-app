@@ -3,6 +3,7 @@ import { readFile, mkdir, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { resolve, extname, sep, dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { isIP } from "node:net";
 import { openStore, HttpError } from "./store.mjs";
 import { searchProducts } from "./nutrition.mjs";
 import {
@@ -79,6 +80,7 @@ export function createApp({
   mailOrigin = origin,
   sendMail,
   registrationCode,
+  trustProxy = false,
   webRoot = webDefault,
 }) {
   if (
@@ -162,7 +164,12 @@ export function createApp({
             "/api/reset-password",
           ].includes(path)
         ) {
-          limitAuth(req.socket.remoteAddress ?? "unknown");
+          const forwarded = req.headers["x-zwei-client-ip"];
+          limitAuth(
+            trustProxy && typeof forwarded === "string" && isIP(forwarded)
+              ? forwarded
+              : (req.socket.remoteAddress ?? "unknown"),
+          );
           const body = await readJson(req);
           const startedAt = performance.now();
           let delivery = null;
@@ -260,6 +267,7 @@ export function createApp({
         fail(404, "Endpoint not found");
       }
       if (verb !== "GET" && verb !== "HEAD") fail(405, "Method not supported");
+      if (production && path.endsWith(".test.mjs")) fail(404, "Not found");
       const target = resolve(root, "." + (path === "/" ? "/index.html" : path));
       if (!target.startsWith(root + sep)) fail(404, "Not found");
       const mime = types[extname(target)];
@@ -293,17 +301,28 @@ if (
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   const production = process.env.NODE_ENV === "production";
+  if (production && !process.env.ZWEI_DB)
+    throw new Error("Production requires an explicit persistent ZWEI_DB path");
+  const port = Number(process.env.PORT ?? 3000);
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    throw new Error("PORT must be an integer from 1 to 65535");
+  process.umask(0o077);
   const dbPath = resolve(process.env.ZWEI_DB ?? "data/zwei.sqlite");
   await mkdir(dirname(dbPath), { recursive: true, mode: 0o700 });
-  process.umask(0o077);
   const server = createApp({
     dbPath,
     production,
     origin: process.env.ZWEI_ORIGIN,
     sendMail: createSmtpMailer(process.env),
     registrationCode: process.env.ZWEI_REGISTRATION_CODE,
+    trustProxy: process.env.ZWEI_TRUST_PROXY === "1",
   });
-  const port = Number(process.env.PORT ?? 3000);
+  const shutdown = () => {
+    server.close();
+    setTimeout(() => process.exit(1), 15000).unref();
+  };
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
   server.listen(port, process.env.HOST ?? "127.0.0.1", () =>
     console.log("ZWEI listening on port", server.address().port),
   );

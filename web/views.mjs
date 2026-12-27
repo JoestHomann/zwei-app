@@ -72,6 +72,8 @@ const dayCount = (iso) => {
       86400000,
   );
 };
+const phoneInstallHelp = () =>
+  `<p class="subtext">Use the same secure HTTPS address on both phones.</p><ol class="install-steps"><li>Open ZWEI in Safari on your iPhone.</li><li>Tap Share, then Add to Home Screen.</li><li>Enable Open as Web App if offered, then tap Add.</li><li>Open the ZWEI icon and sign in to your own verified account.</li></ol><p class="note">Select Keep me signed in on your personal phone if you want to resume your session. On Android, open Chrome and choose Install app from the browser menu.</p>`;
 export function auth(mode, locked = false) {
   const back = button("Back to sign-in", "login-mode", "secondary full");
   if (mode === "check-email")
@@ -171,7 +173,7 @@ export function auth(mode, locked = false) {
       )
     );
   const signup = mode === "signup";
-  return `<div class="auth-intro"><section class="card hero"><p class="eyebrow">Your shared journey</p><h1>Two cities.<br>One team.</h1><p class="subtext">Stay active together, support each other, and follow your own path. No comparisons or pressure.</p></section><div class="auth-options">${button("Sign in", "login-mode", signup ? "secondary" : "primary")}${button("Register", "signup-mode", signup ? "primary" : "secondary")}</div>${card(signup ? "Create your account" : "Welcome back", form(signup ? "register" : "login", (signup ? field("Your name", "name", "text", 'required maxlength="60" autocomplete="given-name"') : "") + field("Email", "email", "email", 'required autocomplete="email" maxlength="254"') + field("Password", "password", "password", `required minlength="${signup ? "12" : "1"}" maxlength="128" autocomplete="${signup ? "new-password" : "current-password"}"`) + (signup ? field("Access code (if required)", "code", "text", 'autocomplete="off"') : "") + submit(signup ? "Create account" : "Sign in")) + (signup ? '<p class="note">Verify your email address before signing in.</p>' : `<div class="actions">${button("Forgot your password?", "recover-mode", "secondary full")}</div>`) + `<p class="note">${locked ? "The previous view was locked. Please sign in again." : "Each person has their own account. Weight records stay private."}</p>`)}</div>`;
+  return `<div class="auth-intro"><section class="card hero"><p class="eyebrow">Your shared journey</p><h1>Two cities.<br>One team.</h1><p class="subtext">Stay active together, support each other, and follow your own path. No comparisons or pressure.</p></section><div class="auth-options">${button("Sign in", "login-mode", signup ? "secondary" : "primary")}${button("Register", "signup-mode", signup ? "primary" : "secondary")}</div>${card(signup ? "Create your account" : "Welcome back", form(signup ? "register" : "login", (signup ? field("Your name", "name", "text", 'required maxlength="60" autocomplete="given-name"') : "") + field("Email", "email", "email", 'required autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254"') + field("Password", "password", "password", `required minlength="${signup ? "12" : "1"}" maxlength="128" autocomplete="${signup ? "new-password" : "current-password"}"`) + (signup ? field("Access code (if required)", "code", "text", 'autocomplete="off" autocapitalize="none" spellcheck="false"') : '<label class="check"><input type="checkbox" name="remember"><span>Keep me signed in on this device<br><span class="field-hint">Only use this on your personal device.</span></span></label>') + submit(signup ? "Create account" : "Sign in")) + (signup ? '<p class="note">Verify your email address before signing in.</p>' : `<div class="actions">${button("Forgot your password?", "recover-mode", "secondary full")}</div>`) + `<p class="note">${locked ? "The previous view was locked. Please sign in again." : "Each person has their own account. Weight records stay private."}</p>`)}<details class="card install-help"><summary>Install ZWEI on your phone</summary>${phoneInstallHelp()}</details></div>`;
 }
 export function nav(active) {
   const tabs = [
@@ -914,9 +916,6 @@ export function profile(d, display = {}) {
             '<button type="submit" class="danger full">Permanently delete account</button>',
         ),
     ) +
-    card(
-      "ZWEI on your phone",
-      '<p class="subtext">Open ZWEI in your browser. On iOS: Share → Add to Home Screen. On Android: Browser menu → Install app. A reachable HTTPS server is required.</p>',
-    )
+    card("ZWEI on your phone", phoneInstallHelp())
   );
 }

@@ -35,6 +35,8 @@ test("all four screens render empty accounts safely and do not render unescaped 
 });
 test("account confirmation and recovery views provide the required forms and neutral email instructions", () => {
   assert.match(auth("login"), /data-action="recover-mode"/);
+  assert.match(auth("login"), /name="remember"/);
+  assert.match(auth("login"), /Open as Web App/);
   assert.match(auth("verify"), /data-form="verify-email"/);
   assert.match(auth("verify"), /autocomplete="current-password"/);
   assert.match(auth("recover"), /data-form="recover"/);

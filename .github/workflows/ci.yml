@@ -1,0 +1,56 @@
+name: Validate ZWEI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  production-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure isolated test deployment
+        run: |
+          umask 077
+          cat > .env.production <<'EOF'
+          ZWEI_DOMAIN=zwei.example.invalid
+          ZWEI_REGISTRATION_CODE=synthetic-ci-access-code
+          ZWEI_SMTP_HOST=smtp.example.invalid
+          ZWEI_SMTP_PORT=587
+          ZWEI_SMTP_USER=synthetic
+          ZWEI_SMTP_PASSWORD=synthetic
+          ZWEI_MAIL_FROM=zwei@example.invalid
+          EOF
+          docker compose --env-file .env.production --project-name zwei-ci config --quiet
+      - name: Validate HTTPS proxy configuration
+        run: docker compose --env-file .env.production --project-name zwei-ci run --rm --no-deps --entrypoint caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Build and start production app
+        run: |
+          docker compose --env-file .env.production --project-name zwei-ci up -d --build --wait app
+          docker compose --env-file .env.production --project-name zwei-ci exec -T app node scripts/verify-deployment.mjs --internal
+      - name: Verify database backup and container replacement
+        run: |
+          docker compose --env-file .env.production --project-name zwei-ci exec -T app node scripts/backup.mjs backup /data/zwei.sqlite /data/ci-smoke.sqlite
+          docker compose --env-file .env.production --project-name zwei-ci up -d --force-recreate --wait app
+          docker compose --env-file .env.production --project-name zwei-ci exec -T app node scripts/backup.mjs verify /data/ci-smoke.sqlite
+          docker compose --env-file .env.production --project-name zwei-ci exec -T app node scripts/verify-deployment.mjs --internal
+      - name: Remove isolated test deployment
+        if: always()
+        run: docker compose --env-file .env.production --project-name zwei-ci down --volumes --remove-orphans

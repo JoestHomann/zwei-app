@@ -33,6 +33,13 @@ Physical iPhone/Android installation, real mobile Safari, operation behind a pro
 - Individual and bulk routine privacy controls were verified in the mobile browser. Automated checks confirm that private completion records and the partner's sharing choices are retained.
 - Automated formatting, syntax and regression checks passed for these journeys.
 
+## Production and iPhone preparation checks
+
+- Production HTTP verification passes for the app shell, manifest, app icons, security headers, registration protection and authenticated dashboard restrictions. A development server fails the production verifier as expected. Tests cover trusted-proxy rate limiting and protect test-only routes from production access.
+- The mobile sign-in screen exposes the iPhone installation instructions at a 320 CSS pixel viewport without horizontal overflow. Remembered sign-in restored the authenticated view after reload and in a new browser tab. Signing out cleared both views. After stopping the local QA server, the service worker still loaded the public sign-in shell.
+- The installed app uses safe-area insets, standalone metadata and a device-local opt-in session binding. These browser tests use Chromium and disposable synthetic data. Physical iPhone Safari installation, a publicly trusted certificate on the actual host, and real SMTP delivery still require the two-phone acceptance test documented in Deployment.
+- The production dependency audit reported zero known vulnerabilities at the time of this check.
+
 ## Acceptance test from the release archive
 
 - Fresh extraction of a generated ZIP into a separate directory. CRC, SHA-256 manifest (all 39 files), and absence of database or secret content confirmed. `npm ci` installed one development dependency. `npm run check` confirmed formatting and syntax in 24 JavaScript files, with all 15 tests passing.
