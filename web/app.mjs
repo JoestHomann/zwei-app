@@ -1,6 +1,14 @@
 import { calendarEvent } from "./calendar.mjs";
+import { deliverFile, shareText } from "./share.mjs";
 import { request, ApiError } from "./api.mjs";
 import { createSessionBinding, deviceActorKey } from "./session.mjs";
+import {
+  applyDrafts,
+  captureDrafts,
+  isDirty,
+  reconcileDrafts,
+  submissionId,
+} from "./drafts.mjs";
 import {
   escape,
   highFiveText,
@@ -18,6 +26,7 @@ import {
 } from "./nutrition.mjs";
 import {
   auth,
+  connectionProblem,
   nav,
   today,
   activity,
@@ -81,6 +90,14 @@ const storedActor = sessionBinding.actor;
 const timers = new Map();
 const historyOptions = { filter: "all", editingId: null };
 let nutrition = newNutritionState();
+// In-memory state of a view hidden by a connection problem, bound to its account and pair.
+let suspended = null;
+let pendingSection = null;
+// Unknown until the server has answered; only affects the sign-up form.
+let registration = null;
+let pendingDrafts = [];
+let reconnectTimer = null;
+let reconnectDelay = 0;
 const clearView = () => {
   generation++;
   data = null;
@@ -89,9 +106,76 @@ const clearView = () => {
   historyOptions.filter = "all";
   historyOptions.editingId = null;
   nutrition = newNutritionState();
+  suspended = null;
+  pendingDrafts = [];
 };
+const currentDrafts = () => {
+  const captured = captureDrafts(main);
+  const keys = new Set(captured.map((draft) => draft.key));
+  return [...captured, ...pendingDrafts.filter((x) => !keys.has(x.key))];
+};
+// Hides private data while the connection is unconfirmed without losing unsaved input.
+function suspend({ keepDrafts = true } = {}) {
+  const kept = data
+    ? {
+        actorId: data.me.id,
+        pairId: data.pair?.id ?? null,
+        drafts: keepDrafts ? currentDrafts() : [],
+        timers: new Map(timers),
+        history: { ...historyOptions },
+        nutrition,
+        invite,
+      }
+    : suspended;
+  clearView();
+  suspended = kept;
+  recovery = true;
+  render();
+  window.scrollTo(0, 0);
+  scheduleReconnect();
+}
+// Restores a suspended view for the same account and pair. Returns the message to show.
+function resume(next) {
+  const kept = suspended;
+  suspended = null;
+  if (
+    !kept ||
+    kept.actorId !== next.me.id ||
+    kept.pairId !== (next.pair?.id ?? null)
+  )
+    return "";
+  for (const [id, timer] of kept.timers) timers.set(id, timer);
+  Object.assign(historyOptions, kept.history);
+  nutrition = kept.nutrition;
+  invite = kept.invite;
+  return restoreDrafts(kept.drafts, next);
+}
+function restoreDrafts(drafts, next) {
+  const { saved, unsaved } = reconcileDrafts(drafts, next);
+  pendingDrafts = unsaved;
+  if (unsaved.length) return "Your unsaved entry is still here.";
+  return saved.length ? "Your last entry was already saved." : "";
+}
+// Reading the dashboard is safe to repeat. Changes are only ever sent by the user.
+function scheduleReconnect() {
+  clearTimeout(reconnectTimer);
+  reconnectDelay = Math.min(60000, reconnectDelay ? reconnectDelay * 2 : 3000);
+  reconnectTimer = setTimeout(() => {
+    if (!recovery || locked || !storedActor()) return;
+    if (document.hidden || navigator.onLine === false || busy)
+      return scheduleReconnect();
+    refresh({ quiet: true });
+  }, reconnectDelay);
+}
+let noticeTimer = null;
 function notice(message, error = false, reload = false) {
-  noticeMessage.textContent = message;
+  clearTimeout(noticeTimer);
+  // Confirmations disappear on their own. Errors and running work stay visible.
+  if (message && !error && !message.endsWith("…"))
+    noticeTimer = setTimeout(() => notice(""), 6000);
+  // Unchanged text is not announced again by screen readers.
+  if (noticeMessage.textContent !== message)
+    noticeMessage.textContent = message;
   noticeReload.hidden = !reload;
   noticeNode.classList.toggle("error", error);
   noticeNode.hidden = !message;
@@ -101,12 +185,14 @@ function render() {
   navNode.hidden = !data || locked || recovery;
   context.textContent = data?.pair ? "Your team" : "Fit together";
   if (recovery) {
-    main.innerHTML =
-      '<section class="card"><p class="eyebrow">Connection</p><h1>View unavailable</h1><p>Your private data will be shown again once the connection is confirmed. Unconfirmed changes are never retried automatically.</p><div class="actions"><button type="button" class="primary" data-action="refresh">Reload</button><button type="button" class="secondary" data-action="lock">Lock view</button></div></section>';
+    main.innerHTML = connectionProblem({
+      offline: navigator.onLine === false,
+      draftKept: Boolean(suspended?.drafts.length),
+    });
     return;
   }
   if (!data || locked) {
-    main.innerHTML = auth(mode, locked);
+    main.innerHTML = auth(mode, locked, registration);
     return;
   }
   main.innerHTML =
@@ -116,6 +202,13 @@ function render() {
         ? profile(data, displayPreferences)
         : view[tab](data, historyOptions);
   navNode.innerHTML = nav(tab);
+  pendingDrafts = applyDrafts(main, pendingDrafts);
+  const ingredientForm = main.querySelector(
+    '[data-form="nutrition-ingredient"]',
+  );
+  if (ingredientForm)
+    ingredientForm.querySelector("[data-nutrition-custom]").hidden =
+      ingredientForm.elements.ingredient.value !== "custom";
   main
     .querySelectorAll("[data-schedule-preview]")
     .forEach((el) => updateSchedulePreview(el.closest("form")));
@@ -235,13 +328,24 @@ async function load({
 } = {}) {
   const expected = explicit ? null : (data?.me.id ?? storedActor());
   const seq = generation;
-  const next = normalize(
-    await request("/dashboard", {
+  const readDashboard = () =>
+    request("/dashboard", {
       binding: expected
         ? { me: { id: expected }, pair: data?.pair }
         : undefined,
-    }),
-  );
+    });
+  let result;
+  try {
+    result = await readDashboard();
+  } catch (err) {
+    // iOS often drops the first request after the app returns from the background.
+    if (err.status !== 0 || navigator.onLine === false || seq !== generation)
+      throw err;
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    if (seq !== generation) return;
+    result = await readDashboard();
+  }
+  const next = normalize(result);
   if (seq !== generation) return;
   if (expected && expected !== next.me.id) {
     lock();
@@ -259,9 +363,13 @@ async function load({
     sessionBinding.signIn(next.me.id, remember);
     locked = false;
   }
+  const message = resume(next);
   if (next.pair || (invite && Date.parse(invite.expiresAt) <= Date.now()))
     invite = null;
-  if (data && data.pair?.id !== next.pair?.id) timers.clear();
+  if (data && data.pair?.id !== next.pair?.id) {
+    timers.clear();
+    pendingDrafts = [];
+  }
   for (const id of timers.keys())
     if (
       !next.dates.some(
@@ -273,45 +381,42 @@ async function load({
     )
       timers.delete(id);
   data = { ...next, ...(invite ? { invite } : {}) };
+  if (
+    !next.workouts.some(
+      (w) => w.id === historyOptions.editingId && w.ownerId === next.me.id,
+    )
+  )
+    historyOptions.editingId = null;
   recovery = false;
+  clearTimeout(reconnectTimer);
+  reconnectDelay = 0;
   if (renderView) render();
+  return message;
 }
-function fail(err) {
+function fail(err, { keepDrafts = true } = {}) {
   notice(err.message || "The request could not be completed.", true);
-  if (err.status === 401) {
-    lock();
-    return;
-  }
-  if (err.status === 409 || !err.status || err.status >= 500) {
-    clearView();
-    recovery = true;
-    render();
-  }
+  if (err.status === 401) lock();
+  else if (!err.status || err.status >= 500) suspend({ keepDrafts });
 }
-async function refresh() {
+async function refresh({ quiet = false } = {}) {
   if (busy || refreshInFlight || locked) return;
   refreshInFlight = true;
   try {
-    await load();
-    notice("");
+    notice((await load()) || "");
   } catch (err) {
     if (err.status === 401) {
       lock();
       notice("Your session has ended. Please sign in again.");
-    } else fail(err);
+    } else if (locked) notice(err.message, true);
+    else if (quiet) suspend();
+    else fail(err);
   } finally {
     refreshInFlight = false;
   }
 }
 async function mutate(
   path,
-  {
-    method = "POST",
-    body = {},
-    clear = false,
-    success = "Saved.",
-    onSuccess,
-  } = {},
+  { method = "POST", body = {}, success = "Saved.", onSuccess } = {},
 ) {
   if (!data || busy || locked || recovery) return;
   const binding = data;
@@ -324,13 +429,11 @@ async function mutate(
   controls.forEach((el) => {
     el.disabled = true;
   });
-  let keepDraft = false;
+  let saved = false;
+  let keepForms = false;
   try {
-    if (clear) {
-      clearView();
-      render();
-    }
     const result = await request(path, { method, body, binding });
+    saved = true;
     if (path === "/pair/invite")
       invite = result.invite ?? {
         code: result.code,
@@ -345,24 +448,62 @@ async function mutate(
     onSuccess?.();
     notice(success);
   } catch (err) {
-    fail(err);
-    if (!data && !locked && !recovery) {
-      recovery = true;
-      render();
+    if (saved && !locked && err.status !== 401) {
+      suspend({ keepDrafts: false });
+      notice(`${success} The updated view could not be loaded yet.`, true);
+    } else if (err.status === 409 && !locked) await showLatest(err);
+    else {
+      fail(err);
+      keepForms = Boolean(
+        data && controls.length && main.contains(controls[0]),
+      );
     }
-    keepDraft = Boolean(
-      data &&
-        !locked &&
-        !recovery &&
-        !clear &&
-        controls.length &&
-        main.contains(controls[0]),
-    );
   } finally {
     busy = false;
-    if (keepDraft) controls.forEach((el) => (el.disabled = false));
+    if (keepForms) controls.forEach((el) => (el.disabled = false));
     else render();
   }
+}
+// A conflict means the displayed state is outdated: load the latest and keep the input.
+async function showLatest(conflict) {
+  const drafts = currentDrafts();
+  const pairId = data.pair?.id;
+  try {
+    await load({ renderView: false });
+    const message = data.pair?.id === pairId ? restoreDrafts(drafts, data) : "";
+    notice(
+      `${conflict.message} ${pendingDrafts.length ? "" : message}`.trim(),
+      true,
+    );
+  } catch (err) {
+    fail(err);
+  }
+}
+async function loadRegistration() {
+  try {
+    const status = await request("/health");
+    registration = {
+      open: status.registrationEnabled === true,
+      codeRequired: status.registrationCodeRequired === true,
+    };
+  } catch {
+    return;
+  }
+  if (mode !== "signup" || busy || (data && !locked)) return;
+  const typed = captureDrafts(main);
+  const passwords = main.querySelector('input[type="password"]')?.value;
+  if (passwords) return;
+  const focused = document.activeElement?.name;
+  render();
+  applyDrafts(main, typed);
+  if (focused) main.querySelector(`[name="${focused}"]`)?.focus();
+}
+function showSection(id) {
+  const section = Array.from(main.querySelectorAll("[data-section]")).find(
+    (el) => el.dataset.section === id,
+  );
+  section?.focus({ preventScroll: true });
+  section?.scrollIntoView({ block: "start" });
 }
 const fields = (el) => Object.fromEntries(new FormData(el));
 main.addEventListener("submit", async (event) => {
@@ -448,6 +589,8 @@ main.addEventListener("submit", async (event) => {
     )
   ) {
     busy = true;
+    const typed = captureDrafts(main);
+    let failed = false;
     notice("Working…");
     el.querySelectorAll("button,input").forEach((x) => {
       x.disabled = true;
@@ -484,6 +627,7 @@ main.addEventListener("submit", async (event) => {
         } else mode = "check-email";
       }
     } catch (err) {
+      failed = true;
       if (err.status === 0) {
         notice(
           authToken
@@ -496,6 +640,10 @@ main.addEventListener("submit", async (event) => {
     } finally {
       busy = false;
       render();
+      if (failed) {
+        applyDrafts(main, typed);
+        main.querySelector('input[type="password"]')?.focus();
+      }
     }
     return;
   }
@@ -503,6 +651,7 @@ main.addEventListener("submit", async (event) => {
     case "workout":
       return mutate("/workouts", {
         body: {
+          id: submissionId(el),
           kind: v.kind,
           minutes: Number(v.minutes),
           date: v.date,
@@ -533,7 +682,7 @@ main.addEventListener("submit", async (event) => {
     }
     case "weight":
       return mutate("/weights", {
-        body: { kg: Number(v.kg), date: v.date },
+        body: { id: submissionId(el), kg: Number(v.kg), date: v.date },
         success: "Private weight entry saved.",
       });
     case "profile":
@@ -581,7 +730,6 @@ main.addEventListener("submit", async (event) => {
       )
         return mutate("/account/delete", {
           body: { password: v.password },
-          clear: true,
         });
       return;
     case "join":
@@ -623,7 +771,7 @@ main.addEventListener("submit", async (event) => {
       });
     case "encouragement":
       return mutate("/encouragements", {
-        body: { text: v.text },
+        body: { id: submissionId(el), text: v.text },
         success: "Encouragement sent.",
       });
     case "reschedule": {
@@ -649,6 +797,7 @@ main.addEventListener("submit", async (event) => {
         return notice("Please select a valid local date and time.", true);
       return mutate("/dates", {
         body: {
+          id: submissionId(el),
           title: v.title,
           date,
           minutes: Number(v.minutes),
@@ -658,7 +807,12 @@ main.addEventListener("submit", async (event) => {
     }
     case "meal":
       return mutate("/meals", {
-        body: { title: v.title, date: v.date, notes: v.notes },
+        body: {
+          id: submissionId(el),
+          title: v.title,
+          date: v.date,
+          notes: v.notes,
+        },
         success: "Cooking date proposed.",
       });
   }
@@ -668,12 +822,13 @@ main.addEventListener("click", async (event) => {
   if (!target || busy) return;
   const action = target.dataset.action,
     id = target.dataset.id;
+  if (action === "open-section") {
+    pendingSection = id;
+    location.hash = "#" + target.dataset.tab;
+    return;
+  }
   if (action === "jump-section") {
-    const section = Array.from(main.querySelectorAll("[data-section]")).find(
-      (el) => el.dataset.section === id,
-    );
-    section?.focus({ preventScroll: true });
-    section?.scrollIntoView({ block: "start" });
+    showSection(id);
     return;
   }
   if (action.startsWith("nutrition-") && data) {
@@ -699,6 +854,7 @@ main.addEventListener("click", async (event) => {
   }
   if (["login-mode", "signup-mode", "recover-mode"].includes(action)) {
     mode = action.split("-")[0];
+    if (mode === "signup") loadRegistration();
     authToken = null;
     notice("");
     render();
@@ -740,6 +896,11 @@ main.addEventListener("click", async (event) => {
         if (action === "show-setup") location.hash = "#today";
       },
     });
+  if (action === "set-minutes") {
+    const form = target.closest("form");
+    form.elements.minutes.value = id;
+    return;
+  }
   if (action === "use-device-time-zone") {
     const form = target.closest("form");
     form.elements.timeZone.value = deviceTimeZone();
@@ -835,13 +996,29 @@ main.addEventListener("click", async (event) => {
     )
   )
     return mutate("/pair/disconnect", {
-      clear: true,
       success: "Disconnected.",
     });
   if (action === "share-workout" || action === "unshare-workout")
     return mutate("/workouts/" + encodeURIComponent(id), {
       body: { shared: action === "share-workout" },
     });
+  if (action === "share-invite" || action === "copy-invite") {
+    if (!invite) return;
+    try {
+      if (action === "copy-invite") {
+        await navigator.clipboard.writeText(invite.code);
+        notice("Invitation code copied.");
+      } else {
+        const result = await shareText(
+          `Join me on ZWEI. Open ${location.origin}, sign in and enter this invitation code in Profile: ${invite.code}`,
+        );
+        notice(result === "shared" ? "Invitation shared." : "");
+      }
+    } catch {
+      notice("Select the code above and copy it manually.", true);
+    }
+    return;
+  }
   if (action === "invite")
     return mutate("/pair/invite", { success: "Invitation code created." });
   if (action === "delete-workout" && confirm("Delete this activity entry?"))
@@ -892,22 +1069,26 @@ main.addEventListener("click", async (event) => {
         Date.parse(current.date) <= Date.now()
       )
         throw new ApiError(
-          "The date has changed or is no longer available.",
+          "This date was changed. Check the latest details and try again.",
           409,
         );
-      const url = URL.createObjectURL(
-        new Blob([calendarEvent(current)], {
-          type: "text/calendar;charset=utf-8",
-        }),
+      const delivered = await deliverFile({
+        content: calendarEvent(current),
+        name: "ZWEI-workout-date.ics",
+        type: "text/calendar",
+      });
+      notice(
+        {
+          shared: "Calendar file shared.",
+          downloaded: "Calendar file downloaded.",
+          cancelled: "",
+        }[delivered],
       );
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "ZWEI-workout-date.ics";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-      notice("Calendar file downloaded.");
     } catch (err) {
-      fail(err);
+      if (err.status === 409 && data) {
+        await showLatest(err);
+        render();
+      } else fail(err);
     } finally {
       busy = false;
     }
@@ -952,17 +1133,16 @@ main.addEventListener("click", async (event) => {
         data.pair?.id !== source.pair?.id
       )
         throw new ApiError("Account context changed.", 409);
-      const url = URL.createObjectURL(
-        new Blob([JSON.stringify(result, null, 2)], {
-          type: "application/json",
-        }),
+      const delivered = await deliverFile({
+        content: JSON.stringify(result, null, 2),
+        name: "ZWEI-my-data.json",
+        type: "application/json",
+      });
+      notice(
+        delivered === "cancelled"
+          ? "Export cancelled."
+          : "Personal account data exported.",
       );
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "ZWEI-my-data.json";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-      notice("Personal account data exported.");
     } catch (err) {
       fail(err);
     } finally {
@@ -992,16 +1172,19 @@ document.querySelector(".skip").addEventListener("click", (event) => {
 window.addEventListener("hashchange", () => {
   if (openAccountLink()) return;
   historyOptions.editingId = null;
+  pendingDrafts = pendingDrafts.filter(
+    (draft) => !draft.key.startsWith("workout-edit"),
+  );
   render();
   main.focus({ preventScroll: true });
   window.scrollTo(0, 0);
+  if (pendingSection) showSection(pendingSection);
+  pendingSection = null;
 });
 window.addEventListener("offline", () => {
   if (data) {
-    clearView();
-    recovery = true;
     notice("Connection interrupted. Private view hidden.", true);
-    render();
+    suspend();
   }
 });
 window.addEventListener("online", () => {
@@ -1022,25 +1205,14 @@ function hasFormDraft() {
   return Boolean(
     historyOptions.editingId ||
       main.querySelector("input:focus,select:focus,textarea:focus") ||
-      Array.from(main.querySelectorAll("input,textarea,select")).some((el) =>
-        el.type === "checkbox"
-          ? el.checked !== el.defaultChecked
-          : el.tagName === "SELECT"
-            ? el.selectedIndex !==
-              Math.max(
-                0,
-                Array.from(el.options).findIndex((o) => o.defaultSelected),
-              )
-            : el.value !== el.defaultValue,
-      ),
+      Array.from(main.querySelectorAll("input,textarea,select")).some(isDirty),
   );
 }
 document.addEventListener("visibilitychange", () => {
   if (
     document.visibilityState === "visible" &&
-    data &&
     !busy &&
-    !hasFormDraft()
+    (data ? !hasFormDraft() : recovery && storedActor())
   )
     refresh();
 });

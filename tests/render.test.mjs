@@ -281,3 +281,103 @@ test("workout history filters and prefills only the account owner's editable ent
     /data-form="workout-edit"/,
   );
 });
+const team = {
+  ...d,
+  pair: { id: "p", partner: { id: "b", name: "Sam" }, connectedDays: [] },
+};
+const dayFromNow = (n) => {
+  const date = new Date();
+  date.setDate(date.getDate() + n);
+  return localDay(date);
+};
+test("registration reflects the server state instead of failing after submission", () => {
+  const closed = auth("signup", false, { open: false, codeRequired: false });
+  assert.match(closed, /Registration is closed/);
+  assert.doesNotMatch(closed, /data-form="register"/);
+  assert.match(
+    auth("signup", false, { open: true, codeRequired: true }),
+    /name="code"[^>]*required/,
+  );
+  assert.doesNotMatch(
+    auth("signup", false, { open: true, codeRequired: false }),
+    /name="code"/,
+  );
+  assert.match(auth("signup"), /Access code \(if required\)/);
+});
+test("Today shows both check-ins and keeps the current choice selected", () => {
+  const home = today({
+    ...team,
+    checkins: [
+      { ownerId: "a", mood: "together", date: localDay() },
+      { ownerId: "b", mood: "support", date: localDay() },
+    ],
+  });
+  assert.match(home, /<strong>Sam<\/strong>: I need some support today/);
+  assert.match(home, /<option value="together" selected>/);
+  assert.match(home, /Update check-in/);
+  const stale = today({
+    ...team,
+    checkins: [{ ownerId: "b", mood: "support", date: dayFromNow(-5) }],
+  });
+  assert.doesNotMatch(stale, /<strong>Sam<\/strong>: /);
+  assert.match(stale, /Share check-in/);
+});
+test("a partner's proposal can be answered from Today until it expires", () => {
+  const proposal = {
+    id: "date",
+    title: "Phone walk",
+    creatorId: "b",
+    minutes: 30,
+    date: new Date(Date.now() + 864e5).toISOString(),
+    status: "proposed",
+  };
+  assert.match(
+    today({ ...team, dates: [proposal] }),
+    /data-action="date-accept"/,
+  );
+  assert.doesNotMatch(
+    today({ ...team, dates: [{ ...proposal, creatorId: "a" }] }),
+    /data-action="date-accept"/,
+  );
+  const expired = {
+    ...proposal,
+    date: new Date(Date.now() - 864e5).toISOString(),
+  };
+  const plans = together({ ...team, dates: [expired] });
+  assert.match(plans, /Not confirmed/);
+  assert.match(plans, /Past dates \(1\)/);
+  assert.doesNotMatch(plans, /data-action="date-accept"/);
+});
+test("the reunion countdown distinguishes today and past dates", () => {
+  const countdown = (n) =>
+    today({ ...team, pair: { ...team.pair, reunionDate: dayFromNow(n) } });
+  assert.match(countdown(1), />1 <small>day</);
+  assert.match(countdown(0), /Today!/);
+  assert.match(countdown(-3), /Set the next reunion/);
+  assert.doesNotMatch(countdown(-3), /0 <small>days/);
+});
+test("cooking dates list upcoming plans before past ones", () => {
+  const meal = (title, date) => ({ id: title, creatorId: "a", title, date });
+  const plans = together({
+    ...team,
+    meals: [
+      meal("Later", dayFromNow(5)),
+      meal("Soon", dayFromNow(1)),
+      meal("Old", dayFromNow(-5)),
+    ],
+  });
+  assert.ok(plans.indexOf("Soon") < plans.indexOf("Later"));
+  assert.ok(plans.indexOf("Later") < plans.indexOf("Past cooking dates (1)"));
+  assert.ok(plans.indexOf("Past cooking dates (1)") < plans.indexOf("Old"));
+});
+test("a new activity starts with the most recently used type", () => {
+  const history = [
+    { ownerId: "b", kind: "Swimming", minutes: 5, date: dayFromNow(0) },
+    { ownerId: "a", kind: "Cycling", minutes: 5, date: dayFromNow(-1) },
+    { ownerId: "a", kind: "Running", minutes: 5, date: dayFromNow(-2) },
+  ];
+  assert.match(
+    today({ ...team, workouts: history }),
+    /<option selected>Cycling/,
+  );
+});

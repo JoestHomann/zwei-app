@@ -14,6 +14,12 @@ Accounts are enabled for sign-in after the email link is confirmed with the exis
 
 The remembered sign-in option stores only the opaque expected account identifier on the device. It is not a credential and cannot authenticate a user. A fresh standalone PWA view must obtain a dashboard from the server with the still-valid HttpOnly session cookie and a matching actor. Locking or signing out clears the matching remembered binding, while a stale tab cannot clear a newer account's binding. Private data is never cached by the service worker.
 
+## Connection loss and drafts
+
+When the server cannot be reached, the client removes private data from the page and keeps unsaved form input, running timers and the ingredient calculator in memory. They are bound to the account and pair, never include passwords, are never written to browser storage, and are discarded when the view is locked, the account or pair changes, or the app is closed. The client repeats only the dashboard request while reconnecting. Changes are sent again only when the user submits them.
+
+Each new entry carries a random submission identifier that becomes its row ID. After reconnecting, the client compares unsaved drafts with the dashboard to recognize entries that were stored before the response was lost, and the server rejects duplicates independently. This avoids a separate idempotency table and a schema migration. A conflict (409) reloads the latest state and keeps the user's input for review.
+
 ## Profile and planning preferences
 
 Account setup is optional and its completion state is stored with the account. A planning time zone remains private until its owner explicitly shares it with their current pair. The sharing reference is cleared on disconnect and never carries over to another pair. Workout dates retain their canonical UTC instant, with device and shared partner time zones applied only for display. Display preferences store two non-sensitive readability flags locally on the device. Private weight records are stored in integer grams, with a transactional migration of the legacy kilogram column and an unchanged kilogram API.

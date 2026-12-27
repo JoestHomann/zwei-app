@@ -39,14 +39,15 @@ async function readJson(req) {
     if (size > 16384) fail(413, "Request too large");
     chunks.push(chunk);
   }
+  let body;
   try {
-    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    if (!body || typeof body !== "object" || Array.isArray(body))
-      fail(400, "Expected a JSON object");
-    return body;
+    body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } catch {
     fail(400, "Invalid JSON");
   }
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    fail(400, "Expected a JSON object");
+  return body;
 }
 function sessionToken(req) {
   return (req.headers.cookie ?? "")

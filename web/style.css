@@ -511,15 +511,16 @@ summary {
   color: var(--green);
 }
 .code {
-  font-size: 1.8rem;
-  letter-spacing: 0.16em;
+  font-size: 1.5rem;
+  letter-spacing: 0.1em;
   font-weight: 850;
   background: var(--soft);
   border-radius: 14px;
   text-align: center;
   padding: 11px;
   font-variant-numeric: tabular-nums;
-  word-break: break-all;
+  overflow-wrap: normal;
+  text-wrap: balance;
 }
 .auth-intro {
   padding: 25px 20px 70px;
@@ -1049,6 +1050,51 @@ html:has(#notice:not([hidden])) {
 }
 .install-steps li + li {
   margin-top: 8px;
+}
+
+.quick-values {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: -6px;
+}
+.quick-values button {
+  padding-inline: 4px;
+}
+.routine-toggle {
+  justify-content: flex-start;
+}
+.setup-label {
+  flex: 1;
+  min-width: 0;
+}
+.setup-list button {
+  flex: none;
+}
+.card .form-heading {
+  margin: 24px 0 4px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.partner-mood {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.card h1 {
+  font-size: 1.9rem;
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+  margin: 0 0 12px;
+}
+.draft-kept {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--green);
+  font-size: 0.92rem;
 }
 
 /* In standalone mode the viewport extends under the iPhone system bars. */

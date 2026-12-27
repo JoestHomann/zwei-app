@@ -40,6 +40,11 @@ export const timeZone = (value) => {
     fail(400, "Choose a valid time zone.");
   }
 };
+// Client-generated identifier of one submission, reused when the same entry is retried.
+export const submissionId = (value) => {
+  validate(typeof value === "string" && /^[0-9a-f]{32}$/.test(value));
+  return value;
+};
 const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
 export function day(value) {
   validate(typeof value === "string" && dayPattern.test(value));

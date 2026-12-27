@@ -13,6 +13,7 @@ import {
   instant,
   planDay,
   timeZone,
+  submissionId,
 } from "./validation.mjs";
 import { sha, hashPassword, matching, now, id } from "./primitives.mjs";
 import { accounts } from "./accounts.mjs";
@@ -49,12 +50,37 @@ export function openStore(
   const ensureContext = (uid, actor, pairHeader) => {
     const pairId = getPair(uid);
     if (actor !== uid || pairHeader !== (pairId ?? "none"))
-      fail(409, "Account or pairing changed. Please reload.");
+      fail(409, "Account or pairing changed. Please try again.");
     return pairId;
   };
   const requirePair = (pairId) => {
     if (!pairId) fail(409, "Connect with a partner first");
     return pairId;
+  };
+  // Inserts one row per submission. A repeated identical submission, for example after
+  // a lost response, succeeds without creating a duplicate entry.
+  const createOnce = (table, requestedId, row, initial = {}) => {
+    const rowId = requestedId === undefined ? id() : submissionId(requestedId);
+    const existing =
+      requestedId === undefined
+        ? null
+        : one(`SELECT * FROM ${table} WHERE id=?`, rowId);
+    if (existing) {
+      if (Object.entries(row).some(([key, value]) => existing[key] !== value))
+        fail(409, "This entry was already saved with different details.");
+      return null;
+    }
+    const values = {
+      ...row,
+      ...(typeof initial === "function" ? initial() : initial),
+    };
+    const columns = Object.keys(values);
+    run(
+      `INSERT INTO ${table}(id,${columns.join(",")}) VALUES(?${",?".repeat(columns.length)})`,
+      rowId,
+      ...Object.values(values),
+    );
+    return rowId;
   };
   const user = (value) => {
     const row = one(
@@ -314,7 +340,10 @@ export function openStore(
             current.personalGoalMinutes !== b.expected.minutes ||
             current.personalGoalShared !== b.expected.shared
           )
-            fail(409, "Your personal goal has changed. Please reload.");
+            fail(
+              409,
+              "Your personal goal was changed elsewhere. Check the latest value and try again.",
+            );
         }
         const minutes = b.minutes == null ? null : number(b.minutes, 1, 10080);
         habitStore.setPersonalGoal(
@@ -354,15 +383,13 @@ export function openStore(
         });
       } else if (path === "/api/workouts" && verb === "POST") {
         validate(typeof b.shared === "boolean");
-        run(
-          "INSERT INTO workouts VALUES(?,?,?,?,?,?)",
-          id(),
-          uid,
-          b.shared ? requirePair(pairId) : null,
-          text(b.kind, 80),
-          number(b.minutes, 1, 1440),
-          activityDay(b.date),
-        );
+        createOnce("workouts", b.id, {
+          user_id: uid,
+          pair_id: b.shared ? requirePair(pairId) : null,
+          kind: text(b.kind, 80),
+          minutes: number(b.minutes, 1, 1440),
+          date: activityDay(b.date),
+        });
       } else if (path.startsWith("/api/workouts/") && verb === "POST") {
         const workoutId = path.split("/").at(-1);
         const current = one(
@@ -393,7 +420,10 @@ export function openStore(
             current.date !== b.expected.date ||
             Boolean(current.shared) !== b.expected.shared
           )
-            fail(409, "The activity has changed. Please reload.");
+            fail(
+              409,
+              "This activity was changed elsewhere. Check the latest details and try again.",
+            );
           run(
             "UPDATE workouts SET kind=?,minutes=?,date=? WHERE id=? AND user_id=?",
             text(b.kind, 80),
@@ -413,13 +443,11 @@ export function openStore(
         )
           fail(404, "Entry not found");
       } else if (path === "/api/weights" && verb === "POST") {
-        run(
-          "INSERT INTO weights VALUES(?,?,?,?)",
-          id(),
-          uid,
-          Math.round(number(b.kg, 20, 500, false) * 1000),
-          activityDay(b.date),
-        );
+        createOnce("weights", b.id, {
+          user_id: uid,
+          grams: Math.round(number(b.kg, 20, 500, false) * 1000),
+          date: activityDay(b.date),
+        });
       } else if (path.startsWith("/api/weights/") && verb === "DELETE") {
         if (
           !run(
@@ -439,43 +467,43 @@ export function openStore(
           day(b.date),
         );
       } else if (path === "/api/encouragements" && verb === "POST") {
-        const pid = requirePair(pairId);
-        const message = text(b.text, 280);
         const timestamp = Date.now();
-        const recent = one(
-          "SELECT COUNT(*) AS count,MAX(date) AS latest FROM encouragements WHERE pair_id=? AND user_id=? AND date>=?",
-          pid,
-          uid,
-          new Date(timestamp - 864e5).toISOString(),
-        );
-        if (recent.count >= 10)
-          fail(
-            429,
-            "You have sent several encouragements today. Please try again later.",
+        const row = {
+          pair_id: requirePair(pairId),
+          user_id: uid,
+          text: text(b.text, 280),
+        };
+        createOnce("encouragements", b.id, row, () => {
+          const recent = one(
+            "SELECT COUNT(*) AS count,MAX(date) AS latest FROM encouragements WHERE pair_id=? AND user_id=? AND date>=?",
+            row.pair_id,
+            uid,
+            new Date(timestamp - 864e5).toISOString(),
           );
-        if (recent.latest && Date.parse(recent.latest) > timestamp - 30000)
-          fail(
-            429,
-            "Please wait a moment before sending another encouragement.",
-          );
-        run(
-          "INSERT INTO encouragements VALUES(?,?,?,?,?)",
-          id(),
-          pid,
-          uid,
-          message,
-          new Date(timestamp).toISOString(),
-        );
+          if (recent.count >= 10)
+            fail(
+              429,
+              "You have sent several encouragements today. Please try again later.",
+            );
+          if (recent.latest && Date.parse(recent.latest) > timestamp - 30000)
+            fail(
+              429,
+              "Please wait a moment before sending another encouragement.",
+            );
+          return { date: new Date(timestamp).toISOString() };
+        });
       } else if (path === "/api/dates" && verb === "POST") {
-        run(
-          "INSERT INTO dates(id,pair_id,creator_id,title,date,minutes,status) VALUES(?,?,?,?,?,?,?)",
-          id(),
-          requirePair(pairId),
-          uid,
-          text(b.title, 100),
-          instant(b.date),
-          number(b.minutes, 1, 240),
-          "proposed",
+        createOnce(
+          "dates",
+          b.id,
+          {
+            pair_id: requirePair(pairId),
+            creator_id: uid,
+            title: text(b.title, 100),
+            date: instant(b.date),
+            minutes: number(b.minutes, 1, 240),
+          },
+          { status: "proposed" },
         );
       } else if (path.startsWith("/api/dates/") && verb === "POST") {
         const did = path.split("/").at(-1),
@@ -489,14 +517,17 @@ export function openStore(
           b.expectedDate !== d.date ||
           b.expectedRevision !== d.schedule_revision
         )
-          fail(409, "The date has changed. Please reload.");
+          fail(
+            409,
+            "This date was changed. Check the latest details and try again.",
+          );
         const completed = one(
           "SELECT count(*) AS n FROM participation WHERE date_id=? AND completed=1",
           did,
         ).n;
         if (b.action === "reschedule") {
           if (completed || !["proposed", "accepted"].includes(d.status))
-            fail(409, "Action unavailable");
+            fail(409, "This action is no longer available for this date.");
           const newDate = instant(b.date);
           const minutes = number(b.minutes, 1, 240);
           validate(
@@ -513,7 +544,12 @@ export function openStore(
           run("DELETE FROM participation WHERE date_id=?", did);
         } else if (b.action === "accept" || b.action === "decline") {
           if (d.creator_id === uid || d.status !== "proposed")
-            fail(409, "Action unavailable");
+            fail(409, "This action is no longer available for this date.");
+          if (
+            b.action === "accept" &&
+            Date.parse(d.date) + d.minutes * 60000 < Date.now()
+          )
+            fail(409, "This date has passed. Suggest a new time instead.");
           run(
             "UPDATE dates SET status=? WHERE id=?",
             b.action === "accept" ? "accepted" : "declined",
@@ -521,11 +557,12 @@ export function openStore(
           );
         } else if (b.action === "cancel") {
           if (completed || !["proposed", "accepted"].includes(d.status))
-            fail(409, "Action unavailable");
+            fail(409, "This action is no longer available for this date.");
           run("UPDATE dates SET status='cancelled' WHERE id=?", did);
           run("DELETE FROM participation WHERE date_id=?", did);
         } else if (["ready", "unready", "complete"].includes(b.action)) {
-          if (d.status !== "accepted") fail(409, "Action unavailable");
+          if (d.status !== "accepted")
+            fail(409, "This action is no longer available for this date.");
           if (b.action === "complete") {
             run(
               "INSERT INTO participation VALUES(?,?,1,NULL) ON CONFLICT(date_id,user_id) DO UPDATE SET completed=1,ready_until=NULL",
@@ -564,22 +601,20 @@ export function openStore(
           }
         } else fail(400, "Unknown action");
       } else if (path === "/api/meals" && verb === "POST") {
-        const mid = id();
-        run(
-          "INSERT INTO meals VALUES(?,?,?,?,?,?)",
-          mid,
-          requirePair(pairId),
-          uid,
-          text(b.title, 100),
-          planDay(b.date),
-          b.notes == null || b.notes === "" ? "" : text(b.notes, 1000),
-        );
-        run(
-          "INSERT INTO meal_state(meal_id,user_id,state) VALUES(?,?,?)",
-          mid,
-          uid,
-          "planned",
-        );
+        const mid = createOnce("meals", b.id, {
+          pair_id: requirePair(pairId),
+          creator_id: uid,
+          title: text(b.title, 100),
+          date: planDay(b.date),
+          notes: b.notes == null || b.notes === "" ? "" : text(b.notes, 1000),
+        });
+        if (mid)
+          run(
+            "INSERT INTO meal_state(meal_id,user_id,state) VALUES(?,?,?)",
+            mid,
+            uid,
+            "planned",
+          );
       } else if (path.startsWith("/api/meals/") && verb === "DELETE") {
         const mid = path.split("/").at(-1);
         if (
@@ -610,7 +645,10 @@ export function openStore(
           uid,
         );
         if (b.expectedRevision !== (current?.revision ?? 0))
-          fail(409, "Your participation has changed. Please reload.");
+          fail(
+            409,
+            "Your participation was changed elsewhere. Check the latest status and try again.",
+          );
         run(
           "INSERT INTO meal_state(meal_id,user_id,state,revision) VALUES(?,?,?,1) ON CONFLICT(meal_id,user_id) DO UPDATE SET state=excluded.state,revision=meal_state.revision+1",
           mid,
