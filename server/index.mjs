@@ -54,6 +54,37 @@ async function readJson(req, limit = 16384) {
     fail(400, "Expected a JSON object");
   return body;
 }
+// An IPv6 connection usually owns a whole /64 network and can change its address within
+// it at will, so authentication limits count the network instead of the address.
+export function clientNetwork(address) {
+  if (isIP(address) !== 6) return address;
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  if (mapped) return mapped[1];
+  const [start, end] = address
+    .split("%")[0]
+    .split("::")
+    .map((part) => (part ? part.split(":") : []));
+  const groups = end
+    ? [
+        ...start,
+        ...Array(Math.max(0, 8 - start.length - end.length)).fill("0"),
+        ...end,
+      ]
+    : start;
+  return (
+    groups
+      .slice(0, 4)
+      .map((group) => parseInt(group, 16).toString(16))
+      .join(":") + "::/64"
+  );
+}
+function requestPath(req) {
+  try {
+    return decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+  } catch {
+    fail(400, "Invalid address");
+  }
+}
 function sessionToken(req) {
   return (req.headers.cookie ?? "")
     .split(";")
@@ -142,16 +173,16 @@ export function createApp({
       .finally(() => pendingMail--);
   }
   const authRate = new Map();
-  const limitAuth = (ip) => {
+  const limitAuth = (client) => {
     const t = Date.now();
     for (const [key, value] of authRate)
       if (value.reset < t) authRate.delete(key);
-    const record = authRate.get(ip) ?? { n: 0, reset: t + 60000 };
+    const record = authRate.get(client) ?? { n: 0, reset: t + 60000 };
     if (record.n >= 20) fail(429, "Too many requests. Please try again later.");
-    if (authRate.size >= 10000 && !authRate.has(ip))
+    if (authRate.size >= 10000 && !authRate.has(client))
       fail(503, "Please try again later");
     record.n++;
-    authRate.set(ip, record);
+    authRate.set(client, record);
   };
   const root = resolve(webRoot);
   // Production files never change while the server runs; development files do.
@@ -168,9 +199,7 @@ export function createApp({
     if (production)
       res.setHeader("Strict-Transport-Security", "max-age=31536000");
     try {
-      const path = decodeURIComponent(
-        new URL(req.url, "http://localhost").pathname,
-      );
+      const path = requestPath(req);
       const verb = req.method;
       if (path.startsWith("/api/")) {
         if (!["GET", "POST", "DELETE"].includes(verb))
@@ -199,9 +228,11 @@ export function createApp({
         ) {
           const forwarded = req.headers["x-zwei-client-ip"];
           limitAuth(
-            trustProxy && typeof forwarded === "string" && isIP(forwarded)
-              ? forwarded
-              : (req.socket.remoteAddress ?? "unknown"),
+            clientNetwork(
+              trustProxy && typeof forwarded === "string" && isIP(forwarded)
+                ? forwarded
+                : (req.socket.remoteAddress ?? "unknown"),
+            ),
           );
           const body = await readJson(req);
           const startedAt = performance.now();
@@ -336,6 +367,9 @@ export function createApp({
           const b = verb === "POST" ? await readJson(req, limit) : {};
           // Revalidate after awaiting body: another tab may have revoked this session.
           const currentUid = store.authenticate(token);
+          // Checks a password, so a stolen session must not allow endless guesses.
+          if (path === "/api/account/delete")
+            limitAuth(`account:${currentUid}`);
           const deleted =
             path === "/api/account/delete" && store.dashboard(currentUid).me;
           const result = store.mutate(
