@@ -10,7 +10,7 @@ import { createProductSource } from "./nutrition.mjs";
 import { createTileSource } from "./tiles.mjs";
 import { createChatGpt } from "./chatgpt.mjs";
 import { createMealPhoto } from "./meal-photo.mjs";
-import { maxPhotoLength } from "./photos.mjs";
+import { maxPhotoLength, workoutPhotoPath } from "./photos.mjs";
 import {
   accountMessage,
   createSmtpMailer,
@@ -330,7 +330,9 @@ export function createApp({
         if (verb === "POST" || verb === "DELETE") {
           // Up to 100 ingredients in addition to the photo.
           const limit =
-            path === "/api/meal-posts" ? maxPhotoLength + 60000 : undefined;
+            path === "/api/meal-posts" || workoutPhotoPath.test(path)
+              ? maxPhotoLength + 60000
+              : undefined;
           const b = verb === "POST" ? await readJson(req, limit) : {};
           // Revalidate after awaiting body: another tab may have revoked this session.
           const currentUid = store.authenticate(token);

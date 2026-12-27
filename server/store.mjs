@@ -22,7 +22,12 @@ import { migrateTracks, parseTrack } from "./tracks.mjs";
 import { foodStore, migrateFoods } from "./foods.mjs";
 import { goalStore, migrateGoals } from "./goals.mjs";
 import { mealPostStore, migrateMealPosts } from "./meal-posts.mjs";
-import { migratePhotos, photoStore } from "./photos.mjs";
+import {
+  migratePhotos,
+  parsePhoto,
+  photoStore,
+  workoutPhotoPath,
+} from "./photos.mjs";
 export { HttpError } from "./validation.mjs";
 
 export function openStore(
@@ -133,9 +138,9 @@ export function openStore(
   // An invite's plaintext is returned at creation only; no recoverable secret is stored.
   const workoutRows = (uid, pairId) => {
     const fields =
-      "id,user_id AS ownerId,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,created_at AS createdAt";
+      "id,user_id AS ownerId,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,created_at AS createdAt,photo_id AS photoId";
     const source =
-      "workouts LEFT JOIN workout_tracks ON workout_tracks.workout_id=id";
+      "workouts LEFT JOIN workout_tracks ON workout_tracks.workout_id=id LEFT JOIN workout_photos ON workout_photos.workout_id=id";
     const ownRows = goals.withEnergy(
       uid,
       query(
@@ -490,6 +495,13 @@ export function openStore(
             track.route,
           );
         goals.sync(uid, b.date);
+      } else if (workoutPhotoPath.test(path) && verb === "POST") {
+        validate(Object.hasOwn(b, "photo"));
+        photos.setForWorkout(
+          uid,
+          workoutPhotoPath.exec(path)[1],
+          parsePhoto(b.photo),
+        );
       } else if (path.startsWith("/api/workouts/") && verb === "POST") {
         const workoutId = path.split("/").at(-1);
         const current = one(
@@ -540,12 +552,13 @@ export function openStore(
           goals.sync(uid, b.date);
         }
       } else if (path.startsWith("/api/workouts/") && verb === "DELETE") {
+        const workoutId = path.split("/").at(-1);
+        photos.setForWorkout(uid, workoutId, null);
         const removed = one(
           "DELETE FROM workouts WHERE id=? AND user_id=? RETURNING date",
-          path.split("/").at(-1),
+          workoutId,
           uid,
         );
-        if (!removed) fail(404, "Entry not found");
         goals.sync(uid, removed.date);
       } else if (path === "/api/weights" && verb === "POST") {
         createOnce("weights", b.id, {
@@ -799,7 +812,7 @@ export function openStore(
       goalResults: goals.exportResults(uid),
       mealPosts: mealPosts.all(uid),
       workouts: query(
-        "SELECT id,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,route,kcal FROM workouts LEFT JOIN workout_tracks ON workout_tracks.workout_id=id LEFT JOIN workout_energy ON workout_energy.workout_id=id WHERE user_id=?",
+        "SELECT id,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,route,kcal,photo_id AS photoId FROM workouts LEFT JOIN workout_tracks ON workout_tracks.workout_id=id LEFT JOIN workout_photos ON workout_photos.workout_id=id LEFT JOIN workout_energy ON workout_energy.workout_id=id WHERE user_id=?",
         uid,
       ).map(({ seconds, meters, route, ...w }) => ({
         ...w,

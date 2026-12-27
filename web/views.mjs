@@ -24,7 +24,7 @@ import {
   formatNumber,
   dateState,
 } from "./domain.mjs";
-import { avatar, feed, reportedGoals } from "./feed.mjs";
+import { avatar, feed, photoFrame, reportedGoals } from "./feed.mjs";
 import { canShareText } from "./share.mjs";
 const heading = (title, description) =>
   `<div class="heading"><h1>${e(title)}</h1><p class="subtext">${e(description)}</p></div>`;
@@ -517,13 +517,14 @@ export function workoutHistory(
     list(
       visible,
       (w) =>
+        photoFrame(w.photoId, w.kind) +
         `<div class="row"><div><div class="list-title">${e(w.kind)}</div><div class="small">${e(asDay(w.date))} · ${isShared(w) ? "Shared" : "Private"}${w.kcal ? ` · ${w.kcalEstimated ? "about " : ""}${formatNumber(w.kcal)} kcal` : ""}</div>${w.seconds ? `<div class="small">${e(trackDetails(w))}</div>` : ""}</div>${metric(w.minutes)}</div>` +
         (w.hasRoute
           ? `<details class="route" data-route="${e(w.id)}"${openRoutes.has(w.id) ? " open" : ""}><summary>Show map</summary><div class="map" data-route-map></div></details>`
           : "") +
         (w.id === editingId
           ? `<div class="workout-editor">${workoutForm(d, w)}</div>`
-          : `<div class="actions workout-actions">${button("Edit", "edit-workout", "secondary icon-btn", w.id)}${d.pair ? button(isShared(w) ? "Make private" : "Share", isShared(w) ? "unshare-workout" : "share-workout", "secondary icon-btn", w.id) : ""}${button("Delete", "delete-workout", "danger icon-btn", w.id)}</div>`),
+          : `<div class="actions workout-actions">${button("Edit", "edit-workout", "secondary icon-btn", w.id)}${d.pair ? button(isShared(w) ? "Make private" : "Share", isShared(w) ? "unshare-workout" : "share-workout", "secondary icon-btn", w.id) : ""}${w.photoId ? button("Remove photo", "remove-workout-photo", "secondary icon-btn", w.id) : `<label class="btn secondary icon-btn file-button">Add photo<input type="file" accept="image/*" data-workout-photo="${e(w.id)}"></label>`}${button("Delete", "delete-workout", "danger icon-btn", w.id)}</div>`),
       my.length
         ? "No activities match this filter."
         : "No activities recorded yet.",

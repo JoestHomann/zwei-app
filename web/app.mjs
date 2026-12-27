@@ -248,6 +248,24 @@ async function choosePostPhoto(file) {
     notice(unreadablePhoto, true);
   }
 }
+async function addWorkoutPhoto(id, file) {
+  const binding = data;
+  let photo;
+  try {
+    photo = await postPhoto(file);
+  } catch {
+    return notice(unreadablePhoto, true);
+  }
+  const workout = data?.workouts.find((w) => w.id === id);
+  if (data !== binding || !workout) return;
+  await mutate(`/workouts/${encodeURIComponent(id)}/photo`, {
+    body: { photo },
+    timeout: 60000,
+    success: workout.shared
+      ? `Photo added. ${data.pair.partner.name} can see it.`
+      : "Photo added. Only you can see it.",
+  });
+}
 async function loadPhoto(img) {
   const id = img.dataset.photo,
     cache = photos;
@@ -579,6 +597,7 @@ function renderWorkoutHistory() {
   const section = main.querySelector("[data-workout-history]");
   if (section) section.innerHTML = workoutHistory(data, historyOptions);
   showRoutes();
+  showPhotos();
   return section;
 }
 async function showRoutes() {
@@ -1545,6 +1564,11 @@ main.addEventListener("click", async (event) => {
   }
   if (action === "invite")
     return mutate("/pair/invite", { success: "Invitation code created." });
+  if (action === "remove-workout-photo" && confirm("Remove this photo?"))
+    return mutate(`/workouts/${encodeURIComponent(id)}/photo`, {
+      body: { photo: null },
+      success: "Photo removed.",
+    });
   if (action === "delete-workout" && confirm("Delete this activity entry?"))
     return mutate("/workouts/" + encodeURIComponent(id), {
       method: "DELETE",
@@ -1712,6 +1736,12 @@ main.addEventListener("change", (event) => {
   if (event.target.matches("[data-meal-photo]")) {
     const [file] = event.target.files;
     if (file && !busy && data) estimateFromPhoto(file);
+    return;
+  }
+  if (event.target.matches("[data-workout-photo]")) {
+    const [file] = event.target.files;
+    if (file && !busy && data)
+      addWorkoutPhoto(event.target.dataset.workoutPhoto, file);
     return;
   }
   if (event.target.matches("[data-post-photo]")) {
