@@ -1051,6 +1051,15 @@ html:has(#notice:not([hidden])) {
   margin-top: 8px;
 }
 
+.draft-kept {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--green);
+  font-size: 0.92rem;
+}
+
 /* In standalone mode the viewport extends under the iPhone system bars. */
 @media (max-width: 999px) {
   .topbar {

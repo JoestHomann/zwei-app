@@ -74,6 +74,9 @@ const dayCount = (iso) => {
 };
 const phoneInstallHelp = () =>
   `<p class="subtext">Use the same secure HTTPS address on both phones.</p><ol class="install-steps"><li>Open ZWEI in Safari on your iPhone.</li><li>Tap Share, then Add to Home Screen.</li><li>Enable Open as Web App if offered, then tap Add.</li><li>Open the ZWEI icon and sign in to your own verified account.</li></ol><p class="note">Select Keep me signed in on your personal phone if you want to resume your session. On Android, open Chrome and choose Install app from the browser menu.</p>`;
+export function connectionProblem({ offline = false, draftKept = false } = {}) {
+  return `<section class="card"><p class="eyebrow">Connection</p><h1>${offline ? "You're offline" : "ZWEI can't be reached"}</h1><p class="subtext">Your private data is hidden until the connection is confirmed. ZWEI reconnects automatically while the app is open.</p>${draftKept ? '<p class="draft-kept"><strong>Your unsaved entry is kept.</strong> It will reappear after reconnecting. Keep the app open until then.</p>' : ""}<p class="note">Changes are never sent again without you.</p><div class="actions">${button("Try again", "refresh", "primary")}${button("Lock view", "lock")}</div></section>`;
+}
 export function auth(mode, locked = false) {
   const back = button("Back to sign-in", "login-mode", "secondary full");
   if (mode === "check-email")
@@ -218,7 +221,10 @@ function workoutForm(d, workout = null) {
       : workoutKinds;
   return form(
     workout ? "workout-edit" : "workout",
-    `<label>What did you do?<select name="kind" required>${kinds.map((kind) => `<option${kind === workout?.kind ? " selected" : ""}>${e(kind)}</option>`).join("")}</select></label>` +
+    (workout
+      ? `<input type="hidden" name="id" value="${e(workout.id)}">`
+      : "") +
+      `<label>What did you do?<select name="kind" required>${kinds.map((kind) => `<option${kind === workout?.kind ? " selected" : ""}>${e(kind)}</option>`).join("")}</select></label>` +
       field(
         "Duration in minutes",
         "minutes",

@@ -90,6 +90,7 @@ export async function verifyDeployment(origin, { allowLoopback = false } = {}) {
     "/api.mjs",
     "/session.mjs",
     "/domain.mjs",
+    "/drafts.mjs",
     "/views.mjs",
     "/nutrition.mjs",
     "/calendar.mjs",
