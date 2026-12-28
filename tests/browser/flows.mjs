@@ -38,11 +38,11 @@ test("two people register, verify their email and connect", async (t) => {
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
     await main(page).getByRole("button", { name: "Sign in" }).last().click();
-    for (const step of [1, 2, 3]) {
-      await page.getByText(`Step ${step} of 4`).waitFor();
+    for (const step of [1, 2, 3, 4]) {
+      await page.getByText(`Step ${step} of 5`).waitFor();
       await page.getByRole("button", { name: "Not now" }).click();
     }
-    await page.getByText("Step 4 of 4").waitFor();
+    await page.getByText("Step 5 of 5").waitFor();
     return page;
   };
   const mia = await register("Mia");
@@ -727,6 +727,50 @@ test("a profile picture replaces the initial for both people", async (t) => {
   await first.getByRole("button", { name: "Remove picture" }).click();
   await notice(first, "Profile picture removed.");
   assert.equal(await first.locator(".avatar img").count(), 0);
+  assert.deepEqual(problems, []);
+});
+
+test("a calorie limit is calculated in setup and answers a day over it", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const page = await phone();
+  await signIn(page, alex);
+  await openProfile(page);
+  await page.getByText("Setup guide").click();
+  await page.getByRole("button", { name: "Open setup again" }).click();
+  for (const step of [1, 2]) {
+    await page.getByText(`Step ${step} of 5`).waitFor();
+    await page.getByRole("button", { name: "Not now" }).click();
+  }
+  const form = page.locator('[data-form="setup-calories"]');
+  await form.getByText("Fill in all fields").waitFor();
+  await form.getByLabel("Weight (kg)").fill("80");
+  await form.getByLabel("Height (cm)").fill("180");
+  await form
+    .getByLabel("Year of birth")
+    .fill(String(new Date().getFullYear() - 30));
+  await form.getByLabel("Sex").selectOption("Male");
+  await form.getByLabel("Your usual day").selectOption("Mostly sitting");
+  await form.getByLabel("Exercise").selectOption("Rarely");
+  await form.getByLabel("0.5 kg").check();
+  await form.getByText("1,940").waitFor();
+  await form.getByRole("button", { name: "Set limit" }).click();
+  await page.getByText("Step 4 of 5").waitFor();
+  await page.getByRole("button", { name: "Skip setup" }).click();
+  await openTab(page, "Nutrition");
+  await page.getByText("goal 1,940").waitFor();
+
+  await page.getByRole("button", { name: "Add food to dinner" }).click();
+  await page.getByText("Enter a whole meal").click();
+  const meal = page.locator('[data-form="nutrition-post"]');
+  await meal.getByLabel("What did you eat?").fill("Pizza");
+  await meal.getByLabel("Energy (kcal)").fill("2500");
+  await meal.locator('button[type="submit"]').last().click();
+  await page.getByText("One day changes little").waitFor();
+  await page.getByRole("button", { name: "Show recipe" }).click();
+  await main(page)
+    .locator('details[open][data-entry^="idea:"]')
+    .getByRole("button", { name: "I ate this" })
+    .waitFor();
   assert.deepEqual(problems, []);
 });
 

@@ -1,3 +1,4 @@
+import { calorieForm } from "./calories-view.mjs";
 import {
   asTime,
   escape as e,
@@ -26,6 +27,12 @@ import {
   slots,
   usualFoods,
 } from "./diary.mjs";
+import {
+  fillingRecipe,
+  slowerPace,
+  weekReview,
+  weightChange,
+} from "./week.mjs";
 import { macroFigures, mealDetails, photoFrame } from "./feed.mjs";
 import { entryRow, row, section } from "./layout.mjs";
 
@@ -112,6 +119,72 @@ function summary(posts, date, dailyGoal, workouts, oldest, cheatDays) {
   return `<section class="meal-total" data-section="Day" aria-label="${e(dayName(date))}">${dayNavigation(date, oldest)}${week(posts, date, dailyGoal, oldest, cheatDays)}<div class="big">${kcal(left === null ? eaten : Math.abs(left))} <small>kcal ${left === null ? "eaten" : left < 0 ? "over your goal" : "left"}</small></div>${goal.energy ? `<div class="progress lane-track" role="img" aria-label="${percent(eaten, goal.energy)} % of your daily goal"><span style="width:${percent(eaten, goal.energy)}%"></span></div>` : ""}${facts.length ? `<p class="subtext">${facts.join(" · ")}</p>` : ""}${macroGoals(day, goal)}${day.unknown ? `<p class="note">${day.unknown} ${day.unknown === 1 ? "meal has" : "meals have"} no energy value.</p>` : ""}</section>`;
 }
 
+const weightText = ({ days, kg: change }) =>
+  change
+    ? `${change < 0 ? "Down" : "Up"} ${kcal(Math.abs(change))} kg in ${days} days`
+    : `Steady for ${days} days`;
+function averageText({ average, goal, cheat, belowNeed }) {
+  const over = average - goal;
+  return [
+    `${kcal(average)} kcal a day${cheat ? " without your cheat day" : ""},`,
+    over > 0 ? `${kcal(over)} over your goal` : "on track with your goal",
+    over > 0 && belowNeed ? `but less than the ${kcal(belowNeed)} you use` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+// The last week next to the day, so that one day never looks like a failed plan.
+function yourWeek(options) {
+  const { posts, goal, cheatDays, person } = options;
+  if (!goal.energy) return "";
+  const today = localDay();
+  const review = weekReview(options, today);
+  const over = cheatDays.includes(today)
+    ? 0
+    : Math.round(dayTotal(posts, today).energy) - goal.energy;
+  if (over <= 0 && !review.within && !review.yesterday) return "";
+  const usual = `your usual goal of ${kcal(goal.energy)} kcal applies again. There is nothing to make up for.`;
+  const [title, text] =
+    over > 0
+      ? ["One day changes little", `Tomorrow ${usual}`]
+      : review.yesterday
+        ? [
+            `Yesterday was ${kcal(review.yesterday)} kcal over`,
+            `That is one day. Today ${usual}`,
+          ]
+        : [];
+  const trend = weightChange(person.weights, today);
+  const facts = [
+    review.average && ["Average", averageText(review)],
+    // Without a day within the goal, the count would only discourage.
+    review.within && [
+      "Within goal",
+      [
+        `${review.within} of ${review.days} ${review.days === 1 ? "day" : "days"}`,
+        review.cheat ? "cheat day not counted" : "",
+        review.open ? `${review.open} not fully logged` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    ],
+    trend && ["Weight trend", weightText(trend)],
+  ].filter(Boolean);
+  const recipe = title && fillingRecipe(options);
+  const slower = slowerPace(options, today);
+  return `<section class="recent-days" data-section="Your week"><h2>Your last days</h2>${title ? `<p><strong>${title}</strong><br>${text}</p>` : ""}${
+    facts.length
+      ? `<dl>${facts.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("")}</dl>`
+      : ""
+  }${
+    recipe
+      ? `<p>An idea for ${over > 0 ? "tomorrow" : "today"} that keeps you full: <strong>${e(recipe.title)}</strong></p>${button("Show recipe", "nutrition-recipe", "secondary full", recipe.id)}`
+      : ""
+  }${
+    slower
+      ? `<div class="slower-pace"><p><strong>Your goal may be too strict</strong><br>Most of the last two weeks were over it. That says more about the goal than about you. ${slower.pace ? `At ${slower.pace} kg a week` : "To keep your weight for now,"} you would have ${kcal(slower.limit)} kcal a day.</p><div class="actions">${button(`Use ${kcal(slower.limit)} kcal`, "nutrition-pace", "secondary", slower.pace)}${button("Keep my goal", "nutrition-pace", "secondary", "keep")}</div></div>`
+      : ""
+  }</section>`;
+}
 const weekday = (date) =>
   new Date(date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long" });
 // Shown for today and on a cheat day itself. Other days have nothing to decide.
@@ -254,7 +327,7 @@ function slotSection(slot, posts, { partner, editing }) {
     )
     .join("")}</section>`;
 }
-const goalRow = (goal) => {
+const goalRow = (goal, person) => {
   const field = (label, name, max) =>
     `<label>${label}<input name="${name}" type="number" min="1" max="${max}" inputmode="numeric" value="${e(goal[name] ?? "")}"></label>`;
   const set = nutrients.filter((key) => goal[key]);
@@ -265,14 +338,23 @@ const goalRow = (goal) => {
       : set.length
         ? set.map((key) => `${goal[key]} g ${key}`).join(", ")
         : "No goal",
-    `<form class="form" data-form="nutrition-goal"><div class="split">${field("Energy (kcal)", "energy", 20000)}${field("Protein (g)", "protein", 1000)}${field("Carbs (g)", "carbs", 2000)}${field("Fat (g)", "fat", 1000)}</div><button class="solid full" type="submit">Save daily goal</button><p class="note">All of them are optional. ZWEI does not suggest a goal and never shows it to your partner. Calories burned in activities are not added to it.</p></form>`,
+    `<form class="form" data-form="nutrition-goal"><div class="split">${field("Energy (kcal)", "energy", 20000)}${field("Protein (g)", "protein", 1000)}${field("Carbs (g)", "carbs", 2000)}${field("Fat (g)", "fat", 1000)}</div><button class="solid full" type="submit">Save daily goal</button><p class="note">All of them are optional. They are never shown to your partner. Calories burned in activities are not added to it.</p></form>`,
+  )}${row(
+    "Calculate my calorie limit",
+    person.caloriePlan ? "Update" : "Start",
+    calorieForm(
+      person,
+      "calorie-plan",
+      '<button class="solid full" type="submit">Set as daily goal</button>',
+    ),
   )}</div>`;
 };
-export function diaryTab(state, { partner, posts, goal, cheatDays, workouts }) {
+export function diaryTab(state, options) {
+  const { partner, posts, goal, cheatDays, workouts, person } = options;
   const date = state.date ?? localDay();
   const oldest = firstDay(posts);
   const eaten = posts.filter((post) => post.date === date).reverse();
-  return `${summary(posts, date, goal, workouts, oldest, cheatDays)}${cheatDay(cheatDays, date)}<div class="slots">${Object.keys(
+  return `${summary(posts, date, goal, workouts, oldest, cheatDays)}${date === localDay() ? yourWeek(options) : ""}${cheatDay(cheatDays, date)}<div class="slots">${Object.keys(
     slots,
   )
     .map((slot) =>
@@ -282,7 +364,7 @@ export function diaryTab(state, { partner, posts, goal, cheatDays, workouts }) {
         { partner, editing: state.open },
       ),
     )
-    .join("")}</div>${goalRow(goal)}`;
+    .join("")}</div>${goalRow(goal, person)}`;
 }
 
 /* A whole meal with a name */

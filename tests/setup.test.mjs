@@ -11,28 +11,32 @@ const account = (changes = {}, me = {}) => ({
   me: { id: "a", name: "A", setupComplete: false, ...me },
   pair: null,
   weights: [],
+  nutritionGoal: { energy: null },
+  caloriePlan: null,
   ...changes,
 });
 const pair = { id: "p", partner: { id: "b", name: "<b>Sam</b>" } };
 
 test("setup resumes at the first step without a value", () => {
-  assert.equal(setupSteps, 4);
+  assert.equal(setupSteps, 5);
   assert.equal(firstOpenStep(account()), 0);
   assert.equal(firstOpenStep(account({}, { personalGoalMinutes: 120 })), 1);
   const weighed = { personalGoalMinutes: 120, weightGoalKg: 70 };
   assert.equal(firstOpenStep(account({}, weighed)), 2);
+  const limited = { nutritionGoal: { energy: 1900 } };
+  assert.equal(firstOpenStep(account(limited, weighed)), 3);
   const placed = { ...weighed, timeZone: "Europe/Berlin" };
-  assert.equal(firstOpenStep(account({}, placed)), 3);
-  assert.equal(firstOpenStep(account({ pair }, placed)), 3);
+  assert.equal(firstOpenStep(account(limited, placed)), 4);
+  assert.equal(firstOpenStep(account({ ...limited, pair }, placed)), 4);
 });
 test("every setup step can be passed and shows one main action", () => {
   for (let i = 0; i < setupSteps; i++) {
     const html = setup(account(), i);
-    assert.match(html, new RegExp(`Step ${i + 1} of 4`));
+    assert.match(html, new RegExp(`Step ${i + 1} of 5`));
     assert.equal(html.match(/class="primary/g).length, 1);
     assert.match(html, /data-action="finish-setup"/);
     assert.equal(html.includes('data-action="setup-back"'), i > 0);
-    assert.equal(html.includes('data-action="setup-next"'), i < 3);
+    assert.equal(html.includes('data-action="setup-next"'), i < 4);
   }
   const goal = setup(account(), 0);
   assert.match(goal, /name="minutes"[^>]*value=""/);
@@ -49,7 +53,7 @@ test("the weight step fills in today's entry only and stays private", () => {
   assert.match(earlier, /never your partner/);
 });
 test("a connected partner completes the last step with an escaped name", () => {
-  const html = setup(account({ pair }), 3);
+  const html = setup(account({ pair }), 4);
   assert.match(html, /connected with &lt;b&gt;Sam/);
   assert.doesNotMatch(html, /data-form="join"/);
 });

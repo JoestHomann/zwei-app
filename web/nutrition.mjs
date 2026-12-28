@@ -365,6 +365,8 @@ export function nutritionView(
     workouts = [],
     tastes = [],
     preferences = defaultPreferences,
+    // The account and its private body data, to calculate a calorie limit.
+    person = { me: {}, weights: [], caloriePlan: null },
   } = {},
 ) {
   const options = {
@@ -376,6 +378,7 @@ export function nutritionView(
     workouts,
     tastes,
     preferences,
+    person,
     foods,
   };
   // Adding food takes the whole page, so the way back is a single button.

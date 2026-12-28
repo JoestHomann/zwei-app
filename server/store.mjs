@@ -27,6 +27,7 @@ import { migratePush, pushStore } from "./push.mjs";
 import { importStore, migrateImports } from "./imports.mjs";
 import { mealPostStore, migrateMealPosts } from "./meal-posts.mjs";
 import { migrateRecipes, recipeStore } from "./recipes.mjs";
+import { caloriePlanStore, migrateCaloriePlans } from "./calorie-plans.mjs";
 import { cheatDayStore, migrateCheatDays } from "./cheat-days.mjs";
 import { migrateTogether, togetherPath, togetherStore } from "./together.mjs";
 import {
@@ -60,6 +61,7 @@ export function openStore(
   migrateImports(db);
   migrateRecipes(db);
   migrateCheatDays(db);
+  migrateCaloriePlans(db);
   migrateTogether(db);
   const habitStore = habits({ query, one, run });
   const goals = goalStore({
@@ -126,6 +128,7 @@ export function openStore(
   const push = pushStore({ query, one, run });
   const imports = importStore({ one, run });
   const recipes = recipeStore({ query, one, run });
+  const caloriePlans = caloriePlanStore({ one, run });
   const cheatDays = cheatDayStore({ query, one, run });
   const user = (value) => {
     const row = one(
@@ -251,6 +254,7 @@ export function openStore(
       foods: foods.list(uid),
       mealPosts: mealPosts.list(uid, pairId),
       nutritionGoal: mealPosts.goal(uid),
+      caloriePlan: caloriePlans.get(uid),
       cheatDays: cheatDays.list(uid),
       recipeTastes: recipes.tastes(uid),
       foodPreferences: recipes.preferences(uid),
@@ -309,6 +313,17 @@ export function openStore(
         minutes * 60,
         number(meters, 1, 1000000),
       );
+  };
+  // Correcting or repeating a value updates the entry of that day.
+  const setWeight = (uid, grams, date) => {
+    const existing = one(
+      "SELECT id FROM weights WHERE user_id=? AND date=? ORDER BY id LIMIT 1",
+      uid,
+      date,
+    );
+    if (existing)
+      run("UPDATE weights SET grams=? WHERE id=?", grams, existing.id);
+    else createOnce("weights", undefined, { user_id: uid, grams, date });
   };
   // The civil date of the person, which can differ from the server's.
   const today = (b) =>
@@ -518,23 +533,7 @@ export function openStore(
             : Math.round(number(value, 20, 500, false) * 1000);
         const current = grams(b.kg);
         const goal = grams(b.goalKg);
-        if (current !== null) {
-          const date = activityDay(b.date);
-          // Correcting or repeating the step updates the entry of that day.
-          const existing = one(
-            "SELECT id FROM weights WHERE user_id=? AND date=? ORDER BY id LIMIT 1",
-            uid,
-            date,
-          );
-          if (existing)
-            run("UPDATE weights SET grams=? WHERE id=?", current, existing.id);
-          else
-            createOnce("weights", undefined, {
-              user_id: uid,
-              grams: current,
-              date,
-            });
-        }
+        if (current !== null) setWeight(uid, current, activityDay(b.date));
         habitStore.setWeightGoal(uid, goal);
       } else if (path === "/api/routines/revoke" && verb === "POST") {
         validate(Object.hasOwn(b, "id"));
@@ -769,6 +768,19 @@ export function openStore(
           reactions.forget("meal", postId);
       } else if (path === "/api/nutrition-goal" && verb === "POST") {
         mealPosts.setGoal(uid, b);
+      } else if (path === "/api/calorie-plan" && verb === "POST") {
+        const date = activityDay(b.date);
+        const goalKg = habitStore.personalGoals(uid).weightGoalKg ?? null;
+        mealPosts.setEnergyGoal(
+          uid,
+          caloriePlans.set(uid, b, { goalKg, date }),
+        );
+        const grams = Math.round(b.kg * 1000);
+        // An unchanged weight is not a new measurement.
+        if (weightRows(uid)[0]?.kg !== grams / 1000)
+          setWeight(uid, grams, date);
+      } else if (path === "/api/calorie-plan/keep" && verb === "POST") {
+        caloriePlans.keep(uid, activityDay(b.date));
       } else if (path === "/api/cheat-day" && verb === "POST") {
         cheatDays.set(uid, b);
       } else if (path === "/api/recipe-tastes" && verb === "POST") {
@@ -991,6 +1003,7 @@ export function openStore(
       goalResults: goals.exportResults(uid),
       mealPosts: mealPosts.all(uid),
       nutritionGoal: mealPosts.goal(uid),
+      caloriePlan: caloriePlans.get(uid),
       cheatDays: cheatDays.list(uid),
       recipeTastes: recipes.tastes(uid),
       foodPreferences: recipes.preferences(uid),

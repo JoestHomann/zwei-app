@@ -1,3 +1,4 @@
+import { calorieForm } from "./calories-view.mjs";
 import { escape as e, asDay, deviceTimeZone, localDay } from "./domain.mjs";
 import {
   button,
@@ -31,6 +32,7 @@ const steps = [
   },
   {
     title: "Want to track your weight?",
+    place: "Profile and Activity",
     text: "Add where you are and where you want to go. Only you can see these values, never your partner.",
     isSet: (d) => d.weights.length > 0 || d.me.weightGoalKg != null,
     body: (d) => {
@@ -53,6 +55,14 @@ const steps = [
           submit("Continue", "primary"),
       );
     },
+  },
+  {
+    title: "Want a daily calorie limit?",
+    text: "ZWEI works out how much you use in a day and how much you can eat at your pace.",
+    place: "Nutrition",
+    isSet: (d) => d.nutritionGoal.energy != null,
+    body: (d) =>
+      calorieForm(d, "setup-calories", submit("Set limit", "primary")),
   },
   {
     title: "Where are you based?",
@@ -90,5 +100,5 @@ export function setup(d, index) {
   const step = steps[index];
   const { title, text } = (step.isSet(d) && step.done) || step;
   const last = index === steps.length - 1;
-  return `<section class="setup" aria-labelledby="setup-title"><div class="setup-bar"><p class="eyebrow">Step ${index + 1} of ${steps.length}</p>${last ? "" : button("Skip setup", "finish-setup", "setup-quiet")}</div><div class="setup-progress" aria-hidden="true">${steps.map((_, i) => `<span${i <= index ? ' class="reached"' : ""}></span>`).join("")}</div><div class="heading"><h1 id="setup-title" tabindex="-1">${e(title)}</h1><p class="subtext">${e(text)}</p></div>${step.body(d)}${last ? `<div class="actions">${button("Go to Today", "finish-setup", d.pair ? "primary full" : "secondary full")}</div>` : ""}<div class="setup-nav">${index ? button("Back", "setup-back", "setup-quiet") : "<span></span>"}${last ? "" : button("Not now", "setup-next", "setup-quiet")}</div><p class="note">You can change everything later in Profile${index === 1 ? " and Activity" : ""}.</p></section>`;
+  return `<section class="setup" aria-labelledby="setup-title"><div class="setup-bar"><p class="eyebrow">Step ${index + 1} of ${steps.length}</p>${last ? "" : button("Skip setup", "finish-setup", "setup-quiet")}</div><div class="setup-progress" aria-hidden="true">${steps.map((_, i) => `<span${i <= index ? ' class="reached"' : ""}></span>`).join("")}</div><div class="heading"><h1 id="setup-title" tabindex="-1">${e(title)}</h1><p class="subtext">${e(text)}</p></div>${step.body(d)}${last ? `<div class="actions">${button("Go to Today", "finish-setup", d.pair ? "primary full" : "secondary full")}</div>` : ""}<div class="setup-nav">${index ? button("Back", "setup-back", "setup-quiet") : "<span></span>"}${last ? "" : button("Not now", "setup-next", "setup-quiet")}</div><p class="note">You can change everything later in ${step.place ?? "Profile"}.</p></section>`;
 }

@@ -32,6 +32,18 @@ Weekly goals are evaluated on the server whenever an activity or goal changes. A
 
 Exercise calories are estimated as `(MET - 1) × weight × hours`, with MET values from the [2024 Adult Compendium of Physical Activities](https://pacompendium.com/), unless the person enters a value from their watch. Together with type and duration, such a value would reveal the weight. Calories are therefore never sent to the partner.
 
+### Calorie limit
+
+`web/calories.mjs` calculates the daily limit for the preview, and the server repeats the calculation before saving:
+
+1. Resting needs follow [Mifflin-St Jeor](https://pubmed.ncbi.nlm.nih.gov/2305711/): `10 × kg + 6.25 × cm - 5 × age`, plus 5 for men or minus 161 for women. Without an answer the middle (minus 78) is used. The formula comes from adults aged 19 to 78, so younger people cannot use it.
+2. They are multiplied by the activity of a usual day, 1.4 to 2.0, plus 0.3 for 30 to 60 minutes of exercise on four or more days ([Verbraucherzentrale](https://www.verbraucherzentrale.nrw/wissen/lebensmittel/gesund-ernaehren/ernaehrung-umsatz-kalorien-wie-viel-energie-benoetigt-der-koerper-102519)). The 0.15 for two to three days is half of that and our own assumption. Exercise is therefore included, and calories burned in activities are not added to the goal.
+3. The chosen pace is subtracted with the rule of thumb of 7700 kcal per kilogram. 0.5 kg a week is about 550 kcal a day, in line with the [German obesity guideline](https://pmc.ncbi.nlm.nih.gov/articles/PMC4233761). 0.75 kg is the fastest choice.
+
+Weight loss never lowers the limit below 1200 kcal for women and 1500 kcal for men or without an answer. These are common lower bounds and a product decision. The limit keeps the weight when the current or goal weight is below a BMI of 18.5, or when the goal weight is reached. The result is an estimate, not medical advice.
+
+`web/week.mjs` compares the last complete days with the goal, on the device only. A day counts when it has entries, all of them have an energy value and they add up to at least half of the goal. Days before the current limit are left out. A slower pace is proposed when at least ten of the last 14 days count and more than half of those are over, and only while the calculated limit is still the goal.
+
 ## Activities done together
 
 An activity both did is shown as one, but stored as one entry per person (`server/together.mjs`). A link joins them. Duration, distance, calories, route and photos stay with the person, so goals, totals, export and privacy work without exceptions. Type, date and note are written to both entries. A link with a single entry is an open question, so nobody gets an entry without confirming it. Deleting an entry, an account or the pairing ends the link in the database itself and leaves the other entry in place.

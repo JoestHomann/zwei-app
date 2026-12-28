@@ -2,7 +2,7 @@
 
 ## Product direction
 
-For two adults in different cities: individual wellbeing goals, shared routines and positive accountability. Users sign in independently. Their shared view represents only the data both have chosen to contribute. No automatic diet/weight prescriptions, comparison of kilograms lost, punishment for missed goals or assumed participation.
+For two adults in different cities: individual wellbeing goals, shared routines and positive accountability. Users sign in independently. Their shared view represents only the data both have chosen to contribute. No diet or weight prescriptions without being asked, comparison of kilograms lost, punishment for missed goals or assumed participation.
 
 ### Must-have journeys
 
@@ -38,7 +38,7 @@ Five tabs. Use English throughout the application, source code, and documentatio
 - Onboarding: credentials -> verified email (or configured auth provider) -> display name/timezone -> optional goals -> create pair / join / skip. No goal is mandatory and unpaired app remains functional. Invite code shown only to creator, manually shared by user; no automatic outbound email to partner. Account verification email is part of explicitly initiated sign-up.
 - Training form: sensible unit label; allow today or past date; duration 1..600 integer minutes per entry (technical field limit, not a recommendation), closed enum of types. Choose whether to share for each entry, default private. Empty date/minute values produce field errors. No client-side user switching. Save state and update once server confirms.
 - Weekly challenge: each partner runs towards an own goal, and the team wins when both reach it. No default comparative ranking. A partner only learns whether the goal was reached, and only if the owner shares that.
-- Weight: unit kg on screen, canonical grams in DB. No weight target populated from memory or demo. No suggested deficits/BMI thresholds; chart shows literal measurement dates, not extrapolated weights; empty state and deletion. Trend chart has accessible list; never include partner's values.
+- Weight: unit kg on screen, canonical grams in DB. No weight target populated from memory or demo. The daily calorie limit is calculated only on request, see [Architecture](ARCHITECTURE.md); chart shows literal measurement dates, not extrapolated weights; empty state and deletion. Trend chart has accessible list; never include partner's values.
 - Check-in: three low-pressure routine toggles, not a medical assessment. Undo always available; no streak punishment. Share only explicitly chosen status with current partner.
 - Date: pair-local or own timezone choice clearly visible when entering an absolute instant. Proposed/accepted/declined/cancelled labels; no promise of calendar invitations, calls or push.
 - High Five: button produces a single durable event with locally displayed feedback; rate-limit repeated signals and do not imply notification when none delivered.
