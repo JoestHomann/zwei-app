@@ -28,6 +28,7 @@ import {
   recipeKinds,
   suits,
 } from "./recipes.mjs";
+import { photosOf } from "./photos.mjs";
 import { photoLicense, recipePhotos } from "./recipe-photos.mjs";
 import {
   suggestionReason,
@@ -61,16 +62,16 @@ const suggestions = ["Skyr", "Joghurt", "Vollkornbrot", "Haferflocken"];
 export const newMealPost = () => ({
   id: newSubmissionId(),
   title: "",
-  photo: null,
+  // New photos as data URLs, and the IDs of saved ones.
+  photos: [],
   values: {},
   date: null,
   slot: null,
   // Whether the partner also sees calories and nutrients. Null keeps the last choice.
   valuesShared: null,
   items: [],
-  // The saved meal that is being corrected, and its photo.
+  // The saved meal that is being corrected.
   editing: null,
-  photoId: null,
 });
 // Fills the form with a saved meal to correct it.
 export const mealFrom = (post) => ({
@@ -84,7 +85,7 @@ export const mealFrom = (post) => ({
   date: post.date,
   slot: slotOf(post),
   editing: post.id,
-  photoId: post.photoId,
+  photos: photosOf(post).map(({ id }) => id),
 });
 // A dish as it is saved again. Foods get new identifiers, because they are new entries.
 export function repeatedMeal({ title, items, ...post }) {

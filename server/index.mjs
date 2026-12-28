@@ -14,7 +14,7 @@ import { importPath } from "./imports.mjs";
 import { createPush, pushKeys } from "./push.mjs";
 import { createMealPhoto } from "./meal-photo.mjs";
 import { reportProblem } from "./problems.mjs";
-import { acceptsPhoto, maxPhotoLength } from "./photos.mjs";
+import { acceptedPhotos, maxPhotoLength } from "./photos.mjs";
 import {
   accountMessage,
   createSmtpMailer,
@@ -426,8 +426,9 @@ export function createApp({
           return json(res, 200, { ok: true });
         }
         if (verb === "POST" || verb === "DELETE") {
-          // Up to 100 ingredients in addition to the photo.
-          const limit = acceptsPhoto(path) ? maxPhotoLength + 60000 : undefined;
+          // Up to 100 ingredients in addition to the photos.
+          const photos = acceptedPhotos(path);
+          const limit = photos ? photos * maxPhotoLength + 60000 : undefined;
           const b = verb === "POST" ? await readJson(req, limit) : {};
           // Revalidate after awaiting body: another tab may have revoked this session.
           const currentUid = store.authenticate(token);
@@ -496,8 +497,8 @@ export function createApp({
       });
     }
   });
-  // Leaves time to upload a photo on a slow mobile connection.
-  server.requestTimeout = 60000;
+  // Leaves time to upload several photos on a slow mobile connection.
+  server.requestTimeout = 180000;
   server.headersTimeout = 10000;
   server.on("close", () => store.close());
   return server;

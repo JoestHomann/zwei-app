@@ -50,7 +50,7 @@ An activity both did is shown as one, but stored as one entry per person (`serve
 
 ZWEI suggests joining two entries of the same type whose times overlap, or on the same day if a time is unknown. The comparison runs on the server and only tells the owner of a private entry about it.
 
-The first photo of an activity stays in `workout_photos`, which older releases read, and further ones are in `workout_more_photos`. After restoring an older release on the same database, joined activities appear as two entries and only the first photo of each person is visible. Nothing is deleted, and both return with the next update.
+The first photo of an activity stays in `workout_photos`, which older releases read, and further ones are in `workout_more_photos`. Messages and meals work the same way with `message_more_photos` and `meal_more_photos`, so an older release shows their first photo. After restoring an older release on the same database, joined activities appear as two entries and only the first photo of each person is visible. Nothing is deleted, and both return with the next update.
 
 ## Connection loss and drafts
 

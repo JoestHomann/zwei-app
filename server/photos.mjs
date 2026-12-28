@@ -5,8 +5,8 @@ import { id } from "./primitives.mjs";
 export const maxPhotoLength = 1500000;
 // Thousands of photos per account, but not enough to fill the disk of the server.
 const maxStorage = 1e9;
-// Photos one person can add to one activity.
-export const maxWorkoutPhotos = 10;
+// Photos in one message or meal, and photos one person can add to one activity.
+export const maxPhotos = 10;
 export const workoutPhotoPath =
   /^\/api\/workouts\/([\w-]{1,80})\/photos(?:\/([\w-]{1,80}))?$/;
 export const profilePhotoPath = "/api/profile/photo";
@@ -38,6 +38,21 @@ CREATE TABLE IF NOT EXISTS message_photos (
   photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE
 ) STRICT;
 CREATE INDEX IF NOT EXISTS message_photos_photo ON message_photos(photo_id);
+-- Further photos of messages and meals, kept apart for the same reason.
+CREATE TABLE IF NOT EXISTS message_more_photos (
+  photo_id TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE,
+  message_id TEXT NOT NULL REFERENCES encouragements(id) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX IF NOT EXISTS message_more_photos_message ON message_more_photos(message_id);
+CREATE TRIGGER IF NOT EXISTS message_more_photo_removed AFTER DELETE ON message_more_photos
+BEGIN DELETE FROM photos WHERE id=OLD.photo_id; END;
+CREATE TABLE IF NOT EXISTS meal_more_photos (
+  photo_id TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE,
+  meal_id TEXT NOT NULL REFERENCES meal_posts(id) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX IF NOT EXISTS meal_more_photos_meal ON meal_more_photos(meal_id);
+CREATE TRIGGER IF NOT EXISTS meal_more_photo_removed AFTER DELETE ON meal_more_photos
+BEGIN DELETE FROM photos WHERE id=OLD.photo_id; END;
 CREATE TABLE IF NOT EXISTS profile_photos (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE
@@ -50,12 +65,12 @@ BEGIN DELETE FROM photos WHERE id=OLD.photo_id; END;
 `);
 }
 
-// Requests that can carry a photo and therefore need a larger size limit.
-export const acceptsPhoto = (path) =>
+// How many photos a request can carry. Those that can need a larger size limit.
+export const acceptedPhotos = (path) =>
   /^\/api\/meal-posts(?:\/[\w-]{1,80})?$/.test(path) ||
-  path === "/api/encouragements" ||
-  path === profilePhotoPath ||
-  workoutPhotoPath.test(path);
+  path === "/api/encouragements"
+    ? maxPhotos
+    : Number(path === profilePhotoPath || workoutPhotoPath.test(path));
 
 export function validatePhoto(image, message = "This photo cannot be used.") {
   validate(
@@ -80,11 +95,37 @@ export function parsePhoto(image) {
   return data;
 }
 
+// The photos of a message or meal: a list, or the single photo of an older app version.
+// `read` turns each entry of the list into a photo.
+export function parsePhotos({ photo, photos }, read = parsePhoto) {
+  if (photos === undefined) return [parsePhoto(photo)].filter(Boolean);
+  validate(Array.isArray(photos));
+  validate(
+    photos.length <= maxPhotos,
+    `You can add up to ${maxPhotos} photos.`,
+  );
+  return photos.map((image) => {
+    const data = read(image);
+    validate(data, "This photo cannot be used.");
+    return data;
+  });
+}
+
+// The columns `photoId` and `morePhotoIds` of an entry, and the list made of them.
+export const morePhotoIds = (table, column, owner) =>
+  `(SELECT json_group_array(photo_id ORDER BY photos.rowid) FROM ${table} JOIN photos ON photos.id=photo_id WHERE ${column}=${owner}) AS morePhotoIds`;
+export const withPhotoIds = ({ morePhotoIds, ...entry }) => ({
+  ...entry,
+  photoIds: [entry.photoId, ...JSON.parse(morePhotoIds)].filter(Boolean),
+});
+
 // A photo has no sharing state of its own. It is visible to a partner exactly as long
 // as an entry that uses it is shared with the current pair. A profile picture is visible
 // to the current partner, like the name.
 const workoutPhotos =
   "(SELECT workout_id,photo_id FROM workout_photos UNION ALL SELECT workout_id,photo_id FROM workout_more_photos)";
+const messagePhotos =
+  "(SELECT message_id,photo_id FROM message_photos UNION ALL SELECT message_id,photo_id FROM message_more_photos)";
 export function photoStore({ query, one, run, limit = maxStorage }) {
   const add = (uid, data) => {
     const used = one(
@@ -108,8 +149,21 @@ export function photoStore({ query, one, run, limit = maxStorage }) {
     remove(uid, photoId) {
       run("DELETE FROM photos WHERE id=? AND user_id=?", photoId, uid);
     },
-    addToMessage(uid, messageId, data) {
-      run("INSERT INTO message_photos VALUES(?,?)", messageId, add(uid, data));
+    // Removes a photo and returns its data.
+    take: (uid, photoId) =>
+      one(
+        "DELETE FROM photos WHERE id=? AND user_id=? RETURNING data",
+        photoId,
+        uid,
+      ).data,
+    addToMessage(uid, messageId, [first, ...more]) {
+      run("INSERT INTO message_photos VALUES(?,?)", messageId, add(uid, first));
+      for (const data of more)
+        run(
+          "INSERT INTO message_more_photos VALUES(?,?)",
+          add(uid, data),
+          messageId,
+        );
     },
     // The photo IDs of all activities a person can see, in the order they were added.
     ofWorkouts(uid, pairId) {
@@ -134,11 +188,8 @@ export function photoStore({ query, one, run, limit = maxStorage }) {
         workoutId,
       );
       if (known.same) return false;
-      if (known.n >= maxWorkoutPhotos)
-        fail(
-          409,
-          `You can add up to ${maxWorkoutPhotos} photos to an activity.`,
-        );
+      if (known.n >= maxPhotos)
+        fail(409, `You can add up to ${maxPhotos} photos to an activity.`);
       const photoId = add(uid, data);
       if (one("SELECT 1 FROM workout_photos WHERE workout_id=?", workoutId))
         run("INSERT INTO workout_more_photos VALUES(?,?)", photoId, workoutId);
@@ -169,14 +220,17 @@ export function photoStore({ query, one, run, limit = maxStorage }) {
       const row = one(
         `SELECT data FROM photos WHERE id=? AND (user_id=? OR EXISTS(
            SELECT 1 FROM meal_posts WHERE photo_id=photos.id AND pair_id=?) OR EXISTS(
+           SELECT 1 FROM meal_more_photos m JOIN meal_posts ON meal_posts.id=meal_id
+           WHERE m.photo_id=photos.id AND pair_id=?) OR EXISTS(
            SELECT 1 FROM ${workoutPhotos} JOIN workouts ON workouts.id=workout_id
            WHERE photo_id=photos.id AND pair_id=?) OR EXISTS(
-           SELECT 1 FROM message_photos JOIN encouragements ON encouragements.id=message_id
+           SELECT 1 FROM ${messagePhotos} JOIN encouragements ON encouragements.id=message_id
            WHERE photo_id=photos.id AND pair_id=?) OR EXISTS(
            SELECT 1 FROM profile_photos JOIN members USING(user_id)
            WHERE photo_id=photos.id AND pair_id=?))`,
         photoId,
         uid,
+        pairId,
         pairId,
         pairId,
         pairId,

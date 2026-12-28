@@ -32,15 +32,23 @@ import { cheatDayStore, migrateCheatDays } from "./cheat-days.mjs";
 import { migrateTogether, togetherPath, togetherStore } from "./together.mjs";
 import {
   migratePhotos,
+  morePhotoIds,
   parsePhoto,
+  parsePhotos,
   photoStore,
   profilePhotoPath,
+  withPhotoIds,
   workoutPhotoPath,
 } from "./photos.mjs";
 export { HttpError } from "./validation.mjs";
 
 const highFiveText = "High Five! 🙌";
 const nudgeText = "Thinking of you 👋";
+const moreOfMessage = morePhotoIds(
+  "message_more_photos",
+  "message_id",
+  "encouragements.id",
+);
 export function openStore(
   filename,
   { registrationCode, production = false, photoStorage, onNews } = {},
@@ -291,9 +299,9 @@ export function openStore(
         pairId,
       ),
       encouragements: query(
-        "SELECT id,user_id AS ownerId,text,date,edited_at AS editedAt,photo_id AS photoId FROM encouragements LEFT JOIN message_photos ON message_id=id WHERE pair_id=? ORDER BY date DESC LIMIT 100",
+        `SELECT id,user_id AS ownerId,text,date,edited_at AS editedAt,photo_id AS photoId,${moreOfMessage} FROM encouragements LEFT JOIN message_photos ON message_id=id WHERE pair_id=? ORDER BY date DESC LIMIT 100`,
         pairId,
-      ),
+      ).map(withPhotoIds),
       reactions: pairId ? reactions.list(pairId) : [],
     };
   }
@@ -836,12 +844,13 @@ export function openStore(
         reactions.forget("checkin", checkinId);
       } else if (path === "/api/encouragements" && verb === "POST") {
         const timestamp = Date.now();
-        const photo = parsePhoto(b.photo);
+        const sentPhotos = parsePhotos(b);
+        const count = sentPhotos.length;
         const row = {
           pair_id: requirePair(pairId),
           user_id: uid,
           // A photo can be sent without words.
-          text: photo && !b.text ? "" : text(b.text, 280),
+          text: count && !b.text ? "" : text(b.text, 280),
         };
         const sent = createOnce("encouragements", b.id, row, () => {
           const recent = one(
@@ -857,7 +866,7 @@ export function openStore(
               "You have sent several encouragements today. Please try again later.",
             );
           if (
-            !photo &&
+            !count &&
             recent.latest &&
             Date.parse(recent.latest) > timestamp - 30000
           )
@@ -867,9 +876,13 @@ export function openStore(
             );
           return { date: new Date(timestamp).toISOString() };
         });
-        if (sent && photo) {
-          photos.addToMessage(uid, sent, photo);
-          tell("posts", "today", "shared a photo.");
+        if (sent && count) {
+          photos.addToMessage(uid, sent, sentPhotos);
+          tell(
+            "posts",
+            "today",
+            count > 1 ? `shared ${count} photos.` : "shared a photo.",
+          );
         } else if (sent)
           tell(
             "messages",
@@ -1027,9 +1040,9 @@ export function openStore(
       foods: foods.list(uid),
       checkins: query("SELECT mood,date FROM checkins WHERE user_id=?", uid),
       encouragements: query(
-        "SELECT text,date,photo_id AS photoId FROM encouragements LEFT JOIN message_photos ON message_id=id WHERE user_id=?",
+        `SELECT text,date,photo_id AS photoId,${moreOfMessage} FROM encouragements LEFT JOIN message_photos ON message_id=id WHERE user_id=?`,
         uid,
-      ),
+      ).map(withPhotoIds),
       dates: query(
         "SELECT title,date,minutes,status FROM dates WHERE creator_id=?",
         uid,

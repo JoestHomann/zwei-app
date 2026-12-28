@@ -62,6 +62,7 @@ import {
 } from "./recipes.mjs";
 import { activityCollection, activityPage } from "./activities.mjs";
 import { hasShare, newShare } from "./moments.mjs";
+import { createPhotoViewer, maxPhotos } from "./photos.mjs";
 import { createPictureEditor } from "./picture.mjs";
 import { createReactions, withReaction } from "./reactions.mjs";
 import { isJoined, togetherRequests } from "./together.mjs";
@@ -170,6 +171,10 @@ const scanner = createScanner({
 const pictureEditor = createPictureEditor({
   root: document.querySelector("#picture"),
   save: savePicture,
+});
+const photoViewer = createPhotoViewer({
+  root: document.querySelector("#photo-viewer"),
+  load: loadPhoto,
 });
 const reactions = createReactions({
   root: document.querySelector("#reactions"),
@@ -540,38 +545,61 @@ async function photoData(file, size = 1280, quality = 0.8) {
   image.close();
   return canvas.toDataURL("image/jpeg", quality);
 }
+// Slow mobile connections need longer for several photos.
+const uploadTime = (photos) => 60000 + 12000 * Math.max(0, photos.length - 1);
 // Smaller than for an estimate, because saved photos stay in the database.
 const postPhoto = (file) => photoData(file, 1080, 0.75);
 const unreadablePhoto = "This photo could not be opened. Try another one.";
-async function choosePostPhoto(file) {
-  const state = nutrition;
-  try {
-    const photo = await postPhoto(file);
-    if (nutrition !== state || busy) return;
-    state.post.photo = photo;
-    state.post.photoId = null;
-    notice("");
-    render();
+// Adds chosen photos to an entry that is not saved yet. `wanted` tells whether it is
+// still being written once the photos are ready.
+async function addPhotos(input, photos, wanted) {
+  const files = [...input.files].slice(0, maxPhotos - photos.length);
+  const left = input.files.length - files.length;
+  const { form } = input;
+  // Several large photos take a moment, and none may be missing when it is sent.
+  form
+    .querySelectorAll("[type=submit]")
+    .forEach((button) => (button.disabled = true));
+  form.querySelector("[data-photo-label]").textContent = "Adding…";
+  const added = [];
+  let unreadable = 0;
+  for (const file of files)
+    await postPhoto(file)
+      .then((photo) => added.push(photo))
+      .catch(() => unreadable++);
+  if (!wanted() || !data) return false;
+  // Something else may have been changed in the meantime.
+  photos.push(...added.slice(0, maxPhotos - photos.length));
+  const problem = left
+    ? `You can add up to ${maxPhotos} photos. ${left === 1 ? "One was" : `${left} were`} left out.`
+    : !unreadable
+      ? ""
+      : files.length === 1
+        ? unreadablePhoto
+        : `${unreadable} of ${files.length} photos could not be opened.`;
+  notice(problem, Boolean(problem));
+  render();
+  return true;
+}
+async function choosePostPhotos(input) {
+  const { post } = nutrition;
+  if (await addPhotos(input, post.photos, () => nutrition.post === post))
     main
       .querySelector('[data-form="nutrition-post"]')
       ?.scrollIntoView({ block: "nearest" });
-  } catch {
-    notice(unreadablePhoto, true);
-  }
 }
-async function chooseSharePhoto(file) {
+async function chooseSharePhotos(input) {
   const { share } = historyOptions;
-  try {
-    const photo = await postPhoto(file);
-    if (historyOptions.share !== share || busy) return;
-    share.photo = photo;
-    notice("");
-    render();
-    main.querySelector("#share [type=submit]")?.focus();
-  } catch {
-    notice(unreadablePhoto, true);
-    showShareProblem();
-  }
+  if (
+    !(await addPhotos(
+      input,
+      share.photos,
+      () => historyOptions.share === share,
+    ))
+  )
+    return;
+  showShareProblem();
+  main.querySelector("#share [type=submit]")?.focus();
 }
 // The open sheet covers the notice, so a problem also appears inside the sheet.
 function showShareProblem() {
@@ -690,7 +718,7 @@ async function estimateFromPhoto(file) {
     if (items.length) {
       state.estimate = items;
       // Offered when saving the meal. It can be removed there.
-      state.post.photo = await postPhoto(file);
+      state.post.photos = [await postPhoto(file)];
     } else message = "No food was recognized in this photo.";
   } catch (error) {
     message = error.message;
@@ -738,6 +766,7 @@ let reconnectTimer = null;
 let reconnectDelay = 0;
 const clearView = () => {
   scanner.close();
+  photoViewer.close();
   generation++;
   data = null;
   invite = null;
@@ -862,7 +891,7 @@ function renderUpdate() {
   if (focused) version.querySelector("button").focus({ preventScroll: true });
 }
 const hasMeal = ({ post, estimate }) =>
-  Boolean(post.photo || post.title || post.items.length || estimate);
+  Boolean(post.photos.length || post.title || post.items.length || estimate);
 const hasUnsavedWork = () =>
   currentDrafts().length > 0 ||
   Boolean(suspended?.drafts.length) ||
@@ -922,13 +951,6 @@ function render() {
   const collection = activityRoute(location.hash);
   // Drawn maps move to the new page, so a refresh in the background never flickers.
   const maps = [...main.querySelectorAll("[data-route-map]")];
-  // The same goes for the photo a row of photos was moved to.
-  const albums = new Map(
-    [...main.querySelectorAll("[data-album]")].map((x) => [
-      x.dataset.album,
-      x.scrollLeft,
-    ]),
-  );
   main.innerHTML = settingUp
     ? setup(data, setupStep)
     : collection
@@ -954,8 +976,6 @@ function render() {
       maps.find((x) => x.dataset.routeMap === map.dataset.routeMap) ?? map,
     );
   reopenEntries();
-  for (const row of main.querySelectorAll("[data-album]"))
-    row.scrollLeft = albums.get(row.dataset.album) ?? 0;
   const waiting = data ? waitingProposals(data) : 0;
   navNode.innerHTML = nav(tab, waiting);
   if (!document.hidden) pushDevice.badge(openQuestions());
@@ -1383,8 +1403,6 @@ main.addEventListener("submit", async (event) => {
     const shared = submitter?.value === "share";
     const { editing } = post;
     const date = editing ? v.date : openDay();
-    // An edited meal keeps its photo unless it was replaced or removed.
-    const photo = editing && post.photoId ? undefined : post.photo;
     let saved = false;
     await mutate("/meal-posts" + (editing ? "/" + editing : ""), {
       body: {
@@ -1392,7 +1410,7 @@ main.addEventListener("submit", async (event) => {
         title: v.title,
         date,
         slot: editing ? v.slot : nutrition.adding,
-        photo,
+        photos: post.photos,
         valuesShared: data.pair
           ? v.valuesShared === "on"
           : (post.valuesShared ?? true),
@@ -1406,7 +1424,7 @@ main.addEventListener("submit", async (event) => {
             }),
         items: post.items,
       },
-      timeout: 60000,
+      timeout: uploadTime(post.photos),
       onSuccess: () => {
         if (editing) resetMeal();
         setDay(date);
@@ -1778,15 +1796,21 @@ main.addEventListener("submit", async (event) => {
       });
     }
     case "moment": {
-      const { photo } = historyOptions.share;
+      const { photos } = historyOptions.share;
+      const count = photos.length;
       await mutate("/encouragements", {
         body: {
           id: submissionId(el),
           text: v.text.trim(),
-          ...(photo ? { photo } : {}),
+          ...(count ? { photos } : {}),
         },
-        timeout: photo ? 60000 : undefined,
-        success: photo ? "Photo shared." : "Message sent.",
+        timeout: count ? uploadTime(photos) : undefined,
+        success:
+          count > 1
+            ? `${count} photos shared.`
+            : count
+              ? "Photo shared."
+              : "Message sent.",
       });
       return showShareProblem();
     }
@@ -1847,6 +1871,12 @@ main.addEventListener("click", async (event) => {
   if (!target || busy) return;
   const action = target.dataset.action,
     id = target.dataset.id;
+  if (action === "photo-open" && data) {
+    const photos = JSON.parse(target.closest("[data-album]").dataset.album);
+    return reactions.afterTap(event, () => {
+      if (data) photoViewer.open(photos, Number(id));
+    });
+  }
   if (action.startsWith("nutrition-") && data) {
     if (action === "nutrition-discard") {
       nutrition.estimate = null;
@@ -1970,7 +2000,7 @@ main.addEventListener("click", async (event) => {
         onSuccess: () => (nutrition.open = null),
       });
     if (action === "nutrition-photo-remove")
-      nutrition.post.photo = nutrition.post.photoId = null;
+      nutrition.post.photos.splice(Number(id), 1);
     if (action === "nutrition-cancel") {
       const { editing } = nutrition.post;
       resetMeal();
@@ -2057,7 +2087,7 @@ main.addEventListener("click", async (event) => {
       });
     }
     if (action === "nutrition-delete") {
-      if (!confirm("Delete this meal and its photo?")) return;
+      if (!confirm("Delete this meal and its photos?")) return;
       return mutate("/meal-posts/" + encodeURIComponent(id), {
         method: "DELETE",
         success: "Meal deleted.",
@@ -2272,7 +2302,7 @@ main.addEventListener("click", async (event) => {
   if (action === "share-open") return openShare();
   if (action === "share-close") return target.closest("dialog").close();
   if (action === "share-photo-remove") {
-    historyOptions.share.photo = null;
+    historyOptions.share.photos.splice(Number(id), 1);
     return render();
   }
   if (action === "checkin") {
@@ -2777,13 +2807,13 @@ main.addEventListener("change", (event) => {
     return;
   }
   if (event.target.matches("[data-share-photo]")) {
-    const [file] = event.target.files;
-    if (file && !busy && data) chooseSharePhoto(file);
+    if (event.target.files.length && !busy && data)
+      chooseSharePhotos(event.target);
     return;
   }
   if (event.target.matches("[data-post-photo]")) {
-    const [file] = event.target.files;
-    if (file && !busy && data) choosePostPhoto(file);
+    if (event.target.files.length && !busy && data)
+      choosePostPhotos(event.target);
     return;
   }
 });
@@ -2804,6 +2834,7 @@ main.addEventListener("click", (event) => {
 });
 window.addEventListener("hashchange", (event) => {
   if (openAccountLink()) return;
+  photoViewer.close();
   if (!history.state)
     history.replaceState({ from: new URL(event.oldURL).hash }, "");
   historyOptions.editingId = null;

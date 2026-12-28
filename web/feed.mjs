@@ -10,6 +10,7 @@ import {
   moodLabels,
   weekStart,
 } from "./domain.mjs";
+import { album, photosOf } from "./photos.mjs";
 import { ownEmojis } from "./reactions.mjs";
 import {
   albumOf,
@@ -46,30 +47,9 @@ export function macroFigures(values) {
     ? `<dl class="macros">${known.map(([label, key]) => `<div><dt>${label}</dt><dd>${formatNumber(values[key])} <small>g</small></dd></div>`).join("")}</dl>`
     : "";
 }
-// The app loads the image once it comes into view.
-export const photoFrame = (id, title) =>
-  id
-    ? `<div class="post-photo"><img data-photo="${e(id)}" alt="Photo of ${e(title)}"></div>`
-    : "";
-// Several photos stand side by side. The next one is partly visible, so it is clear that
-// the row can be moved.
-export function album(photos, title, key) {
-  if (photos.length < 2)
-    return photos.length
-      ? photoFrame(
-          photos[0].id,
-          photos[0].by ? `${title}, by ${photos[0].by}` : title,
-        )
-      : "";
-  return `<div class="album" role="group" tabindex="0" data-album="${e(key)}" aria-label="${photos.length} photos of ${e(title)}">${photos
-    .map(
-      ({ id, by }, i) =>
-        `<figure><div class="post-photo"><img data-photo="${e(id)}" alt="Photo ${i + 1} of ${photos.length} of ${e(title)}"></div><figcaption class="small">${i + 1} of ${photos.length}${by ? ` · ${e(by)}` : ""}</figcaption></figure>`,
-    )
-    .join("")}</div>`;
-}
 export const mealDetails = (post) =>
-  photoFrame(post.photoId, post.title) +
+  album(photosOf(post), post.title) + mealValues(post);
+const mealValues = (post) =>
   macroFigures(post) +
   (post.items.length
     ? `<p class="small post-items">${post.items
@@ -81,18 +61,18 @@ export const mealDetails = (post) =>
         .join(" · ")}</p>`
     : "");
 const mealContent = (post) =>
-  photoFrame(post.photoId, post.title) +
+  album(photosOf(post), post.title) +
   `<div class="row"><strong class="list-title">${e(post.title)}</strong>${post.energy == null ? "" : `<span class="metric">${formatNumber(Math.round(post.energy))} <small>kcal</small></span>`}</div>` +
-  mealDetails({ ...post, photoId: null });
+  mealValues(post);
 const content = {
   meal: mealContent,
   workout: (w, d) =>
-    album(albumOf(d, w), w.kind, w.id) +
+    album(albumOf(d, w), w.kind) +
     `<strong class="list-title">${e(w.kind)}</strong>${isJoined(w) && otherEntry(d, w) ? bothFigures(d, w) : entryFigures(w)}${w.note ? `<p class="post-text">${e(w.note)}</p>` : ""}${isAsked(w) && w.ownerId === d.me.id ? `<p class="note">Waiting for ${e(d.pair.partner.name)} to confirm that you did this together.</p>` : ""}`,
   goal: () =>
     `<p class="post-goal"><span class="goal-check" aria-hidden="true">✓</span>Weekly activity goal reached</p>`,
   message: (x) =>
-    photoFrame(x.photoId, "a shared moment") +
+    album(photosOf(x), "a shared moment") +
     (x.text ? `<p class="post-text">${e(x.text)}</p>` : ""),
   team: () =>
     `<p class="post-goal"><span class="goal-check" aria-hidden="true">✓</span>You both reached your weekly goal</p>`,

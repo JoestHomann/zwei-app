@@ -7,7 +7,12 @@ import {
   validate,
 } from "./validation.mjs";
 import { now } from "./primitives.mjs";
-import { parsePhoto } from "./photos.mjs";
+import {
+  morePhotoIds,
+  parsePhoto,
+  parsePhotos,
+  withPhotoIds,
+} from "./photos.mjs";
 import { addColumn } from "./schema.mjs";
 import {
   diaryLimit,
@@ -119,10 +124,9 @@ function fromItems(items) {
   };
 }
 
-const fields =
-  "id,user_id AS ownerId,title,date,energy,protein,carbs,fat,items,photo_id AS photoId,created_at AS createdAt,pair_id IS NOT NULL AS shared,values_shared AS valuesShared,slot";
+const fields = `id,user_id AS ownerId,title,date,energy,protein,carbs,fat,items,photo_id AS photoId,${morePhotoIds("meal_more_photos", "meal_id", "meal_posts.id")},created_at AS createdAt,pair_id IS NOT NULL AS shared,values_shared AS valuesShared,slot`;
 const present = (row) => ({
-  ...row,
+  ...withPhotoIds(row),
   // Foods saved before the diary existed are identified by their position.
   items: JSON.parse(row.items).map((item, i) => ({ id: `i${i}`, ...item })),
   shared: Boolean(row.shared),
@@ -163,6 +167,15 @@ export function mealPostStore({ query, one, run, createOnce, photos }) {
       ...Object.values(values),
       postId,
     );
+  // The first photo stays in the row, which older releases read.
+  const addMore = (uid, postId, more) => {
+    for (const data of more)
+      run(
+        "INSERT INTO meal_more_photos VALUES(?,?)",
+        photos.add(uid, data),
+        postId,
+      );
+  };
   return {
     list(uid, pairId) {
       const own = query(
@@ -186,8 +199,8 @@ export function mealPostStore({ query, one, run, createOnce, photos }) {
         .map(present)
         .map(({ ownerId, ...post }) => post),
     add(uid, pairId, body) {
-      const photo = parsePhoto(body.photo);
-      return createOnce(
+      const [first, ...more] = parsePhotos(body);
+      const added = createOnce(
         "meal_posts",
         body.id,
         {
@@ -197,32 +210,47 @@ export function mealPostStore({ query, one, run, createOnce, photos }) {
           slot: body.slot == null ? null : parseSlot(body.slot),
         },
         () => ({
-          photo_id: photo && photos.add(uid, photo),
+          photo_id: first ? photos.add(uid, first) : null,
           created_at: now(),
         }),
       );
+      if (added) addMore(uid, added, more);
+      return added;
     },
-    // Corrects an own meal. Its photo stays unless a new one or null is sent.
+    // Corrects an own meal. Its photos stay unless others are sent: a list names those
+    // that stay by their ID and contains the new ones, which follow after them.
     edit(uid, postId, body) {
-      const current = one(
-        "SELECT photo_id FROM meal_posts WHERE id=? AND user_id=?",
+      const row = one(
+        `SELECT ${fields} FROM meal_posts WHERE id=? AND user_id=?`,
         postId,
         uid,
       );
-      if (!current) fail(404, "Meal not found");
+      if (!row) fail(404, "Meal not found");
       const values = {
         ...details(body),
         ...(body.slot === undefined ? {} : { slot: parseSlot(body.slot) }),
       };
       save(postId, values);
-      if (body.photo === undefined) return;
-      const photo = parsePhoto(body.photo);
-      if (current.photo_id) photos.remove(uid, current.photo_id);
-      run(
-        "UPDATE meal_posts SET photo_id=? WHERE id=?",
-        photo && photos.add(uid, photo),
-        postId,
+      if (body.photo === undefined && body.photos === undefined) return;
+      const { photoIds } = present(row);
+      const sent = parsePhotos(body, (image) =>
+        photoIds.includes(image) ? image : parsePhoto(image),
       );
+      const kept = photoIds.filter((photoId) => sent.includes(photoId));
+      for (const photoId of photoIds)
+        if (!kept.includes(photoId)) photos.remove(uid, photoId);
+      const added = sent.filter((image) => typeof image !== "string");
+      // The next photo takes the place of a removed first one. It is saved again, because
+      // a photo that leaves the list of further ones is deleted.
+      if (kept[0] !== row.photoId || !kept.length) {
+        const next = kept.length ? photos.take(uid, kept[0]) : added.shift();
+        run(
+          "UPDATE meal_posts SET photo_id=? WHERE id=?",
+          next ? photos.add(uid, next) : null,
+          postId,
+        );
+      }
+      addMore(uid, postId, added);
     },
     // Adds foods to the private list of one part of the day, or starts it. Foods that
     // are already there are skipped, so a repeated request never counts them twice.
@@ -336,6 +364,7 @@ export function mealPostStore({ query, one, run, createOnce, photos }) {
         postId,
         uid,
       );
+      // Further photos end with the meal in the database itself.
       if (!post) fail(404, "Meal not found");
       run("DELETE FROM meal_posts WHERE id=?", postId);
       if (post.photo_id) photos.remove(uid, post.photo_id);

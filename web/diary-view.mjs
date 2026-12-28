@@ -33,7 +33,8 @@ import {
   weekReview,
   weightChange,
 } from "./week.mjs";
-import { macroFigures, mealDetails, photoFrame } from "./feed.mjs";
+import { macroFigures, mealDetails } from "./feed.mjs";
+import { album, photoPicker, photosOf } from "./photos.mjs";
 import { entryRow, row, section } from "./layout.mjs";
 
 const round = (value) => kcal(Math.round(value));
@@ -270,7 +271,7 @@ function menu(post, partner) {
   const id = e(post.id);
   const item = (label, action, cls = "") =>
     `<button type="button" class="${cls}" data-action="${action}" data-id="${id}">${label}</button>`;
-  return `<details class="post-menu" name="post-menu"><summary aria-label="Options for ${e(post.title)}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="post-menu-items">${item("Name, photo and date", "nutrition-edit")}${partner && post.shared ? item("Make private", "nutrition-private") : ""}${item("Delete", "nutrition-delete", "menu-danger")}</div></details>`;
+  return `<details class="post-menu" name="post-menu"><summary aria-label="Options for ${e(post.title)}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="post-menu-items">${item("Name, photos and date", "nutrition-edit")}${partner && post.shared ? item("Make private", "nutrition-private") : ""}${item("Delete", "nutrition-delete", "menu-danger")}</div></details>`;
 }
 // Who sees a meal is always written next to it.
 function sharing(post, partner) {
@@ -313,7 +314,7 @@ function dish(post, partner, editing) {
       .join(" · "),
     value: energy(post.energy),
     attributes: `data-entry="${e(post.id)}"`,
-    body: `${complete ? photoFrame(post.photoId, post.title) + macroFigures(post) + foodRows(post, editing) : mealDetails(post)}${button("Eat again", "nutrition-again", "secondary full", post.id)}${sharing(post, partner)}`,
+    body: `${complete ? album(photosOf(post), post.title) + macroFigures(post) + foodRows(post, editing) : mealDetails(post)}${button("Eat again", "nutrition-again", "secondary full", post.id)}${sharing(post, partner)}`,
   });
 }
 function slotSection(slot, posts, { partner, editing }) {
@@ -374,11 +375,12 @@ function mealForm(state, partner, lastChoice) {
   const complete = hasValues(post.items);
   const value = (label, name) =>
     amount(label, name, post.values[name], name === "energy" ? 50000 : 10000);
-  const photo = post.photo
-    ? `<div class="post-photo"><img src="${e(post.photo)}" alt="Your meal photo"></div>`
-    : photoFrame(post.photoId, post.title);
+  const picker = photoPicker(post.photos, {
+    input: "data-post-photo",
+    remove: "nutrition-photo-remove",
+  });
   const names = post.items.map((item) => e(item.name)).join(", ");
-  return `<form class="form" data-form="nutrition-post" data-submission-id="${e(post.id)}">${photo ? `${photo}${button("Remove photo", "nutrition-photo-remove", "secondary full")}` : `<label class="btn secondary full file-button">Add a photo<input type="file" accept="image/*" data-post-photo></label>`}<label>What did you eat?<input name="title" maxlength="100" required value="${e(post.title)}" placeholder="Rice bowl with chicken"></label>${
+  return `<form class="form" data-form="nutrition-post" data-submission-id="${e(post.id)}">${picker}<label>What did you eat?<input name="title" maxlength="100" required value="${e(post.title)}" placeholder="Rice bowl with chicken"></label>${
     post.editing
       ? `<div class="split"><label>Date<input name="date" type="date" required max="${localDay()}" value="${e(post.date)}"></label><label>Meal<select name="slot">${slotOptions(post.slot)}</select></label></div>`
       : ""
@@ -386,7 +388,7 @@ function mealForm(state, partner, lastChoice) {
     complete
       ? `<p class="calculation-total">${names} <strong>${round(mealCalories(post.items))} kcal</strong></p>`
       : `<p class="field-hint">Values of the whole meal, as far as you know them.</p><div class="split">${value("Energy (kcal)", "energy")}${value("Protein (g)", "protein")}${value("Carbs (g)", "carbs")}${value("Fat (g)", "fat")}</div>${names ? `<p class="note">Ingredients: ${names}</p>` : ""}`
-  }${partner ? `<label class="check"><input type="checkbox" name="valuesShared"${(post.valuesShared ?? lastChoice) ? " checked" : ""}><span>Include calories and nutrients when shared<br><span class="field-hint">Without them, ${e(partner.name)} sees the photo, name and ingredients only.</span></span></label>` : ""}${
+  }${partner ? `<label class="check"><input type="checkbox" name="valuesShared"${(post.valuesShared ?? lastChoice) ? " checked" : ""}><span>Include calories and nutrients when shared<br><span class="field-hint">Without them, ${e(partner.name)} sees the photos, name and ingredients only.</span></span></label>` : ""}${
     post.editing
       ? `<button class="solid full" type="submit">Save changes</button>${button("Cancel", "nutrition-cancel", "secondary full")}`
       : partner
@@ -561,7 +563,7 @@ function addPage(state, options) {
     .reduce((sum, post) => sum + (post.energy ?? 0), 0);
   const lastChoice = lastValuesShared(posts);
   const begun =
-    state.post.photo ||
+    state.post.photos.length > 0 ||
     state.post.title ||
     state.post.items.length > 0 ||
     Object.values(state.post.values).some((x) => x != null && x !== "");

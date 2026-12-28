@@ -325,7 +325,10 @@ test("the app shows one post, one entry in the collection and both people", (t) 
   const html = feed(d, new Date(), { workoutForm });
   assert.match(html, /You and Alex/);
   assert.match(html, /2 photos of Running/);
-  assert.match(html, /1 of 2 · You[\s\S]*2 of 2 · Alex/);
+  assert.match(
+    html,
+    /1 of 2 of Running, by You[\s\S]*2 of 2 of Running, by Alex/,
+  );
   assert.match(html, /Delete for me/);
   // Each person's own tile shows the own photo.
   const tiles = youTwo(d);
@@ -352,16 +355,20 @@ test("photos and activities of an older database survive the update", (t) => {
   const { a, b, store } = setup(t, file);
   a.send("/workouts", run());
   a.send(`/workouts/${a.mine()[0].id}/photos`, { photo: picture(1) });
+  a.send("/encouragements", { text: "Lake", photo: picture(2) });
   const [before] = a.mine();
+  const [sent] = a.view().encouragements;
   // Back to the tables of the release before.
   const db = new DatabaseSync(file);
   db.exec(`DROP TABLE together_workouts; DROP TABLE together; DROP TABLE together_dismissals;
-    DROP TABLE workout_more_photos; ALTER TABLE workouts DROP COLUMN started_at;`);
+    DROP TABLE workout_more_photos; DROP TABLE message_more_photos; DROP TABLE meal_more_photos; ALTER TABLE workouts DROP COLUMN started_at;`);
   db.close();
   const next = openStore(file);
   t.after(() => next.close());
   const view = next.dashboard(a.id);
   assert.deepEqual(view.workouts, [before]);
   assert.ok(next.photo(b.id, before.photoId));
+  assert.deepEqual(view.encouragements, [sent]);
+  assert.ok(next.photo(b.id, sent.photoId));
   assert.ok(store);
 });

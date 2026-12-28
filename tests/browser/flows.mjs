@@ -772,6 +772,86 @@ test("a calorie limit is calculated in setup and answers a day over it", async (
   assert.deepEqual(problems, []);
 });
 
+test("several photos are shared at once, removed and swiped through", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const [first, second] = [await phone(), await phone()];
+  await signIn(first, alex);
+  await signIn(second, sam);
+  await first.getByRole("button", { name: "Share something" }).click();
+  const sheet = first.getByRole("dialog", { name: "Share with Sam" });
+  const input = sheet.locator("[data-share-photo]");
+  const chosen = sheet.getByRole("img", { name: "Your photo" });
+  await input.setInputFiles([icon(512), icon(192), icon(512)]);
+  await chosen.nth(2).waitFor();
+  await input.setInputFiles(Array(9).fill(icon(192)));
+  await sheet.getByText("2 were left out.").waitFor();
+  assert.equal(await chosen.count(), 10);
+  assert.equal(await input.count(), 0);
+  for (let left = 9; left >= 6; left--) {
+    await sheet
+      .getByRole("button", { name: "Remove photo 1", exact: true })
+      .click();
+    assert.equal(await chosen.count(), left);
+  }
+  await sheet.getByLabel("Caption (optional)").fill("Our weekend");
+  await sheet.getByRole("button", { name: "Share", exact: true }).click();
+  await notice(first, "6 photos shared.");
+
+  await second.reload();
+  const shared = post(second, "Our weekend");
+  const pictures = shared.locator(".album button");
+  await shared.locator("img[src^=blob]").nth(3).waitFor();
+  assert.equal(await pictures.count(), 4);
+  await shared.getByText("+2").waitFor();
+
+  const viewer = second.getByRole("dialog", { name: "Photos" });
+  await pictures.nth(1).tap();
+  await viewer.getByText("2 of 6").waitFor();
+  await second.keyboard.press("ArrowRight");
+  await viewer.getByText("3 of 6").waitFor();
+  await viewer.locator("li:nth-child(3) img[src^=blob]").waitFor();
+  await viewer.getByRole("button", { name: "Close" }).click();
+  await viewer.waitFor({ state: "hidden" });
+
+  // A double tap on a photo is a heart and does not open it, and neither does holding.
+  await pictures.first().scrollIntoViewIfNeeded();
+  const { x, y } = await pictures.first().boundingBox();
+  await second.touchscreen.tap(x + 60, y + 60);
+  await second.touchscreen.tap(x + 60, y + 60);
+  await shared.getByRole("button", { name: /^Your reaction: ❤️/ }).waitFor();
+  await second.waitForTimeout(500);
+  assert.equal(await viewer.isVisible(), false);
+  assert.deepEqual(problems, []);
+});
+
+test("a meal has several photos that can be changed later", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const page = await phone();
+  await signIn(page, alex);
+  await openTab(page, "Nutrition");
+  await page.getByRole("button", { name: "Add food to lunch" }).click();
+  await page.getByText("Enter a whole meal or only calories").click();
+  const form = page.locator('[data-form="nutrition-post"]');
+  await form.locator("[data-post-photo]").setInputFiles([icon(512), icon(192)]);
+  await form.getByRole("img", { name: "Your photo 2" }).waitFor();
+  await form.getByLabel("What did you eat?").fill("Picnic");
+  await form.getByRole("button", { name: "Share with Sam" }).click();
+  await notice(page, "Shared with Sam.");
+  await openTab(page, "Today");
+  const picnic = post(page, "Picnic");
+  assert.equal(await picnic.locator(".album button").count(), 2);
+  await chooseIn(picnic, "Edit");
+  await form.getByRole("button", { name: "Remove photo 1" }).click();
+  await form.locator("[data-post-photo]").setInputFiles([icon(192), icon(512)]);
+  await form.getByRole("img", { name: "Your photo 3" }).waitFor();
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await notice(page, "Meal updated.");
+  await openTab(page, "Today");
+  await picnic.locator("img[src^=blob]").nth(2).waitFor();
+  assert.equal(await picnic.locator(".album button").count(), 3);
+  assert.deepEqual(problems, []);
+});
+
 const chooseIn = async (item, name) => {
   await item.getByLabel("Options for your post").click();
   await item.getByRole("button", { name }).click();
@@ -815,7 +895,9 @@ test("an activity done together is confirmed, edited and illustrated by both", a
   await mine.getByLabel("Options for your post").click();
   await mine.locator("[data-workout-photo]").setInputFiles(icon(192));
   await notice(first, "Photo added. Sam can see it.");
-  await mine.getByText("2 of 2 · Sam").waitFor();
+  await mine
+    .getByRole("button", { name: "Photo 2 of 2 of Running, by Sam" })
+    .waitFor();
   await openProfile(first);
   await first.getByRole("link", { name: "See all 3" }).click();
   await first.getByRole("button", { name: "Together" }).click();

@@ -7,6 +7,8 @@ const doubleTapTime = 300;
 // How far a finger may move while it still counts as resting on one spot.
 const slack = 10;
 const tapDistance = 40;
+// A photo is a button, but reacts like the rest of its post.
+const photoButton = '[data-action="photo-open"]';
 
 const isOwn = (d, key) => (x) =>
   x.kind !== "reply" &&
@@ -60,7 +62,9 @@ export function createReactions({ root, posts, read, react }) {
     groups = null,
     press = null,
     lastTap = null,
-    held = false;
+    doubled = false,
+    held = false,
+    waiting = null;
 
   const choice = (emoji, label) =>
     `<button type="button" class="emoji" data-emoji="${e(emoji)}" aria-pressed="${ownEmojis(read(), key).includes(emoji)}"${label ? ` aria-label="${e(label)}"` : ""}>${e(emoji)}</button>`;
@@ -158,12 +162,16 @@ export function createReactions({ root, posts, read, react }) {
   };
   posts.addEventListener("pointerdown", (event) => {
     release();
+    doubled = false;
+    clearTimeout(waiting);
     const post = event.target.closest("[data-reactable]");
     if (
       !post ||
       !event.isPrimary ||
       event.button ||
-      event.target.closest("a,button,input,label,summary,textarea,select,form")
+      event.target.closest(
+        `a,button:not(${photoButton}),input,label,summary,textarea,select,form`,
+      )
     ) {
       lastTap = null;
       return;
@@ -204,6 +212,7 @@ export function createReactions({ root, posts, read, react }) {
       tap.time - lastTap.time < doubleTapTime &&
       distance(lastTap, tap) < tapDistance;
     lastTap = double ? null : tap;
+    doubled = double;
     if (!double || !read()) return;
     // A double click with a mouse also selects a word.
     getSelection()?.removeAllRanges();
@@ -238,5 +247,20 @@ export function createReactions({ root, posts, read, react }) {
     if (press || held) event.preventDefault();
   });
 
-  return { open, close: () => root.open && root.close() };
+  return {
+    open,
+    // Runs the action of a photo once it is clear that no second tap follows. Posts
+    // without reactions, and a keyboard, do not have to wait.
+    afterTap(event, action) {
+      clearTimeout(waiting);
+      if (doubled) return;
+      if (!event.detail || !event.target.closest("[data-reactable]"))
+        return action();
+      waiting = setTimeout(action, doubleTapTime);
+    },
+    close() {
+      clearTimeout(waiting);
+      if (root.open) root.close();
+    },
+  };
 }

@@ -6,7 +6,8 @@ import {
   own,
   routeHash,
 } from "./domain.mjs";
-import { album, postKey, postMenu, workoutActions } from "./feed.mjs";
+import { postKey, postMenu, workoutActions } from "./feed.mjs";
+import { album } from "./photos.mjs";
 import { section } from "./layout.mjs";
 import {
   albumOf,
@@ -198,7 +199,7 @@ export function activityPage(d, routeId, { editingId = null, workoutForm }) {
   return `${top}<article class="activity-page" data-post="${e(postKey({ type: "workout", id: w.id }))}"><div class="activity-head"><div class="heading"><p class="eyebrow">${date}</p><h1>${e(w.kind)}</h1>${other ? `<p class="subtext">You and ${partner}, together</p>` : ""}</div>${editing ? "" : postMenu(workoutActions(d, w), "Options for this activity")}</div>${
     editing
       ? workoutForm(d, w)
-      : album(albumOf(d, w), `${w.kind}, ${asDay(w.date)}`, w.id) +
+      : album(albumOf(d, w), `${w.kind}, ${asDay(w.date)}`) +
         (other ? `<h2 class="person-title">You</h2>` : "") +
         `<dl class="activity-figures">${facts}</dl>` +
         (other
