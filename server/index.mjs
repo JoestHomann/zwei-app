@@ -32,6 +32,7 @@ const types = {
   ".webmanifest": "application/manifest+json",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".webp": "image/webp",
   ".ico": "image/x-icon",
   ".woff2": "font/woff2",
 };
@@ -466,7 +467,9 @@ export function createApp({
         );
       res.writeHead(200, {
         "Content-Type": mime,
-        "Cache-Control": "no-cache",
+        // Photos of recipes hardly change and would otherwise load again on every visit.
+        "Cache-Control":
+          mime === "image/webp" ? "public, max-age=604800" : "no-cache",
         "Content-Length": body.length,
       });
       if (verb === "HEAD") return res.end();
