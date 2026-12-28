@@ -7,6 +7,7 @@ import {
 } from "./domain.mjs";
 import { newSubmissionId } from "./drafts.mjs";
 import { avatar, feedItems, isCurrent, postKey, postTime } from "./feed.mjs";
+import { albumOf, otherEntry } from "./together.mjs";
 import { formatKm } from "./track.mjs";
 
 // What is being shared. It survives a new rendering and a lost connection, and the
@@ -20,7 +21,8 @@ export const newShare = () => ({
 export const hasShare = (share) => Boolean(share?.photo || share?.text.trim());
 
 const isPost = ({ type, entry }) =>
-  ["meal", "workout", "goal"].includes(type) || Boolean(entry.photoId);
+  ["meal", "workout", "together", "goal"].includes(type) ||
+  Boolean(entry.photoId);
 const isMessage = ({ type, entry }) =>
   type === "message" && !isGesture(entry.text);
 const mood = ({ entry }) => e(moodLabels[entry.mood] ?? entry.mood);
@@ -43,8 +45,21 @@ const captions = {
   workout: (x) => `${x.kind}, ${x.minutes} min`,
   message: (x) => x.text,
 };
+words.together = words.workout;
+captions.together = captions.workout;
+// What was done together belongs to both, each with the own time and photo.
+function itemsOf(d, person, items) {
+  return items.flatMap((item) => {
+    if (item.type !== "together")
+      return item.entry.ownerId === person.id ? [item] : [];
+    const entry =
+      person.id === d.me.id ? item.entry : otherEntry(d, item.entry);
+    const photoId = entry.photoId ?? albumOf(d, entry)[0]?.id ?? null;
+    return [{ ...item, entry: { ...entry, photoId } }];
+  });
+}
 function tile(d, person, items, empty) {
-  const theirs = items.filter((x) => x.entry.ownerId === person.id);
+  const theirs = itemsOf(d, person, items);
   // A quick message does not cover the photo or workout it follows.
   const moment = theirs.find(isPost) ?? theirs.find(isMessage);
   const checkin = theirs.find((x) => x.type === "checkin");

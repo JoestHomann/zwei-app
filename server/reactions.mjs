@@ -23,6 +23,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS reactions_once ON reactions(user_id,post_type,
 // Finds the owner of a post, but only while it is shared with the given pair.
 const owners = {
   workout: "SELECT user_id FROM workouts WHERE id=? AND pair_id=?",
+  // Belongs to both, so each of them can cheer for the other.
+  together:
+    "SELECT id AS user_id FROM together WHERE id=? AND pair_id=? AND (SELECT COUNT(*) FROM together_workouts WHERE together_id=together.id)=2",
   meal: "SELECT user_id FROM meal_posts WHERE id=? AND pair_id=?",
   goal: "SELECT user_id FROM goal_results WHERE user_id||':'||kind||':'||week=? AND pair_id=?",
   checkin: "SELECT user_id FROM checkins WHERE id=? AND pair_id=?",

@@ -6,8 +6,15 @@ import {
   own,
   routeHash,
 } from "./domain.mjs";
-import { photoFrame, postKey, postMenu, workoutActions } from "./feed.mjs";
+import { album, postKey, postMenu, workoutActions } from "./feed.mjs";
 import { section } from "./layout.mjs";
+import {
+  albumOf,
+  entryFigures,
+  isAsked,
+  isJoined,
+  otherEntry,
+} from "./together.mjs";
 import { formatDuration, formatKm, pace } from "./track.mjs";
 
 // The dashboard contains this many of the latest activities.
@@ -60,10 +67,12 @@ const symbols = [
 const symbol = (kind) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${symbols.find(([words]) => words.test(kind))?.[1] ?? '<path d="M3 12h4l3-7 4 14 3-7h4"/>'}</svg>`;
 
-const activityRow = (w) =>
-  `<li><a class="activity" href="${routeHash(w.id)}"><span class="activity-thumb" aria-hidden="true">${symbol(w.kind)}${w.photoId ? `<img data-photo="${e(w.photoId)}" alt="">` : ""}</span><span class="entry-text"><strong>${e(w.kind)}</strong><span class="small">${[written(w.date, { weekday: "short", day: "numeric", month: "short" }), w.meters && `${formatKm(w.meters)} km`].filter(Boolean).join(" · ")}</span></span><span class="metric">${e(w.minutes)} <small>min</small></span></a></li>`;
-const rows = (items) =>
-  `<ul class="activities">${items.map(activityRow).join("")}</ul>`;
+const activityRow = (d, w) => {
+  const photoId = w.photoId ?? albumOf(d, w)[0]?.id;
+  return `<li><a class="activity" href="${routeHash(w.id)}"><span class="activity-thumb" aria-hidden="true">${symbol(w.kind)}${photoId ? `<img data-photo="${e(photoId)}" alt="">` : ""}</span><span class="entry-text"><strong>${e(w.kind)}</strong><span class="small">${[written(w.date, { weekday: "short", day: "numeric", month: "short" }), w.meters && `${formatKm(w.meters)} km`, otherEntry(d, w) && `with ${e(d.pair.partner.name)}`].filter(Boolean).join(" · ")}</span></span><span class="metric">${e(w.minutes)} <small>min</small></span></a></li>`;
+};
+const rows = (d, items) =>
+  `<ul class="activities">${items.map((w) => activityRow(d, w)).join("")}</ul>`;
 const back = (hash, label) =>
   `<a class="back" href="${hash}" data-back><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>${label}</a>`;
 const noneYet =
@@ -75,7 +84,7 @@ export function latestActivities(d) {
   return section(
     "Your activities",
     all.length
-      ? `${rows(all.slice(0, 3))}<a class="btn secondary full" href="${routeHash()}">See all${all.length < listed ? ` ${all.length}` : ""}</a>`
+      ? `${rows(d, all.slice(0, 3))}<a class="btn secondary full" href="${routeHash()}">See all${all.length < listed ? ` ${all.length}` : ""}</a>`
       : noneYet,
   );
 }
@@ -87,8 +96,12 @@ function filters(d, all) {
   for (const { kind } of all) uses.set(kind, (uses.get(kind) ?? 0) + 1);
   const kinds = [...uses.keys()].sort((a, b) => uses.get(b) - uses.get(a));
   const shared = all.filter(isShared).length;
+  const together = all.filter(isJoined).length;
   return {
     all: { label: "All", test: () => true },
+    ...(d.pair && together && together < all.length
+      ? { together: { label: "Together", test: isJoined } }
+      : {}),
     ...(kinds.length > 1
       ? Object.fromEntries(
           kinds.map((kind) => [
@@ -133,7 +146,7 @@ export function activityCollection(d, filter = "all") {
         ]
           .map(
             (items) =>
-              `<section class="month"><div class="month-head"><h2>${written(items[0].date, { month: "long", year: "numeric" })}</h2><span class="small">${count(items.length)} · ${duration(items.reduce((sum, w) => sum + w.minutes, 0))}</span></div>${rows(items)}</section>`,
+              `<section class="month"><div class="month-head"><h2>${written(items[0].date, { month: "long", year: "numeric" })}</h2><span class="small">${count(items.length)} · ${duration(items.reduce((sum, w) => sum + w.minutes, 0))}</span></div>${rows(d, items)}</section>`,
           )
           .join("")}`
       : noneYet) +
@@ -174,25 +187,33 @@ export function activityPage(d, routeId, { editingId = null, workoutForm }) {
   ].join("");
   const hidden = [w.hasRoute && "map", w.kcal && "calories"].filter(Boolean);
   const shared = d.pair && isShared(w);
+  const other = otherEntry(d, w);
+  const partner = e(d.pair?.partner.name);
   const date = written(w.date, {
     weekday: "long",
     day: "numeric",
     month: "long",
     year: "numeric",
   });
-  return `${top}<article class="activity-page" data-post="${e(postKey({ type: "workout", id: w.id }))}"><div class="activity-head"><div class="heading"><p class="eyebrow">${date}</p><h1>${e(w.kind)}</h1></div>${editing ? "" : postMenu(workoutActions(d, w), "Options for this activity")}</div>${
+  return `${top}<article class="activity-page" data-post="${e(postKey({ type: "workout", id: w.id }))}"><div class="activity-head"><div class="heading"><p class="eyebrow">${date}</p><h1>${e(w.kind)}</h1>${other ? `<p class="subtext">You and ${partner}, together</p>` : ""}</div>${editing ? "" : postMenu(workoutActions(d, w), "Options for this activity")}</div>${
     editing
       ? workoutForm(d, w)
-      : photoFrame(w.photoId, `${w.kind}, ${asDay(w.date)}`) +
+      : album(albumOf(d, w), `${w.kind}, ${asDay(w.date)}`, w.id) +
+        (other ? `<h2 class="person-title">You</h2>` : "") +
         `<dl class="activity-figures">${facts}</dl>` +
+        (other
+          ? `<h2 class="person-title">${partner}</h2>${entryFigures(other)}`
+          : "") +
         (w.note ? `<p class="activity-note">${e(w.note)}</p>` : "") +
         (w.hasRoute
           ? `<div class="map" data-route-map="${e(w.id)}"></div>`
           : "") +
         `<p class="note">${w.imported && !w.hasRoute ? "From Apple Health. " : ""}${
-          shared
-            ? `Shared with ${e(d.pair.partner.name)}.${hidden.length ? ` Only you can see the ${hidden.join(" and ")}.` : ""}`
-            : "Only you can see this activity."
+          other
+            ? `Both of you can change type, date and note, and add photos.${hidden.length ? ` Only you can see your ${hidden.join(" and ")}.` : ""}`
+            : shared
+              ? `Shared with ${partner}.${isAsked(w) ? ` Waiting for ${partner} to confirm that you did this together.` : ""}${hidden.length ? ` Only you can see the ${hidden.join(" and ")}.` : ""}`
+              : "Only you can see this activity."
         }</p>`
   }</article>`;
 }

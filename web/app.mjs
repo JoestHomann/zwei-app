@@ -63,6 +63,7 @@ import {
 import { activityCollection, activityPage } from "./activities.mjs";
 import { hasShare, newShare } from "./moments.mjs";
 import { createPictureEditor } from "./picture.mjs";
+import { isJoined, togetherRequests } from "./together.mjs";
 import { suggestRecipes } from "./suggestions.mjs";
 import {
   auth,
@@ -168,6 +169,14 @@ const pictureEditor = createPictureEditor({
   root: document.querySelector("#picture"),
   save: savePicture,
 });
+// Tells whether the partner still has to confirm. Read after the data was loaded again.
+const askedMessage = (id) =>
+  ({
+    asked: `${data?.pair?.partner.name} is asked to confirm.`,
+    joined: "You both confirmed it.",
+  })[data?.workouts.find((w) => w.id === id)?.together];
+const savedMessage = (id) => () =>
+  ["Activity saved!", askedMessage(id)].filter(Boolean).join(" ");
 // Returns a message when the recording could not be saved yet.
 async function saveRecording({ startedAt, imported, ...entry }) {
   const waiting =
@@ -181,8 +190,10 @@ async function saveRecording({ startedAt, imported, ...entry }) {
       date: localDay(new Date(startedAt)),
       // Lets the server recognize an activity that was already imported.
       ...(imported ? { startedAt: new Date(startedAt).toISOString() } : {}),
+      // Helps to find out whether both recorded the same activity.
+      recordedAt: new Date(startedAt).toISOString(),
     },
-    success: "Activity saved!",
+    success: savedMessage(entry.id),
     onSuccess: () => (saved = true),
   });
   if (saved) return "";
@@ -534,23 +545,31 @@ function openShare() {
   historyOptions.share.open = true;
   sheet.showModal();
 }
-async function addWorkoutPhoto(id, file) {
-  const binding = data;
-  let photo;
-  try {
-    photo = await postPhoto(file);
-  } catch {
-    return notice(unreadablePhoto, true);
+// Sends one photo after the other, so a lost connection keeps those already added.
+async function addWorkoutPhotos(id, files) {
+  const actor = data.me.id;
+  for (const [i, file] of files.entries()) {
+    let photo;
+    try {
+      photo = await postPhoto(file);
+    } catch {
+      return notice(unreadablePhoto, true);
+    }
+    if (data?.me.id !== actor) return;
+    const workout = own(data, data.workouts).find((w) => w.id === id);
+    if (!workout) return;
+    const last = i === files.length - 1;
+    let saved = false;
+    await mutate(`/workouts/${encodeURIComponent(id)}/photos`, {
+      body: { photo },
+      timeout: 60000,
+      success: last
+        ? `${files.length > 1 ? `${files.length} photos` : "Photo"} added. ${workout.shared ? `${data.pair.partner.name} can see ${files.length > 1 ? "them" : "it"}.` : files.length > 1 ? "Only you can see them." : "Only you can see it."}`
+        : `Adding photo ${i + 2} of ${files.length}…`,
+      onSuccess: () => (saved = true),
+    });
+    if (!saved) return;
   }
-  const workout = data?.workouts.find((w) => w.id === id);
-  if (data !== binding || !workout) return;
-  await mutate(`/workouts/${encodeURIComponent(id)}/photo`, {
-    body: { photo },
-    timeout: 60000,
-    success: workout.shared
-      ? `Photo added. ${data.pair.partner.name} can see it.`
-      : "Photo added. Only you can see it.",
-  });
 }
 async function loadPhoto(img) {
   const id = img.dataset.photo,
@@ -868,6 +887,13 @@ function render() {
   const collection = activityRoute(location.hash);
   // Drawn maps move to the new page, so a refresh in the background never flickers.
   const maps = [...main.querySelectorAll("[data-route-map]")];
+  // The same goes for the photo a row of photos was moved to.
+  const albums = new Map(
+    [...main.querySelectorAll("[data-album]")].map((x) => [
+      x.dataset.album,
+      x.scrollLeft,
+    ]),
+  );
   main.innerHTML = settingUp
     ? setup(data, setupStep)
     : collection
@@ -893,9 +919,11 @@ function render() {
       maps.find((x) => x.dataset.routeMap === map.dataset.routeMap) ?? map,
     );
   reopenEntries();
+  for (const row of main.querySelectorAll("[data-album]"))
+    row.scrollLeft = albums.get(row.dataset.album) ?? 0;
   const waiting = data ? waitingProposals(data) : 0;
   navNode.innerHTML = nav(tab, waiting);
-  if (!document.hidden) pushDevice.badge(waiting);
+  if (!document.hidden) pushDevice.badge(openQuestions());
   pendingDrafts = applyDrafts(main, pendingDrafts);
   main
     .querySelectorAll("[data-schedule-preview]")
@@ -935,6 +963,9 @@ function updateSchedulePreview(form) {
   const times = scheduleTimes(date, data?.pair?.partner?.timeZone);
   preview.textContent = `Your device: ${times.local}${times.partner ? ` · ${data.pair.partner.name}: ${times.partner}` : ""}`;
 }
+// Everything that waits for an answer: dates in Plan and shared activities in Today.
+const openQuestions = () =>
+  data ? waitingProposals(data) + togetherRequests(data).length : 0;
 // Entries a person has opened stay open when the view is rendered again.
 function reopenEntries() {
   for (const details of main.querySelectorAll("details[data-entry]"))
@@ -1489,20 +1520,24 @@ main.addEventListener("submit", async (event) => {
     return;
   }
   switch (type) {
-    case "workout":
+    case "workout": {
+      const id = submissionId(el);
+      const together = v.together === "on";
       return mutate("/workouts", {
         body: {
-          id: submissionId(el),
+          id,
           kind: v.kind,
           minutes: Number(v.minutes),
           date: v.date,
           kcal: v.kcal ? Number(v.kcal) : null,
           meters: distance(v),
           note: v.note,
-          shared: v.shared === "on",
+          shared: v.shared === "on" || together,
+          together,
         },
-        success: "Activity saved!",
+        success: savedMessage(id),
       });
+    }
     case "workout-edit": {
       const workout = data.workouts.find(
         (w) => w.id === historyOptions.editingId && w.ownerId === data.me.id,
@@ -1521,6 +1556,7 @@ main.addEventListener("submit", async (event) => {
             kind: workout.kind,
             minutes: workout.minutes,
             date: workout.date,
+            note: workout.note ?? null,
             shared: Boolean(workout.shared),
           },
         },
@@ -2198,7 +2234,9 @@ main.addEventListener("click", async (event) => {
       });
     return;
   }
-  if (action === "edit-workout" || action === "edit-message") {
+  if (
+    ["edit-workout", "edit-workout-photos", "edit-message"].includes(action)
+  ) {
     if (
       !own(data, [...data.workouts, ...data.encouragements]).some(
         (x) => x.id === id,
@@ -2208,6 +2246,12 @@ main.addEventListener("click", async (event) => {
     notice("");
     historyOptions.editingId = id;
     render();
+    if (action === "edit-workout-photos") {
+      const photos = main.querySelector("[data-own-photos]");
+      photos?.scrollIntoView({ block: "center" });
+      photos?.focus({ preventScroll: true });
+      return;
+    }
     main
       .querySelector(
         'form[data-form="workout-edit"] select, form[data-form="message-edit"] textarea',
@@ -2331,12 +2375,55 @@ main.addEventListener("click", async (event) => {
       body: { photo: null },
       success: "Profile picture removed.",
     });
-  if (action === "remove-workout-photo" && confirm("Remove this photo?"))
-    return mutate(`/workouts/${encodeURIComponent(id)}/photo`, {
-      body: { photo: null },
+  if (action === "remove-workout-photo") {
+    if (!confirm("Remove this photo?")) return;
+    const [workoutId, photoId] = id.split("|").map(encodeURIComponent);
+    // The form above the photos may have unsaved changes.
+    const drafts = currentDrafts();
+    return mutate(`/workouts/${workoutId}/photos/${photoId}`, {
+      method: "DELETE",
+      body: undefined,
       success: "Photo removed.",
+      onSuccess: () => (pendingDrafts = drafts),
     });
-  if (action === "delete-workout" && confirm("Delete this activity entry?"))
+  }
+  if (action === "together-ask")
+    return mutate(`/workouts/${encodeURIComponent(id)}/together`, {
+      body: { together: true },
+      success: () => askedMessage(id) ?? "Saved.",
+    });
+  if (action === "together-end") {
+    const joined = isJoined(data.workouts.find((w) => w.id === id) ?? {});
+    if (
+      joined &&
+      !confirm(
+        "Separate this activity? Each of you keeps an own entry with your own photos.",
+      )
+    )
+      return;
+    return mutate(`/workouts/${encodeURIComponent(id)}/together`, {
+      body: { together: false },
+      success: joined ? "These are two activities again." : "Question removed.",
+    });
+  }
+  if (action === "together-yes" || action === "together-no") {
+    const accept = action === "together-yes";
+    const [theirs, mine] = id.split("|");
+    return mutate("/together/" + encodeURIComponent(theirs), {
+      body: { accept, ...(mine ? { workoutId: mine } : {}) },
+      success: accept
+        ? "Confirmed. Both of you can add photos now."
+        : "OK, this was not together.",
+    });
+  }
+  if (
+    action === "delete-workout" &&
+    confirm(
+      isJoined(data.workouts.find((w) => w.id === id) ?? {})
+        ? `Delete this activity for you? ${data.pair.partner.name} keeps it with their own photos.`
+        : "Delete this activity entry?",
+    )
+  )
     return mutate("/workouts/" + encodeURIComponent(id), {
       method: "DELETE",
       body: undefined,
@@ -2601,9 +2688,9 @@ main.addEventListener("change", (event) => {
     return;
   }
   if (event.target.matches("[data-workout-photo]")) {
-    const [file] = event.target.files;
-    if (file && !busy && data)
-      addWorkoutPhoto(event.target.dataset.workoutPhoto, file);
+    const files = [...event.target.files];
+    if (files.length && !busy && data)
+      addWorkoutPhotos(event.target.dataset.workoutPhoto, files);
     return;
   }
   if (event.target.matches("[data-share-photo]")) {
@@ -2704,7 +2791,7 @@ document.addEventListener("visibilitychange", () => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
   pushDevice.clear().catch(() => {});
-  if (data) pushDevice.badge(waitingProposals(data));
+  if (data) pushDevice.badge(openQuestions());
 });
 pushDevice.clear().catch(() => {});
 navigator.serviceWorker?.addEventListener("message", ({ data: message }) => {
