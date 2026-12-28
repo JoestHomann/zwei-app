@@ -118,10 +118,9 @@ test("a shared activity can be answered and made private again", async (t) => {
   const shared = post(second, "Along the river");
   await shared.locator(".big").getByText("37").waitFor();
   assert.doesNotMatch(await shared.innerText(), /212|kcal/);
-  await shared.getByRole("button", { name: "Love" }).click();
-  await second
-    .locator('.reaction[aria-label="Love"][aria-pressed="true"]')
-    .waitFor();
+  await shared.getByRole("button", { name: "React", exact: true }).click();
+  await second.getByRole("button", { name: "❤️" }).click();
+  await shared.getByRole("button", { name: /^Your reaction: ❤️/ }).waitFor();
   await shared.getByText("Reply", { exact: true }).click();
   await shared.getByLabel("Your reply").fill("Lovely!");
   await shared.getByRole("button", { name: "Send" }).click();
@@ -129,7 +128,7 @@ test("a shared activity can be answered and made private again", async (t) => {
 
   await openTab(first, "Today");
   const own = post(first, "Along the river");
-  await own.getByText("Sam sent you a heart").waitFor();
+  await own.getByText("❤️ Sam reacted").waitFor();
   await own.getByText("Lovely!").waitFor();
 
   await openProfile(first);
@@ -196,10 +195,9 @@ test("a photo, a message and a mood are shared from one place", async (t) => {
   await moment.locator("img[src^=blob]").waitFor();
   await moment.click();
   const shared = post(second, "Sunrise by the lake");
-  await shared.getByRole("button", { name: "High Five" }).click();
-  await shared
-    .getByRole("button", { name: "High Five", pressed: true })
-    .waitFor();
+  await shared.getByRole("button", { name: "React", exact: true }).click();
+  await second.getByRole("button", { name: "👏" }).click();
+  await shared.getByRole("button", { name: /^Your reaction: 👏/ }).waitFor();
   assert.equal(await shared.getByRole("button", { name: "Delete" }).count(), 0);
 
   first.on("dialog", (dialog) => dialog.accept());
@@ -830,5 +828,67 @@ test("an activity done together is confirmed, edited and illustrated by both", a
   await second.reload();
   await post(second, "On two rivers").waitFor();
   assert.equal(await theirs.count(), 0);
+  assert.deepEqual(problems, []);
+});
+
+test("double tap sends a heart, and holding a post offers every emoji", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const [first, second] = [await phone(), await phone()];
+  await signIn(first, alex);
+  await first.getByRole("button", { name: "Share something" }).click();
+  await first.locator("#share").getByLabel("Message").fill("On my way");
+  await first.locator("#share").getByRole("button", { name: "Share" }).click();
+  await post(first, "On my way").waitFor();
+
+  await signIn(second, sam);
+  const shared = post(second, "On my way");
+  const text = shared.getByText("On my way");
+  const reaction = (emoji) =>
+    shared.getByRole("button", { name: `Your reaction: ${emoji}. Change it` });
+  const doubleTap = async () => {
+    await text.scrollIntoViewIfNeeded();
+    const { x, y, height } = await text.boundingBox();
+    await second.touchscreen.tap(x + 90, y + height / 2);
+    await second.touchscreen.tap(x + 90, y + height / 2);
+  };
+  const hold = async () => {
+    const { x, y } = await text.boundingBox();
+    await text.dispatchEvent("pointerdown", {
+      isPrimary: true,
+      pointerType: "touch",
+      button: 0,
+      clientX: x + 90,
+      clientY: y,
+    });
+    await second.locator("#reactions[open]").waitFor();
+  };
+  const saved = () =>
+    second.waitForResponse(
+      (x) => x.url().endsWith("/api/dashboard") && x.status() === 200,
+    );
+
+  let done = saved();
+  await doubleTap();
+  await reaction("❤️").waitFor();
+  await done;
+  await second.waitForTimeout(400);
+  done = saved();
+  await doubleTap();
+  await shared.getByRole("button", { name: "React", exact: true }).waitFor();
+  await done;
+
+  await hold();
+  await second.getByRole("button", { name: "More emojis" }).click();
+  await second.getByLabel("Search emojis").fill("strong");
+  done = saved();
+  await second.getByRole("button", { name: "flexed biceps" }).click();
+  await reaction("💪").waitFor();
+  await done;
+  await first.reload();
+  await post(first, "On my way").getByText("💪 Sam reacted").waitFor();
+
+  // Nobody reacts to an own post.
+  await post(first, "On my way").getByText("On my way").dblclick();
+  assert.equal(await first.locator(".heart-burst").count(), 0);
   assert.deepEqual(problems, []);
 });

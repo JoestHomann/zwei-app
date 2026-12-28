@@ -10,6 +10,7 @@ import {
   moodLabels,
   weekStart,
 } from "./domain.mjs";
+import { ownEmojis } from "./reactions.mjs";
 import {
   albumOf,
   bothFigures,
@@ -196,7 +197,6 @@ export const postKey = ({ type, id }) => `${type}|${id}`;
 // Moods and short messages take one line, so that meals and workouts stand out.
 const isSlim = ({ type, entry }) =>
   type === "checkin" || (type === "message" && !entry.photoId);
-const reactionKinds = { highfive: ["🙌", "High Five"], heart: ["❤️", "Love"] };
 const menuItem =
   (id) =>
   (label, action, cls = "") =>
@@ -252,12 +252,20 @@ function options(d, { type, id, entry }) {
 }
 const messageEditor = ({ id, text, photoId }) =>
   `<form class="form post-editor" data-form="message-edit"><input type="hidden" name="id" value="${e(id)}"><label>${photoId ? "Caption (optional)" : "Message"}<textarea name="text" maxlength="280"${photoId ? "" : " required"}>${e(text)}</textarea></label><div class="actions"><button type="submit" class="solid">Save changes</button><button type="button" class="secondary" data-action="cancel-post-edit">Cancel</button></div></form>`;
+// Nobody reacts to an own post, but both can cheer for what they did together.
+const canReact = (d, { type, entry }) =>
+  Boolean(d.pair) &&
+  type !== "team" &&
+  (type === "together" || entry.ownerId !== d.me.id);
+// The visible way to react, for everyone who does not use the gestures.
+function reactButton(d, key) {
+  const emoji = ownEmojis(d, key).join(" ");
+  return `<button type="button" class="reaction" data-action="react" data-id="${e(key)}" aria-haspopup="dialog" aria-label="${emoji ? `Your reaction: ${e(emoji)}. Change it` : "React"}">${emoji ? `<span aria-hidden="true">${e(emoji)}</span>` : `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20.4 11.5a8.5 8.5 0 1 1-7.9-7.9M8.5 14.5c1.9 2.3 5.1 2.3 7 0M9 10h.01M15 10h.01M19 2.5v6M16 5.5h6"/></svg>`}</button>`;
+}
 // Reactions, replies and the controls to add them, after an optional lead.
 function answers(d, { type, id, entry }, lead = "") {
   if (!d.pair || type === "team") return "";
   const partner = d.pair.partner;
-  // Both can cheer for what they did together.
-  const mine = type !== "together" && entry.ownerId === d.me.id;
   const all = (d.reactions ?? []).filter(
     (x) => x.postType === type && x.postId === id,
   );
@@ -265,19 +273,15 @@ function answers(d, { type, id, entry }, lead = "") {
   const key = e(postKey({ type, id }));
   const received = all
     .filter((x) => x.kind !== "reply" && x.ownerId !== d.me.id)
-    .map((x) => reactionKinds[x.kind]);
-  const toggle = ([kind, [icon, label]]) => {
-    const on = all.some((x) => x.kind === kind && x.ownerId === d.me.id);
-    return `<button type="button" class="reaction" data-action="react" data-id="${key}" data-kind="${kind}" aria-pressed="${on}" aria-label="${label}"><span aria-hidden="true">${icon}</span></button>`;
-  };
+    .map((x) => x.emoji);
   return (
     (received.length
-      ? `<p class="small post-received"><span aria-hidden="true">${received.map(([icon]) => icon).join(" ")}</span> ${e(partner.name)} sent you ${received.map(([, label]) => (label === "Love" ? "a heart" : "a High Five")).join(" and ")}</p>`
+      ? `<p class="small post-received"><span class="received">${e(received.join(" "))}</span> ${e(partner.name)} reacted</p>`
       : "") +
     (replies.length
       ? `<ul class="replies">${replies.map((x) => `<li><p><strong>${x.ownerId === d.me.id ? "You" : e(partner.name)}</strong> ${e(x.text)}</p>${x.ownerId === d.me.id ? `<button type="button" class="reply-remove" data-action="remove-reply" data-id="${e(x.id)}" aria-label="Delete your reply">Delete</button>` : ""}</li>`).join("")}</ul>`
       : "") +
-    `<div class="post-actions">${lead}${mine ? "" : Object.entries(reactionKinds).map(toggle).join("")}<details class="reply" name="reply" data-entry="reply:${key}"><summary>Reply</summary><form class="form" data-form="reply" data-key="${key}"><input type="hidden" name="id" value="${key}"><label><span class="sr-only">Your reply</span><input name="text" maxlength="280" required autocomplete="off" enterkeyhint="send" placeholder="Write a reply"></label><button type="submit" class="solid">Send</button></form></details>${type === "meal" ? `<button type="button" class="secondary icon-btn" data-action="cook-together" data-id="${e(id)}">Cook together</button>` : ""}</div>`
+    `<div class="post-actions">${lead}${canReact(d, { type, entry }) ? reactButton(d, postKey({ type, id })) : ""}<details class="reply" name="reply" data-entry="reply:${key}"><summary>Reply</summary><form class="form" data-form="reply" data-key="${key}"><input type="hidden" name="id" value="${key}"><label><span class="sr-only">Your reply</span><input name="text" maxlength="280" required autocomplete="off" enterkeyhint="send" placeholder="Write a reply"></label><button type="submit" class="solid">Send</button></form></details>${type === "meal" ? `<button type="button" class="secondary icon-btn" data-action="cook-together" data-id="${e(id)}">Cook together</button>` : ""}</div>`
   );
 }
 const posts = (d, items, { editingId, workoutForm }) =>
@@ -290,10 +294,11 @@ const posts = (d, items, { editingId, workoutForm }) =>
       const { name } = person;
       const key = e(postKey(item));
       const time = e(postTime(date, at)) + (entry.editedAt ? " · Edited" : "");
+      const attributes = `data-post="${key}" tabindex="-1"${canReact(d, item) ? " data-reactable" : ""}`;
       const editing = mine && Boolean(editingId) && entry.id === editingId;
       const menu = editing ? "" : options(d, item);
       if (isSlim(item))
-        return `<li><article class="post post-slim" data-post="${key}" tabindex="-1">${avatar(person, mine ? "" : "partner")}<div>${editing ? messageEditor(entry) : `<p><strong>${mine ? "You" : e(name)}</strong> ${e(type === "checkin" ? (moodLabels[entry.mood] ?? entry.mood) : entry.text)}</p>`}${answers(d, item, `<span class="small">${time}</span>`)}</div>${menu}</article></li>`;
+        return `<li><article class="post post-slim" ${attributes}>${avatar(person, mine ? "" : "partner")}<div>${editing ? messageEditor(entry) : `<p><strong>${mine ? "You" : e(name)}</strong> ${e(type === "checkin" ? (moodLabels[entry.mood] ?? entry.mood) : entry.text)}</p>`}${answers(d, item, `<span class="small">${time}</span>`)}</div>${menu}</article></li>`;
       const body = !editing
         ? content[type](entry, d)
         : ["workout", "together"].includes(type)
@@ -302,7 +307,7 @@ const posts = (d, items, { editingId, workoutForm }) =>
       const head = ["team", "together"].includes(type)
         ? `${avatar(d.me)}${avatar(partner, "partner")}<div><strong>You and ${e(partner.name)}</strong>`
         : `${avatar(person, mine ? "" : "partner")}<div><strong>${mine ? "You" : e(name)}</strong>`;
-      return `<li><article class="post" data-post="${key}" tabindex="-1"><div class="post-head">${head}<div class="small">${time}</div></div>${menu}</div>${body}${answers(d, item)}</article></li>`;
+      return `<li><article class="post" ${attributes}><div class="post-head">${head}<div class="small">${time}</div></div>${menu}</div>${body}${answers(d, item)}</article></li>`;
     })
     .join("")}</ul>`;
 // Current posts. Older ones stay available without competing with the current day.

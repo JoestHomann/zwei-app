@@ -277,8 +277,8 @@ test("deleting leaves the activity of the partner with its photos and answers", 
   const { a, b } = joined(t);
   b.send(`/workouts/${b.mine()[0].id}/photos`, { photo: picture(1) });
   const post = { postType: "together", postId: a.mine()[0].togetherId };
-  a.send("/reactions", { ...post, kind: "highfive", on: true });
-  b.send("/reactions", { ...post, kind: "heart", on: true });
+  a.send("/reactions", { ...post, emoji: "🎉" });
+  b.send("/reactions", { ...post, emoji: "❤️" });
   a.send("/reactions", { ...post, kind: "reply", text: "So good" });
   a.send("/workouts/" + a.mine()[0].id, {}, "DELETE");
   assert.deepEqual(a.mine(), []);
@@ -287,16 +287,13 @@ test("deleting leaves the activity of the partner with its photos and answers", 
   assert.equal(left.shared, true);
   assert.equal(left.photoIds.length, 1);
   assert.deepEqual(
-    b.view().reactions.map((x) => [x.kind, x.postType, x.postId]),
+    b.view().reactions.map((x) => [x.emoji ?? x.kind, x.postType, x.postId]),
     [
-      ["highfive", "workout", left.id],
+      ["🎉", "workout", left.id],
       ["reply", "workout", left.id],
     ],
   );
-  refused(
-    () => a.send("/reactions", { ...post, kind: "heart", on: true }),
-    404,
-  );
+  refused(() => a.send("/reactions", { ...post, emoji: "❤️" }), 404);
 });
 
 test("separating and disconnecting keep both entries", (t) => {

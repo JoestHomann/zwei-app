@@ -1317,6 +1317,9 @@ details.card {
   .btn:active {
     transform: none;
   }
+  .heart-burst {
+    animation: none;
+  }
 }
 
 /* Activity recording. The screen covers the app while an activity is running. */
@@ -2640,14 +2643,11 @@ html:has(.share[open]) {
 .post-slim .reaction {
   min-width: 44px;
   min-height: 44px;
-  padding-inline: 8px;
-  border-color: transparent;
-  background: none;
-  font-size: 1.1rem;
+  font-size: 1.25rem;
 }
-.post-slim .reaction[aria-pressed="true"] {
-  border-color: var(--accent-strong);
-  background: var(--accent-surface);
+.post-slim .reaction svg {
+  width: 22px;
+  height: 22px;
 }
 .post-slim .reply summary {
   min-height: 44px;
@@ -2673,17 +2673,156 @@ html:has(.share[open]) {
   margin-top: 16px;
 }
 .reaction {
-  min-width: 56px;
-  padding-inline: 14px;
-  border: 1px solid var(--control-border);
-  background: var(--surface);
+  display: inline-grid;
+  place-items: center;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
   color: var(--text);
-  font-size: 1.25rem;
+  font-size: 1.5rem;
   line-height: 1;
 }
-.reaction[aria-pressed="true"] {
-  border: 2px solid var(--accent-strong);
+.reaction svg {
+  width: 26px;
+  height: 26px;
+}
+.post-actions > .reaction:first-child {
+  margin-inline-start: -10px;
+}
+.received {
+  margin-inline-end: 4px;
+  font-size: 1.25rem;
+}
+/* Tapping twice and holding react to a post. The browser must neither zoom, select text
+   nor offer to save the photo. */
+[data-reactable],
+[data-reactable] * {
+  touch-action: manipulation;
+}
+@media (pointer: coarse) {
+  [data-reactable] {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  [data-reactable] :is(input, textarea) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+[data-reactable] img {
+  -webkit-user-drag: none;
+}
+.heart-burst {
+  position: fixed;
+  z-index: 6;
+  translate: -50% -50%;
+  animation: heart-burst 0.8s ease-out both;
+  font-size: 5rem;
+  line-height: 1;
+  pointer-events: none;
+}
+@keyframes heart-burst {
+  0% {
+    opacity: 0;
+    scale: 0.4;
+  }
+  25% {
+    opacity: 1;
+    scale: 1.15;
+  }
+  45%,
+  70% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1;
+  }
+}
+.reactions:not(.share) {
+  margin: 0;
+  max-width: none;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 32px;
+  background: var(--surface);
+  color: var(--text);
+}
+.reactions:not(.share)::backdrop {
+  background: var(--scrim);
+  opacity: 0.3;
+}
+html:has(.reactions[open]) {
+  overflow: hidden;
+}
+.reaction-row {
+  display: flex;
+  width: min(318px, 100vw - 34px);
+}
+.reaction-row .emoji {
+  flex: 1;
+  min-width: 0;
+}
+.emoji {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 48px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 24px;
+  background: none;
+  color: var(--text);
+  font-size: 1.75rem;
+  line-height: 1;
+}
+.emoji[aria-pressed="true"] {
+  border-color: var(--accent-strong);
   background: var(--accent-surface);
+}
+.emoji-more svg {
+  width: 24px;
+  height: 24px;
+}
+/* A fixed height keeps the search in place while the results change. */
+.reactions.share {
+  height: 90dvh;
+}
+.emoji-search {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: 16px 20px 12px;
+  background: var(--surface);
+}
+.emoji-search h2:focus {
+  outline: none;
+}
+.emoji-search label {
+  display: block;
+  margin-top: 12px;
+}
+.emoji-search input {
+  width: 100%;
+}
+.emoji-list {
+  padding: 0 14px calc(24px + env(safe-area-inset-bottom));
+}
+/* The last results can be scrolled clear of the keyboard. */
+.reactions:has(input:focus) .emoji-list {
+  padding-bottom: 50dvh;
+}
+.emoji-list h3,
+.emoji-list > p {
+  margin: 12px 6px 4px;
+}
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
 }
 .reply {
   margin: 0;

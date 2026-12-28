@@ -182,12 +182,12 @@ test("the partner hears about shared things only, without private details", (t) 
   const cheer = {
     postType: "workout",
     postId: retry.id,
-    kind: "heart",
-    on: true,
+    emoji: "❤️",
   };
   b.send("/reactions", cheer);
   b.send("/reactions", cheer);
-  b.send("/reactions", { ...cheer, on: false });
+  b.send("/reactions", { ...cheer, emoji: "🔥" });
+  b.send("/reactions", { ...cheer, emoji: null });
   assert.deepEqual(heard(), [[a.id, "messages", "Tom reacted to your post."]]);
   a.send("/dates", {
     title: "Private title",
