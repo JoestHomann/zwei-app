@@ -1599,6 +1599,31 @@ details.card {
 .chips + .entries {
   margin-top: 8px;
 }
+.recipe-thumb {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius);
+  background: var(--border);
+  object-fit: cover;
+}
+.recipe-photo {
+  margin: 4px 0 16px;
+}
+.recipe-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius);
+  background: var(--border);
+  object-fit: cover;
+}
+.recipe-photo figcaption {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
 .recipe-items {
   margin: 16px 0 12px;
   padding: 0;
