@@ -1,6 +1,6 @@
 import {
   escape as e,
-  highFiveText,
+  isGesture,
   localDay,
   moodLabels,
   nudgeText,
@@ -19,11 +19,10 @@ export const newShare = () => ({
 });
 export const hasShare = (share) => Boolean(share?.photo || share?.text.trim());
 
-const gestures = [highFiveText, nudgeText];
 const isPost = ({ type, entry }) =>
   ["meal", "workout", "goal"].includes(type) || Boolean(entry.photoId);
 const isMessage = ({ type, entry }) =>
-  type === "message" && !gestures.includes(entry.text);
+  type === "message" && !isGesture(entry.text);
 const mood = ({ entry }) => e(moodLabels[entry.mood] ?? entry.mood);
 const quote = (text) => `<span class="tile-quote">${text}</span>`;
 const figure = (value, unit, label) =>

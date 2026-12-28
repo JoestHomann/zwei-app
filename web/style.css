@@ -1856,6 +1856,10 @@ details.card {
 #app:has(#update:not([hidden])) .share-open {
   bottom: calc(205px + env(safe-area-inset-bottom));
 }
+/* An open menu and a form in a post need the space. */
+main:has(.post-menu[open], .post-editor) .share-open {
+  visibility: hidden;
+}
 /* The last post can be scrolled clear of the button. */
 main:has(.share-open) {
   padding-bottom: calc(160px + env(safe-area-inset-bottom));
@@ -2154,8 +2158,7 @@ html:has(.share[open]) {
 .replies p {
   margin: 0;
 }
-.reply-remove,
-.post-remove {
+.reply-remove {
   flex: 0 0 auto;
   min-height: 44px;
   padding-inline: 8px;
@@ -2163,6 +2166,80 @@ html:has(.share[open]) {
   background: none;
   color: var(--muted);
   font-size: 0.875rem;
+}
+/* The menu of an own post hangs below its three dots. */
+.post-menu {
+  position: relative;
+  flex: 0 0 auto;
+  align-self: flex-start;
+  margin: -4px -12px 0 auto;
+}
+.post-menu summary {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--muted);
+  list-style: none;
+  cursor: pointer;
+}
+.post-menu summary::-webkit-details-marker {
+  display: none;
+}
+.post-menu[open] summary {
+  background: var(--sunken);
+  color: var(--text);
+}
+.post-menu svg {
+  width: 22px;
+  height: 22px;
+}
+.post-menu-items {
+  position: absolute;
+  z-index: 2;
+  top: 48px;
+  right: 12px;
+  display: grid;
+  min-width: 190px;
+  overflow: hidden;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.post-menu-items > * {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 48px;
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.post-menu-items > * + * {
+  border-top: 1px solid var(--border);
+}
+.post-menu-items > .menu-danger {
+  color: var(--danger);
+}
+@media (hover: hover) {
+  .post-menu-items > :hover {
+    background: var(--sunken);
+  }
+}
+.post-menu-items > :focus-visible {
+  outline-offset: -3px;
+}
+.post-slim .post-editor {
+  margin: 0 0 8px;
 }
 .feed-empty {
   padding: 24px 0;
@@ -2237,7 +2314,6 @@ html:has(.share[open]) {
     --gutter: 20px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    overflow: hidden;
   }
 }
 @media (min-width: 1000px) {

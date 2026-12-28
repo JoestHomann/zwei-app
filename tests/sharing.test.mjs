@@ -657,6 +657,80 @@ test("a photo message is visible to the pair only and ends with the message", (t
   refused(() => a.photo(kept), 404);
 });
 
+test("own messages can be corrected and moods removed, but not the partner's", (t) => {
+  const { a, b } = setup(t);
+  a.send("/encouragements", { text: "Good mornin" });
+  a.send("/checkins", { mood: "good", date: day });
+  const [sent] = b.view().encouragements;
+  const [mood] = b.view().checkins;
+  const path = "/encouragements/" + sent.id;
+  assert.equal(sent.editedAt, null);
+  refused(() => b.send(path, { text: "Changed" }), 404);
+  refused(() => a.send(path, { text: " " }), 400);
+  a.send(path, { text: "Good mornin" });
+  assert.equal(b.view().encouragements[0].editedAt, null);
+  a.send(path, { text: "Good morning" });
+  const [edited] = b.view().encouragements;
+  assert.equal(edited.text, "Good morning");
+  assert.ok(edited.editedAt);
+  assert.equal(edited.date, sent.date);
+
+  // Only a photo can stand without words.
+  const id = "c".repeat(32);
+  a.send("/encouragements", { id, text: "Lake", photo });
+  a.send("/encouragements/" + id, { text: "" });
+  assert.equal(b.view().encouragements.find((x) => x.id === id).text, "");
+
+  const heart = { postType: "checkin", postId: mood.id, kind: "heart" };
+  b.send("/reactions", { ...heart, on: true });
+  refused(() => b.send("/checkins/" + mood.id, {}, "DELETE"), 404);
+  a.send("/checkins/" + mood.id, {}, "DELETE");
+  assert.deepEqual(b.view().checkins, []);
+  assert.deepEqual(b.view().reactions, []);
+});
+
+test("only own posts have a menu, with the actions that fit them", () => {
+  const at = new Date().toISOString();
+  const workout = (ownerId) => ({
+    id: "w" + ownerId,
+    ownerId,
+    kind: "Walk",
+    minutes: 5,
+    date: now,
+    createdAt: at,
+    shared: true,
+  });
+  const post = (html, key) =>
+    html.split("<article").find((x) => x.includes(`data-post="${key}"`));
+  const posts = {
+    ...data,
+    mealPosts: [],
+    goalResults: [],
+    workouts: [workout("a"), workout("b")],
+    encouragements: [
+      { id: "m1", ownerId: "a", text: "Hello", date: at, editedAt: at },
+      { id: "m2", ownerId: "a", text: "Thinking of you 👋", date: at },
+    ],
+  };
+  const html = feed(posts);
+  assert.match(
+    post(html, "workout|wa"),
+    /edit-workout[\s\S]*data-workout-photo[\s\S]*unshare-workout[\s\S]*delete-workout/,
+  );
+  assert.doesNotMatch(post(html, "workout|wb"), /post-menu/);
+  assert.match(
+    post(html, "message|m1"),
+    /edit-message[\s\S]*Edited|Edited[\s\S]*edit-message/,
+  );
+  assert.doesNotMatch(post(html, "message|m2"), /edit-message/);
+  assert.match(post(html, "message|m2"), /delete-message/);
+  assert.doesNotMatch(feed({ ...posts, pair: null }), /unshare-workout/);
+  assert.match(
+    today(posts, { editingId: "wa" }),
+    /data-form="workout-edit"[\s\S]*cancel-post-edit/,
+  );
+});
+
 test("the top of Today shows the latest moment and mood of both", () => {
   const at = new Date().toISOString();
   const message = (ownerId, text, extra) => ({

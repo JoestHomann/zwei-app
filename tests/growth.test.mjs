@@ -202,7 +202,9 @@ test("encouragement daily limit applies only to the current sender and pair", ()
     store.mutate(b, b, "none", "/api/pair/join", "POST", { code: invite.code });
     const pair = store.dashboard(a).pair.id;
     db = new DatabaseSync(path);
-    const insert = db.prepare("INSERT INTO encouragements VALUES(?,?,?,?,?)");
+    const insert = db.prepare(
+      "INSERT INTO encouragements(id,pair_id,user_id,text,date) VALUES(?,?,?,?,?)",
+    );
     for (let i = 0; i < 10; i++)
       insert.run(
         `signal-${i}`,
