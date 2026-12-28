@@ -54,6 +54,7 @@ import {
 import {
   defaultPreferences,
   exclusions,
+  dislikableFoods,
   likableFoods,
   recipeById,
 } from "./recipes.mjs";
@@ -1007,7 +1008,7 @@ function normalize(d) {
     ...d,
     nutritionGoal: d.nutritionGoal ?? { energy: null, protein: null },
     recipeTastes: Array.isArray(d.recipeTastes) ? d.recipeTastes : [],
-    foodPreferences: d.foodPreferences ?? defaultPreferences,
+    foodPreferences: { ...defaultPreferences, ...d.foodPreferences },
     workouts: Array.isArray(d.workouts) ? d.workouts : [],
     weights: Array.isArray(d.weights) ? d.weights : [],
     foods: Array.isArray(d.foods) ? d.foods : [],
@@ -1355,18 +1356,31 @@ main.addEventListener("submit", async (event) => {
         ? "Daily goal saved."
         : "Goal removed.",
     });
-  if ((type === "food-preferences" || type === "food-likes") && data) {
+  if (/^food-(preferences|likes|dislikes)$/.test(type) && data) {
     let saved = false;
-    await mutate("/food-preferences", {
-      body: {
-        ...data.foodPreferences,
-        ...(type === "food-likes"
-          ? { likes: [...likableFoods].filter((name) => v[`like-${name}`]) }
-          : {
-              diet: v.diet,
-              avoid: Object.keys(exclusions).filter((x) => v[`avoid-${x}`]),
-            }),
+    // A food moves to the list it was chosen in last.
+    const { likes, dislikes } = data.foodPreferences;
+    const checked = (names, prefix) =>
+      [...names].filter((name) => v[`${prefix}-${name}`]);
+    const without = (names, others) =>
+      names.filter((name) => !others.includes(name));
+    const changes = {
+      "food-likes": () => {
+        const chosen = checked(likableFoods, "like");
+        const added = without(chosen, likes);
+        return { likes: chosen, dislikes: without(dislikes, added) };
       },
+      "food-dislikes": () => {
+        const chosen = checked(dislikableFoods, "dislike");
+        return { likes: without(likes, chosen), dislikes: chosen };
+      },
+      "food-preferences": () => ({
+        diet: v.diet,
+        avoid: Object.keys(exclusions).filter((x) => v[`avoid-${x}`]),
+      }),
+    };
+    await mutate("/food-preferences", {
+      body: { ...data.foodPreferences, ...changes[type]() },
       success: "Saved. Your suggestions follow this now.",
       onSuccess: () => {
         nutrition.suggested = null;
@@ -1884,7 +1898,7 @@ main.addEventListener("click", async (event) => {
         success: liked
           ? "Saved. You will see more like this."
           : liked === false
-            ? "This recipe will not be suggested again."
+            ? "Hidden. You can rule out an ingredient under “Ingredients you don’t like”."
             : "Rating removed.",
       });
     }

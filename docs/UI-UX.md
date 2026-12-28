@@ -33,19 +33,19 @@ Shared entries appear below as posts: activities, meals with photo and nutrition
 
 The diary in Nutrition opens with what is left of the daily goal, or with what was eaten when there is no goal. Seven small bars compare the last days and open them. Breakfast, lunch, dinner and snacks each have one plus. Behind it, the usual foods for that time of day come first with their last amount: the plus adds that amount at once, a tap on the name changes it first. Household portions such as one egg or one slice save weighing. The page stays open to add several foods until Done. Going over the goal is stated without a warning colour, and burned calories are shown but never added to the goal. Who can see a meal is always written below it.
 
-Recipes in Nutrition are suggestions, not advice. Each one says why it is shown, and only when that is true. Rating a recipe never moves the others while the list is being read. A diet or exclusion always applies, even against what the person usually eats. Recipes never refer to weight or a goal.
+Recipes in Nutrition are suggestions, not advice. Each one says why it is shown, and only when that is true. Rating a recipe never moves the others while the list is being read. A disliked ingredient, a diet or an exclusion always applies, even against what the person usually eats or likes. Recipes are balanced, but read like food to look forward to, not like a diet: name what makes the dish good, never what it leaves out. Recipes never refer to weight or a goal.
 
 A new account starts with a full-screen setup, one question per screen: weekly active minutes, current and goal weight, time zone and partner. Each step saves when it is confirmed and can be passed with Not now, and Skip setup leaves the flow at any point. If the app is closed midway, setup continues at the first step without a value. The same settings stay editable in Profile, which can also reopen setup. Users can increase text size and contrast from Profile. Date planning clearly identifies the device time zone and displays the partner's corresponding time only when they have chosen to share it. The private weight chart places recorded measurements at their actual dates, adds a smoothed trend line with a seven-day half-life, and includes a textual history.
 
 ## Tabs
 
-| Tab       | Question                | Contains                                                                                                    | Leaves out                      |
-| --------- | ----------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Tab       | Question                | Contains                                                                                                                  | Leaves out                      |
+| --------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | Today     | What is new between us? | Latest moment and mood of both, share button, posts since yesterday evening, reactions, replies, countdown to the reunion | Recording, goal settings, dates |
-| Activity  | What am I doing?        | Recording, past entries, weight, own week and log                                                           | Anything from the partner       |
-| Nutrition | What am I eating?       | Diary of the day in four parts, recipes for me, saved products, product search                                              |                                 |
-| Plan      | What do we have ahead?  | Workout and cooking dates, connected days, team goal, reunion                                               | Posts, recording                |
-| Profile   | Who am I here?          | Four-week summary, bests, settings                                                                          |                                 |
+| Activity  | What am I doing?        | Recording, past entries, weight, own week and log                                                                         | Anything from the partner       |
+| Nutrition | What am I eating?       | Diary of the day in four parts, recipes for me, saved products, product search                                            |                                 |
+| Plan      | What do we have ahead?  | Workout and cooking dates, connected days, team goal, reunion                                                             | Posts, recording                |
+| Profile   | Who am I here?          | Four-week summary, bests, settings                                                                                        |                                 |
 
 Links to the former Together tab open Plan.
 

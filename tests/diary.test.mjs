@@ -305,7 +305,7 @@ test("the previous meal and named dishes can be repeated", () => {
   assert.equal(previousMeal(posts, "lunch", day), null);
   assert.deepEqual(
     dishes(posts, [{ id: "shakshuka", liked: true }]).map((x) => x.title),
-    ["Pizza", "Shakshuka"],
+    ["Pizza", "Shakshuka with feta and chickpeas"],
   );
   assert.equal(firstDay(posts), null);
   assert.equal(firstDay(Array(diaryLimit).fill(posts[2])), shiftDay(day, -4));

@@ -22,12 +22,17 @@ import {
   defaultPreferences,
   diets,
   exclusions,
+  dislikeGroups,
   foodGroups,
   recipeById,
   recipeKinds,
   suits,
 } from "./recipes.mjs";
-import { suggestionReason, tasteProfile } from "./suggestions.mjs";
+import {
+  suggestionReason,
+  tasteProfile,
+  unfamiliarFoods,
+} from "./suggestions.mjs";
 export { dayTotal, ingredientCalories, mealCalories, mealNutrition };
 export { kcal };
 export const retailers = {
@@ -210,19 +215,19 @@ const choice = (name, label, checked) =>
   `<label class="check"><input type="checkbox" name="${e(name)}"${checked ? " checked" : ""}><span>${e(label)}</span></label>`;
 const choices = (legend, items) =>
   `<fieldset class="choices"><legend>${e(legend)}</legend>${items.join("")}</fieldset>`;
-const preferencesRow = (preferences) =>
-  `<div class="card rows">${row(
-    "Ingredients you like",
-    preferences.likes.length ? `${preferences.likes.length} chosen` : "Choose",
-    `<form class="form" data-form="food-likes"><p class="field-hint">Recipes with more of these come first.</p>${foodGroups
+const foodsRow = (title, type, hint, groups, chosen) =>
+  row(
+    title,
+    chosen.length ? `${chosen.length} chosen` : "Choose",
+    `<form class="form" data-form="food-${type}s"><p class="field-hint">${hint}</p>${groups
       .map(([group, names]) =>
         choices(
           group,
           names.map((name) =>
             choice(
-              `like-${name}`,
+              `${type}-${name}`,
               name[0].toUpperCase() + name.slice(1),
-              preferences.likes.includes(name),
+              chosen.includes(name),
             ),
           ),
         ),
@@ -230,6 +235,20 @@ const preferencesRow = (preferences) =>
       .join(
         "",
       )}<button class="solid full" type="submit">Save ingredients</button></form>`,
+  );
+const preferencesRow = (preferences) =>
+  `<div class="card rows">${foodsRow(
+    "Ingredients you like",
+    "like",
+    "Recipes with more of these come first.",
+    foodGroups,
+    preferences.likes,
+  )}${foodsRow(
+    "Ingredients you don’t like",
+    "dislike",
+    "A recipe with any of these is never suggested, even if you like the rest of it.",
+    dislikeGroups,
+    preferences.dislikes,
   )}${row(
     "What you eat",
     e(without(preferences)),
@@ -248,14 +267,17 @@ const rounded = (values) =>
   Object.fromEntries(
     Object.entries(values).map(([key, value]) => [key, Math.round(value)]),
   );
-function recipeRow(recipe, { reason = "", liked, list = "idea" }) {
+function recipeRow(
+  recipe,
+  { reason = "", missing = [], liked, list = "idea" },
+) {
   const nutrition = mealNutrition(recipe.items);
   return entryRow({
     title: e(recipe.title),
     meta: [`${recipe.minutes} min`, e(reason)].filter(Boolean).join(" · "),
     value: `<span class="metric">${kcal(Math.round(nutrition.energy))} <small>kcal</small></span>`,
     attributes: `data-entry="${list}:${e(recipe.id)}"`,
-    body: `${macroFigures(rounded(nutrition))}<ul class="recipe-items">${recipe.items.map((item) => `<li><span>${e(item.name)}</span><span>${kcal(item.grams)} g</span></li>`).join("")}</ul>${recipe.extras ? `<p class="small">Also: ${e(recipe.extras)}</p>` : ""}<ol class="recipe-steps">${recipe.steps.map((step) => `<li>${e(step)}</li>`).join("")}</ol>${button("I ate this", "nutrition-cooked", "primary full", recipe.id)}<div class="actions"><button type="button" class="${liked ? "selected" : "secondary"}" data-action="nutrition-like" data-id="${e(recipe.id)}" aria-pressed="${Boolean(liked)}">${liked ? "✓ I like this" : "I like this"}</button>${button("Not for me", "nutrition-hide", "secondary", recipe.id)}</div>`,
+    body: `<p>${e(recipe.about)}</p>${macroFigures(rounded(nutrition))}<p class="small">${Math.round(recipe.fiber)} g fiber · ${kcal(recipe.produce)} g vegetables and fruit</p>${missing.length ? `<p class="small">Not in your meals or choices yet: ${e(missing.join(", "))}</p>` : ""}<ul class="recipe-items">${recipe.items.map((item) => `<li><span>${e(item.name)}</span><span>${kcal(item.grams)} g</span></li>`).join("")}</ul>${recipe.extras ? `<p class="small">Also: ${e(recipe.extras)}</p>` : ""}<ol class="recipe-steps">${recipe.steps.map((step) => `<li>${e(step)}</li>`).join("")}</ol>${button("I ate this", "nutrition-cooked", "primary full", recipe.id)}<div class="actions"><button type="button" class="${liked ? "selected" : "secondary"}" data-action="nutrition-like" data-id="${e(recipe.id)}" aria-pressed="${Boolean(liked)}">${liked ? "✓ I like this" : "I like this"}</button>${button("Not for me", "nutrition-hide", "secondary", recipe.id)}</div>`,
   });
 }
 function recipesTab(state, foods, { posts, tastes, preferences }) {
@@ -292,7 +314,7 @@ function recipesTab(state, foods, { posts, tastes, preferences }) {
       )
       .join(
         "",
-      )}</div>${shown.length ? entries(shown, (recipe) => ({ reason: suggestionReason(recipe, profile) })) : '<p class="empty">No more ideas for this choice.</p>'}${rest ? button("Show more", "nutrition-more", "secondary full") : ""}`,
+      )}</div>${shown.length ? entries(shown, (recipe) => ({ reason: suggestionReason(recipe, profile), missing: personal ? unfamiliarFoods(recipe, profile) : [] })) : '<p class="empty">No more ideas for this choice.</p>'}${rest ? button("Show more", "nutrition-more", "secondary full") : ""}`,
   )}
   ${
     favourites.length
