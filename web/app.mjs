@@ -79,6 +79,7 @@ import {
   displaySummary,
   dateKind,
 } from "./views.mjs";
+import { enteredPlan, limitPreview } from "./calories-view.mjs";
 import { firstOpenStep, setup, setupSteps } from "./setup.mjs";
 
 const main = document.querySelector("#main"),
@@ -239,7 +240,16 @@ const diaryOptions = () => ({
   tastes: data.recipeTastes,
   preferences: data.foodPreferences,
   foods: data.foods,
+  person: data,
 });
+const suggestedRecipes = () =>
+  suggestRecipes({
+    userId: data.me.id,
+    posts: ownMeals(),
+    foods: data.foods,
+    tastes: data.recipeTastes,
+    preferences: data.foodPreferences,
+  }).map((recipe) => recipe.id);
 const openDay = () => nutrition.date ?? localDay();
 // Null keeps following the current day.
 const setDay = (date) =>
@@ -857,14 +867,7 @@ function render() {
     return;
   }
   if (settingUp) setupStep ??= firstOpenStep(data);
-  if (nutrition.tab === "recipes")
-    nutrition.suggested ??= suggestRecipes({
-      userId: data.me.id,
-      posts: own(data, data.mealPosts),
-      foods: data.foods,
-      tastes: data.recipeTastes,
-      preferences: data.foodPreferences,
-    }).map((recipe) => recipe.id);
+  if (nutrition.tab === "recipes") nutrition.suggested ??= suggestedRecipes();
   const collection = activityRoute(location.hash);
   // Drawn maps move to the new page, so a refresh in the background never flickers.
   const maps = [...main.querySelectorAll("[data-route-map]")];
@@ -897,6 +900,7 @@ function render() {
   navNode.innerHTML = nav(tab, waiting);
   if (!document.hidden) pushDevice.badge(waiting);
   pendingDrafts = applyDrafts(main, pendingDrafts);
+  main.querySelectorAll(".calorie-form").forEach(showLimit);
   main
     .querySelectorAll("[data-schedule-preview]")
     .forEach((el) => updateSchedulePreview(el.closest("form")));
@@ -1012,6 +1016,7 @@ function normalize(d) {
   return {
     ...d,
     nutritionGoal: d.nutritionGoal ?? { energy: null, protein: null },
+    caloriePlan: d.caloriePlan ?? null,
     cheatDays: Array.isArray(d.cheatDays) ? d.cheatDays : [],
     recipeTastes: Array.isArray(d.recipeTastes) ? d.recipeTastes : [],
     foodPreferences: { ...defaultPreferences, ...d.foodPreferences },
@@ -1558,6 +1563,16 @@ main.addEventListener("submit", async (event) => {
         date: localDay(),
       });
     }
+    case "setup-calories":
+      return saveSetupStep("/calorie-plan", {
+        ...enteredPlan(v),
+        date: localDay(),
+      });
+    case "calorie-plan":
+      return mutate("/calorie-plan", {
+        body: { ...enteredPlan(v), date: localDay() },
+        success: "Daily goal saved.",
+      });
     case "setup-time-zone": {
       const timeZone = v.timeZone.trim() || null;
       return saveSetupStep(
@@ -1775,6 +1790,37 @@ main.addEventListener("click", async (event) => {
       render();
       main.querySelector(`.tabs [data-id="${id}"]`)?.focus();
       return;
+    }
+    if (action === "nutrition-recipe") {
+      const entry = `idea:${id}`;
+      nutrition.tab = "recipes";
+      nutrition.recipeKind = "all";
+      nutrition.recipesShown = newNutritionState().recipesShown;
+      nutrition.suggested = [
+        id,
+        ...suggestedRecipes().filter((other) => other !== id),
+      ];
+      historyOptions.openEntries.add(entry);
+      render();
+      const details = main.querySelector(`[data-entry="${CSS.escape(entry)}"]`);
+      details?.scrollIntoView({ block: "start" });
+      details?.querySelector("summary").focus({ preventScroll: true });
+      return;
+    }
+    if (action === "nutrition-pace") {
+      const keep = id === "keep";
+      const { caloriePlan, weights } = data;
+      return mutate(keep ? "/calorie-plan/keep" : "/calorie-plan", {
+        body: keep
+          ? { date: localDay() }
+          : {
+              ...caloriePlan,
+              pace: Number(id),
+              kg: weights[0].kg,
+              date: localDay(),
+            },
+        success: keep ? "Your goal stays as it is." : "Your new goal is set.",
+      });
     }
     if (action === "nutrition-day") {
       setDay(id);
@@ -2496,6 +2542,15 @@ function showAmount(form) {
   if (food)
     preview.innerHTML = amountPreview(food, Number(form.elements.grams.value));
 }
+// Keeps the calculated calorie limit next to the values it follows from.
+function showLimit(form) {
+  const preview = form.querySelector("[data-limit-preview]");
+  if (preview)
+    preview.innerHTML = limitPreview(
+      enteredPlan(fields(form)),
+      data.me.weightGoalKg ?? null,
+    );
+}
 main.addEventListener("input", (event) => {
   // Adding a photo renders the page again and must keep these values.
   const { name, value, form } = event.target;
@@ -2513,6 +2568,7 @@ main.addEventListener("input", (event) => {
     showResults();
   }
   if (form && name === "grams") showAmount(form);
+  if (form) showLimit(form);
   if (form?.dataset.form === "nutrition-post" && name) {
     if (["title", "date", "slot"].includes(name)) nutrition.post[name] = value;
     else if (name === "valuesShared")

@@ -312,6 +312,14 @@ export function mealPostStore({ query, one, run, createOnce, photos }) {
         goal(carbs, 2000),
         goal(fat, 1000),
       ),
+    // Leaves the goals for nutrients as they are.
+    setEnergyGoal: (uid, energy) =>
+      run(
+        `INSERT INTO nutrition_goals(user_id,energy) VALUES(?,?)
+         ON CONFLICT(user_id) DO UPDATE SET energy=excluded.energy`,
+        uid,
+        energy,
+      ),
     share(uid, postId, pairId) {
       const current = one(
         "SELECT pair_id FROM meal_posts WHERE id=? AND user_id=?",

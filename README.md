@@ -31,11 +31,12 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 ## Features
 
 - Five mobile tabs: Today, Activity, Nutrition, Plan, and Profile.
-- Guided first-run setup for new accounts: weekly active minutes, current and goal weight, time zone and pairing. Every step is optional and can be revisited from Profile.
+- Guided first-run setup for new accounts: weekly active minutes, current and goal weight, a daily calorie limit calculated from the own needs and pace, time zone and pairing. Every step is optional and can be revisited from Profile.
 - Device-specific larger text and higher contrast preferences, plus a feed of the day's shared posts on Today.
 - Optional estimate of a dish from a photo with your own ChatGPT Plus or Pro plan. See [Meal photos with ChatGPT](docs/CHATGPT.md).
 - Recipe suggestions for each person, chosen from the ingredients they like and never with one they dislike, and from their own meals, products and diet. They stay private.
 - Shared feed with activities, meals including photo and nutritional values, reached weekly goals, check-ins and messages. Partners answer posts with a High Five, a heart or a short reply. Each person decides what to share.
+- Weekly view of the calorie goal with average, days within the goal and weight trend, and a slower pace when the goal proves too strict.
 - Food diary for breakfast, lunch, dinner and snacks with the calories left, protein, carbs and fat, and optional private daily goals. Usual foods are added with one tap, next to about 90 basics with household portions, scanned products and package labels. Meals can be repeated, corrected and added for earlier days. Products are recognized by barcode, saved per account and searchable for German stores using Open Food Facts.
 - Live recording of activities with time, distance, pace and a private route map, also when it starts without a connection. Strength, yoga and swimming are timed. Any activity can have a photo and a note.
 - Personal workout journal with manual entry, editing and filters for the current week and shared/private entries. Optional private weight records.

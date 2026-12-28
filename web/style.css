@@ -832,6 +832,23 @@ textarea {
   align-items: start;
   gap: 12px;
 }
+.calorie-form .kinds {
+  margin: 0;
+}
+.calorie-form legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.limit-preview {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 16px;
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+}
 .measure-input {
   font-family: var(--display);
   font-size: 2.75rem;
@@ -1770,6 +1787,37 @@ details.card {
 }
 .cheat-day + .slots {
   margin-top: 0;
+}
+/* The last days next to the goal of today. Neutral on purpose, never a warning. */
+.recent-days {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.recent-days dl {
+  margin: 12px 0 0;
+}
+.recent-days dl div {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: 12px;
+  padding-block: 8px;
+}
+.recent-days dt {
+  color: var(--muted);
+}
+.recent-days dd {
+  margin: 0;
+  font-weight: 600;
+}
+.recent-days p {
+  margin: 12px 0;
+}
+.slower-pace {
+  margin-top: 20px;
+  padding: 4px 16px 16px;
+  border-radius: var(--radius-control);
+  background: var(--sunken);
 }
 .macro-goals {
   display: grid;
