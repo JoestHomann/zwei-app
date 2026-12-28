@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  chosenIngredient,
   ingredientCalories,
   mealCalories,
   newNutritionState,
@@ -41,30 +40,12 @@ test("ingredient calculations distinguish cooked from dry rice and total multipl
   assert.throws(() => ingredientCalories(100, NaN), RangeError);
 });
 
-test("nutrition shows one page at a time and offers saved products as ingredients", () => {
-  const food = {
-    id: "a1",
-    code: "4056489000001",
-    name: "<Skyr>",
-    brand: "",
-    energy: 62,
-    protein: 11,
-  };
-  const state = { ...newNutritionState(), selected: "food:a1" };
-  const page = (tab) => nutritionView({ ...state, tab }, [food]);
-  assert.match(page("meal"), /<option value="food:a1" selected>&lt;Skyr&gt;/);
-  assert.doesNotMatch(page("meal"), /Find a product|Saved products/);
+test("nutrition shows one page at a time", () => {
+  const food = { id: "a1", name: "<Skyr>", brand: "", energy: 62, protein: 11 };
+  const page = (tab) => nutritionView({ ...newNutritionState(), tab }, [food]);
+  assert.doesNotMatch(page("diary"), /Find a product|Saved products/);
   assert.match(page("products"), /Saved products[\s\S]*Protein 11 g/);
   assert.match(page("find"), /All stores in Germany/);
-  assert.deepEqual(chosenIngredient("food:a1", [food]), {
-    name: "<Skyr>",
-    per100: 62,
-    protein: 11,
-    carbs: null,
-    fat: null,
-  });
-  assert.equal(chosenIngredient("food:gone", [food]), undefined);
-  assert.equal(chosenIngredient("0", []).per100, 130);
 });
 
 test("product search is limited to Germany and cannot be changed by the entered text", () => {
@@ -101,7 +82,17 @@ test("search results prefer matching names, drop unusable entries and keep missi
     fat: null,
     saturated: null,
     salt: null,
+    serving: null,
   });
+});
+
+test("the portion on a package is kept, whichever service answers", () => {
+  const serving = (value) =>
+    rankProducts([{ ...skyr, serving_quantity: value }], [])[0].serving;
+  assert.deepEqual(
+    [serving(150), serving("37.5"), serving(0), serving("a cup"), serving()],
+    [150, 37.5, null, null, null],
+  );
 });
 
 test("product data is cached, survives an outage and reports one when nothing is known", async () => {

@@ -13,6 +13,7 @@ import {
   mealNutrition,
   newNutritionState,
   nutritionView,
+  repeatedMeal,
 } from "../web/nutrition.mjs";
 import { profile, today } from "../web/views.mjs";
 
@@ -426,7 +427,7 @@ test("the feed shows shared meals, goals and activities as posts", () => {
 });
 
 test("saving a meal offers sharing as an explicit choice", () => {
-  const state = newNutritionState();
+  const state = { ...newNutritionState(), adding: "lunch" };
   const partner = { name: "<Sam>" };
   const paired = nutritionView(state, [], { partner });
   assert.match(paired, /value="share">Share with &lt;Sam&gt;/);
@@ -871,7 +872,7 @@ test("a meal can be shared without its values, corrected and repeated", (t) => {
   a.send("/meal-posts", meal({ items, valuesShared: false }));
   const [own] = a.view().mealPosts;
   assert.equal(own.energy, 612.3);
-  assert.deepEqual(own.items, items);
+  assert.deepEqual(own.items, [{ id: "i0", ...items[0] }]);
   const [seen] = b.view().mealPosts;
   assert.deepEqual(
     [seen.energy, seen.protein, seen.carbs, seen.items],
@@ -903,15 +904,12 @@ test("a meal can be shared without its values, corrected and repeated", (t) => {
   assert.equal(a.view().mealPosts[0].photoId, null);
   refused(() => a.send(path, { ...values, valuesShared: "no" }), 400);
 
-  const again = mealFrom(own);
-  assert.deepEqual(again.rows, items);
-  assert.equal(again.post.date, null);
-  assert.equal(again.post.editing, null);
-  assert.equal(mealFrom(own, { editing: true }).post.editing, own.id);
-  const older = mealFrom({ ...own, items: [{ name: "Rice", grams: 200 }] });
-  assert.deepEqual(older.rows, []);
-  assert.equal(older.post.values.energy, 612.3);
-  assert.equal(older.post.items.length, 1);
+  assert.equal(mealFrom(own).editing, own.id);
+  const again = repeatedMeal(own);
+  assert.deepEqual(again.items, items);
+  const older = repeatedMeal({ ...own, items: [{ name: "Rice", grams: 200 }] });
+  assert.equal(older.energy, 612.3);
+  assert.equal(older.items.length, 1);
 });
 
 test("photos are accepted wherever a meal or activity can have one", () => {
@@ -925,20 +923,20 @@ test("the daily goal is private and the day adds up known values", (t) => {
   const { a, b } = setup(t);
   assert.deepEqual(
     { ...a.view().nutritionGoal },
-    { energy: null, protein: null },
+    { energy: null, protein: null, carbs: null, fat: null },
   );
-  a.send("/nutrition-goal", { energy: 2000, protein: 120 });
+  a.send("/nutrition-goal", { energy: 2000, protein: 120, fat: 70 });
   assert.deepEqual(
     { ...a.view().nutritionGoal },
-    { energy: 2000, protein: 120 },
+    { energy: 2000, protein: 120, carbs: null, fat: 70 },
   );
   assert.deepEqual(
     { ...a.export().nutritionGoal },
-    { energy: 2000, protein: 120 },
+    { energy: 2000, protein: 120, carbs: null, fat: 70 },
   );
   assert.deepEqual(
     { ...b.view().nutritionGoal },
-    { energy: null, protein: null },
+    { energy: null, protein: null, carbs: null, fat: null },
   );
   refused(() => a.send("/nutrition-goal", { energy: 0, protein: null }), 400);
   refused(() => a.send("/nutrition-goal", { energy: 2000 }), 400);
@@ -965,8 +963,9 @@ test("the daily goal is private and the day adds up known values", (t) => {
     })),
     goal: { energy: 2000, protein: 120 },
   });
-  assert.match(page, /500 <small>of 2,000 kcal/);
-  assert.match(page, /Protein 30 of 120 g/);
+  assert.match(page, /1,500 <small>kcal left/);
+  assert.match(page, /500 eaten · goal 2,000/);
+  assert.match(page, /30<\/span> <small>\/ 120 g/);
   assert.match(page, /1 meal has no energy value/);
   assert.match(page, /data-action="nutrition-again"/);
 });

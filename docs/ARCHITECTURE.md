@@ -75,7 +75,13 @@ Products come from Open Food Facts. Its older search on `world.openfoodfacts.org
 
 Barcodes are read on the device. Safari offers no barcode reader, so `web/vendor/barcode.mjs` contains the EAN part of `@zxing/library` (Apache-2.0). It is the only third-party code sent to browsers, is loaded when the scanner opens, and is rebuilt with `npm run vendor` from `scripts/vendor/barcode.mjs`. Camera pictures never leave the device.
 
-Saved products belong to one account and are not shared. The meal calculation stays in memory until it is saved as a meal.
+Saved products belong to one account and are not shared.
+
+## Food diary
+
+A day consists of breakfast, lunch, dinner and snacks. Every tap on a plus is saved at once, because iPhones may close a web app at any time. Foods of one part of the day form one row in `meal_posts` with the name of that part, so it can be shared as a single post. The server adds up its totals. Food added after sharing starts a new private row, so nothing reaches the partner without a decision. Meals with their own name, a photo or a total typed by hand stay separate.
+
+`web/diary.mjs` contains the rules for a day and for the foods on offer, `web/diary-view.mjs` the pages. Usual foods are ranked on the device by how recently and how often they were eaten, four times as strongly at the same part of the day. What was added to the open meal does not count yet, so the list never moves under the finger. Meals saved before the diary existed have no part of the day and are shown by the time they were saved.
 
 ## Recipe suggestions
 

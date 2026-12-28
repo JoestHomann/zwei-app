@@ -209,7 +209,9 @@ test("reviewed ingredients use the corrected values and skip excluded ones", () 
     RangeError,
   );
   const view = (state, chatgpt) =>
-    nutritionView({ ...newNutritionState(), ...state }, [], { chatgpt });
+    nutritionView({ ...newNutritionState(), adding: "lunch", ...state }, [], {
+      chatgpt,
+    });
   assert.doesNotMatch(view({}, null), /ChatGPT/);
   assert.match(view({}, { connected: false }), /Set up in Profile/);
   assert.match(view({}, { connected: true }), /data-meal-photo/);

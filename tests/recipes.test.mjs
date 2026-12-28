@@ -5,10 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "../server/store.mjs";
 import {
-  mealFromRecipe,
   mealNutrition,
   newNutritionState,
   nutritionView,
+  recipeSlot,
+  repeatedMeal,
 } from "../web/nutrition.mjs";
 import {
   defaultPreferences,
@@ -238,11 +239,14 @@ test("the page lists ideas, liked and hidden recipes, and a recipe becomes a mea
   assert.match(rated, /Suggest Porridge with berries again/);
 
   const recipe = recipeById.get("shakshuka");
-  const { rows, post } = mealFromRecipe(recipe);
-  assert.equal(post.title, "Shakshuka");
-  assert.deepEqual(mealNutrition(rows), mealNutrition(recipe.items));
-  rows[0].grams = 1;
-  assert.notEqual(recipe.items[0].grams, 1);
+  const meal = repeatedMeal(recipe);
+  assert.equal(meal.title, "Shakshuka");
+  assert.equal(meal.energy, mealNutrition(recipe.items).energy);
+  assert.deepEqual(meal.items, recipe.items);
+  const at = (hour) => new Date(2026, 0, 1, hour);
+  assert.equal(recipeSlot({ kind: "snack" }, at(8)), "snack");
+  assert.equal(recipeSlot({ kind: "main" }, at(12)), "lunch");
+  assert.equal(recipeSlot({ kind: "main" }, at(19)), "dinner");
 });
 
 test("ratings and preferences are validated, private and exported", () => {

@@ -20,13 +20,13 @@ CREATE TABLE IF NOT EXISTS foods (
 ) STRICT;
 `);
   const known = db.prepare("PRAGMA table_info(foods)").all();
-  for (const column of ["carbs", "fat"])
+  for (const column of ["carbs", "fat", "serving"])
     if (!known.some(({ name }) => name === column))
       db.exec(`ALTER TABLE foods ADD COLUMN ${column} REAL`);
 }
 
 const columns =
-  "id,code,name,brand,energy,protein,carbs,sugar,fat,saturated,salt,grade";
+  "id,code,name,brand,energy,protein,carbs,sugar,fat,saturated,salt,grade,serving";
 const optional = (value) =>
   value === undefined || value === null ? null : number(value, 0, 100, false);
 
@@ -50,6 +50,11 @@ function parseFood(value) {
     saturated: optional(value.saturated),
     salt: optional(value.salt),
     grade,
+    // Grams of one portion, as printed on the package.
+    serving:
+      value.serving === undefined || value.serving === null
+        ? null
+        : number(value.serving, 0.1, 5000, false),
   };
 }
 
