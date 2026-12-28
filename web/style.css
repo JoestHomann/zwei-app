@@ -1630,6 +1630,36 @@ details.card {
 .day-week button[aria-pressed="true"] .day-bar span {
   background: var(--accent);
 }
+.day-week .cheat-mark {
+  min-width: 18px;
+  margin-block: -3px;
+  padding-block: 3px;
+  border-radius: 4px;
+  background: var(--solid);
+  color: var(--on-solid);
+  font-weight: 700;
+}
+.cheat-day {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 28px;
+  padding-block: 12px;
+  border-top: 1px solid var(--border);
+}
+.cheat-day p {
+  margin: 0;
+}
+.cheat-day .small {
+  display: block;
+}
+.cheat-day button {
+  flex: 0 0 auto;
+}
+.cheat-day + .slots {
+  margin-top: 0;
+}
 .macro-goals {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

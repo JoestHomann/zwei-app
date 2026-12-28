@@ -230,6 +230,7 @@ const diaryOptions = () => ({
   partner: data.pair?.partner,
   posts: ownMeals(),
   goal: data.nutritionGoal,
+  cheatDays: data.cheatDays,
   workouts: own(data, data.workouts),
   tastes: data.recipeTastes,
   preferences: data.foodPreferences,
@@ -1006,6 +1007,7 @@ function normalize(d) {
   return {
     ...d,
     nutritionGoal: d.nutritionGoal ?? { energy: null, protein: null },
+    cheatDays: Array.isArray(d.cheatDays) ? d.cheatDays : [],
     recipeTastes: Array.isArray(d.recipeTastes) ? d.recipeTastes : [],
     foodPreferences: d.foodPreferences ?? defaultPreferences,
     workouts: Array.isArray(d.workouts) ? d.workouts : [],
@@ -1766,6 +1768,19 @@ main.addEventListener("click", async (event) => {
         .find((el) =>
           step ? el.getAttribute("aria-label") === label : el.dataset.id === id,
         )
+        ?.focus({ preventScroll: true });
+      return;
+    }
+    if (action === "nutrition-cheat") {
+      const active = id === "use";
+      await mutate("/cheat-day", {
+        body: { date: localDay(), active },
+        success: active
+          ? "Enjoy your cheat day!"
+          : "Cheat day saved for later.",
+      });
+      main
+        .querySelector('[data-action="nutrition-cheat"]')
         ?.focus({ preventScroll: true });
       return;
     }

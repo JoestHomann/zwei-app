@@ -26,6 +26,7 @@ import { migratePush, pushStore } from "./push.mjs";
 import { importStore, migrateImports } from "./imports.mjs";
 import { mealPostStore, migrateMealPosts } from "./meal-posts.mjs";
 import { migrateRecipes, recipeStore } from "./recipes.mjs";
+import { cheatDayStore, migrateCheatDays } from "./cheat-days.mjs";
 import {
   migratePhotos,
   parsePhoto,
@@ -56,6 +57,7 @@ export function openStore(
   migratePush(db);
   migrateImports(db);
   migrateRecipes(db);
+  migrateCheatDays(db);
   const habitStore = habits({ query, one, run });
   const goals = goalStore({
     query,
@@ -120,6 +122,7 @@ export function openStore(
   const push = pushStore({ query, one, run });
   const imports = importStore({ one, run });
   const recipes = recipeStore({ query, one, run });
+  const cheatDays = cheatDayStore({ query, one, run });
   const user = (value) => {
     const row = one(
       `SELECT u.id,u.name,u.email,u.email_verified_at AS emailVerifiedAt,
@@ -234,6 +237,7 @@ export function openStore(
       foods: foods.list(uid),
       mealPosts: mealPosts.list(uid, pairId),
       nutritionGoal: mealPosts.goal(uid),
+      cheatDays: cheatDays.list(uid),
       recipeTastes: recipes.tastes(uid),
       foodPreferences: recipes.preferences(uid),
       workoutImport: imports.status(uid),
@@ -681,6 +685,8 @@ export function openStore(
           reactions.forget("meal", postId);
       } else if (path === "/api/nutrition-goal" && verb === "POST") {
         mealPosts.setGoal(uid, b);
+      } else if (path === "/api/cheat-day" && verb === "POST") {
+        cheatDays.set(uid, b);
       } else if (path === "/api/recipe-tastes" && verb === "POST") {
         recipes.rate(uid, b.id, b.liked);
       } else if (path === "/api/food-preferences" && verb === "POST") {
@@ -899,6 +905,7 @@ export function openStore(
       goalResults: goals.exportResults(uid),
       mealPosts: mealPosts.all(uid),
       nutritionGoal: mealPosts.goal(uid),
+      cheatDays: cheatDays.list(uid),
       recipeTastes: recipes.tastes(uid),
       foodPreferences: recipes.preferences(uid),
       workoutImport: imports.status(uid),

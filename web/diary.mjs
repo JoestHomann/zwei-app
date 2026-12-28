@@ -1,4 +1,4 @@
-import { asDay, localDay } from "./domain.mjs";
+import { asDay, daysUntil, localDay, weekStart } from "./domain.mjs";
 import { ingredientGroups, portions } from "./ingredients.mjs";
 import { recipeById, recognizeFoods } from "./recipes.mjs";
 
@@ -70,6 +70,16 @@ export function dayName(date, today = localDay()) {
     weekday: "short",
   });
   return `${weekday} ${asDay(date)}`;
+}
+// The one cheat day of the current week. `used` is its date, or null while it is open.
+export function cheatWeek(cheatDays, now = new Date()) {
+  const monday = localDay(weekStart(now));
+  const next = shiftDay(monday, 7);
+  const days = daysUntil(next, now);
+  return {
+    used: cheatDays.find((day) => day >= monday && day < next) ?? null,
+    opens: days === 1 ? "tomorrow" : `in ${days} days`,
+  };
 }
 // The oldest day that is certainly complete.
 export const firstDay = (posts) =>
