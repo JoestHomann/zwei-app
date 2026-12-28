@@ -459,6 +459,26 @@ test("foods are added to a part of the day, corrected, shared and repeated", asy
   assert.deepEqual(problems, []);
 });
 
+test("a cheat day is taken once, undone and kept private", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const [first, second] = [await phone(), await phone()];
+  await signIn(first, alex);
+  await openTab(first, "Nutrition");
+  const row = first.getByRole("region", { name: "Cheat day" });
+  await row.getByRole("button", { name: "Use today" }).click();
+  await notice(first, "Enjoy your cheat day!");
+  await row.getByText("Today is your cheat day").waitFor();
+  await row.getByRole("button", { name: "Undo" }).click();
+  await notice(first, "Cheat day saved for later.");
+  await row.getByRole("button", { name: "Use today" }).click();
+  await first.reload();
+  await row.getByText("Today is your cheat day").waitFor();
+  await signIn(second, sam);
+  await openTab(second, "Nutrition");
+  await second.getByText("Cheat day still open").waitFor();
+  assert.deepEqual(problems, []);
+});
+
 test("an activity typed without a connection is kept until it is saved", async (t) => {
   const { phone, problems } = await startCouple(t);
   const page = await phone();
