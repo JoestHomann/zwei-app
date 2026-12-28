@@ -25,6 +25,7 @@ import { migrateReactions, reactionStore } from "./reactions.mjs";
 import { migratePush, pushStore } from "./push.mjs";
 import { importStore, migrateImports } from "./imports.mjs";
 import { mealPostStore, migrateMealPosts } from "./meal-posts.mjs";
+import { migrateRecipes, recipeStore } from "./recipes.mjs";
 import {
   migratePhotos,
   parsePhoto,
@@ -52,6 +53,7 @@ export function openStore(
   migrateReactions(db);
   migratePush(db);
   migrateImports(db);
+  migrateRecipes(db);
   const habitStore = habits({ query, one, run });
   const goals = goalStore({
     query,
@@ -115,6 +117,7 @@ export function openStore(
   const dates = dateStore({ query, one, run, createOnce });
   const push = pushStore({ query, one, run });
   const imports = importStore({ one, run });
+  const recipes = recipeStore({ query, one, run });
   const user = (value) => {
     const row = one(
       `SELECT u.id,u.name,u.email,u.email_verified_at AS emailVerifiedAt,
@@ -227,6 +230,8 @@ export function openStore(
       foods: foods.list(uid),
       mealPosts: mealPosts.list(uid, pairId),
       nutritionGoal: mealPosts.goal(uid),
+      recipeTastes: recipes.tastes(uid),
+      foodPreferences: recipes.preferences(uid),
       workoutImport: imports.status(uid),
       goalResults: goals.results(uid, pairId),
       routines: habitStore.routineRows(uid, pairId),
@@ -659,6 +664,10 @@ export function openStore(
           tell("posts", "today", "shared a meal.");
       } else if (path === "/api/nutrition-goal" && verb === "POST") {
         mealPosts.setGoal(uid, b);
+      } else if (path === "/api/recipe-tastes" && verb === "POST") {
+        recipes.rate(uid, b.id, b.liked);
+      } else if (path === "/api/food-preferences" && verb === "POST") {
+        recipes.setPreferences(uid, b);
       } else if (
         path.startsWith("/api/meal-posts/") &&
         verb === "POST" &&
@@ -827,6 +836,8 @@ export function openStore(
       goalResults: goals.exportResults(uid),
       mealPosts: mealPosts.all(uid),
       nutritionGoal: mealPosts.goal(uid),
+      recipeTastes: recipes.tastes(uid),
+      foodPreferences: recipes.preferences(uid),
       workoutImport: imports.status(uid),
       workouts: query(
         "SELECT id,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,route,kcal,photo_id AS photoId,note FROM workouts LEFT JOIN workout_tracks ON workout_tracks.workout_id=id LEFT JOIN workout_photos ON workout_photos.workout_id=id LEFT JOIN workout_energy ON workout_energy.workout_id=id WHERE user_id=?",
