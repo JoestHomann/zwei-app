@@ -137,7 +137,7 @@ test("a shared activity can be answered and made private again", async (t) => {
     .filter({ hasText: "Along the river" });
   await entry.locator("summary").first().click();
   await entry.getByRole("button", { name: "Make private" }).click();
-  await notice(first, "Saved.");
+  await notice(first, "Only you can see this activity now.");
   await entry.getByRole("button", { name: "Share", exact: true }).waitFor();
 
   await second.reload();
@@ -198,13 +198,71 @@ test("a photo, a message and a mood are shared from one place", async (t) => {
 
   first.on("dialog", (dialog) => dialog.accept());
   await first.reload();
-  await post(first, "Sunrise by the lake")
+  const own = post(first, "Sunrise by the lake");
+  const menu = own.getByLabel("Options for your post");
+  await menu.click();
+  await first.keyboard.press("Escape");
+  await own
     .getByRole("button", { name: "Delete" })
-    .click();
+    .waitFor({ state: "hidden" });
+  await menu.click();
+  await own.getByRole("button", { name: "Edit caption" }).click();
+  const editor = first.locator('[data-form="message-edit"]');
+  await editor.getByLabel("Caption (optional)").fill("Sunset by the lake");
+  await editor.getByRole("button", { name: "Save changes" }).click();
+  await notice(first, "Message updated.");
+  const edited = post(first, "Sunset by the lake");
+  await edited.getByText("Edited").waitFor();
+  await edited.getByLabel("Options for your post").click();
+  await edited.getByRole("button", { name: "Delete" }).click();
   await notice(first, "Message deleted.");
   await second.reload();
   await top.getByText("I'm feeling good").waitFor();
-  assert.equal(await post(second, "Sunrise by the lake").count(), 0);
+  assert.equal(await post(second, "by the lake").count(), 0);
+  assert.deepEqual(problems, []);
+});
+
+test("own posts are corrected from their menu in Today", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const page = await phone();
+  page.on("dialog", (dialog) => dialog.accept());
+  await signIn(page, alex);
+  const run = post(page, "Running");
+  const choose = async (name) => {
+    await run.getByLabel("Options for your post").click();
+    await run.getByRole("button", { name }).click();
+  };
+  await choose("Edit");
+  const form = page.locator('[data-form="workout-edit"]');
+  await form.getByLabel("Note (optional)").fill("With new shoes");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await notice(page, "Activity updated.");
+  await run.getByText("With new shoes").waitFor();
+
+  await run.getByLabel("Options for your post").click();
+  await run
+    .locator("[data-workout-photo]")
+    .setInputFiles(new URL("../../web/icon-512.png", import.meta.url).pathname);
+  await notice(page, "Photo added.");
+  await run.locator("img[src^=blob]").waitFor();
+
+  await choose("Make private");
+  await notice(page, "Only you can see this activity now.");
+  assert.equal(await run.count(), 0);
+
+  // A meal opens in Nutrition, where its ingredients can be changed.
+  await openTab(page, "Nutrition");
+  const meal = page.locator('[data-form="nutrition-post"]');
+  await page.getByText("Save a whole meal").click();
+  await meal.getByLabel("What did you eat?").fill("Soup");
+  await meal.getByRole("button", { name: "Share with Sam" }).click();
+  await notice(page, "Shared with Sam.");
+  await openTab(page, "Today");
+  const soup = post(page, "Soup");
+  await soup.getByLabel("Options for your post").click();
+  await soup.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("heading", { name: "Nutrition", level: 1 }).waitFor();
+  assert.equal(await meal.getByLabel("What did you eat?").inputValue(), "Soup");
   assert.deepEqual(problems, []);
 });
 

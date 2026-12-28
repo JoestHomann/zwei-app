@@ -304,7 +304,7 @@ function workoutForm(d, workout = null) {
           ? `<label class="check"><input type="checkbox" name="shared"><span>Share with ${e(d.pair.partner.name)}<br><span class="field-hint">Shares type, time, distance, note and photo. Never calories.</span></span></label>`
           : '<p class="note">This activity is private.</p>') +
       (workout
-        ? `<div class="actions">${submit("Save changes")}${button("Cancel", "cancel-workout-edit")}</div>`
+        ? `<div class="actions">${submit("Save changes")}${button("Cancel", "cancel-post-edit")}</div>`
         : submit("Save activity", "primary")),
   );
 }
@@ -421,7 +421,10 @@ function connectedDays(d) {
 }
 // Today shows what happened and lets partners answer each other. Recording belongs to
 // Activity, and goals and dates to Plan.
-export function today(d, { now = new Date(), pushHint = false, share } = {}) {
+export function today(
+  d,
+  { now = new Date(), pushHint = false, share, editingId = null } = {},
+) {
   const date = now.toLocaleDateString("en-GB", {
     weekday: "long",
     day: "numeric",
@@ -434,7 +437,7 @@ export function today(d, { now = new Date(), pushHint = false, share } = {}) {
       ? `<section class="hint" data-section="Notifications"><p>Get a notification when ${e(d.pair.partner.name)} shares something or suggests a date?</p><div class="actions">${button("Turn on", "push-on", "solid")}${button("Not now", "push-hint-hide")}</div></section>`
       : "") +
     (d.pair ? weekReview(d, now) : "") +
-    feed(d, now) +
+    feed(d, now, { editingId, workoutForm }) +
     (d.pair
       ? ""
       : `<section class="section" data-section="Connect"><h2>Two cities. One team.</h2><p class="subtext">Share your day with your favourite person once your accounts are connected.</p><div class="actions">${go("profile", "Connect with your partner")}</div></section>`) +

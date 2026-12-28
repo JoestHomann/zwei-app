@@ -5,6 +5,7 @@ import {
   connectedWeek,
   daysUntil,
   formatNumber,
+  isGesture,
   localDay,
   moodLabels,
   weekStart,
@@ -161,6 +162,42 @@ export const postKey = ({ type, id }) => `${type}|${id}`;
 const isSlim = ({ type, entry }) =>
   type === "checkin" || (type === "message" && !entry.photoId);
 const reactionKinds = { highfive: ["🙌", "High Five"], heart: ["❤️", "Love"] };
+// What the owner can do with a post. Reached goals follow from activities, and the
+// partner's posts are answered below them, so neither has a menu.
+function options(d, { type, id, entry }) {
+  if (type === "team" || entry.ownerId !== d.me.id) return "";
+  const item = (label, action, cls = "") =>
+    `<button type="button" class="${cls}" data-action="${action}" data-id="${e(id)}">${label}</button>`;
+  const items = {
+    workout: () => [
+      item("Edit", "edit-workout"),
+      entry.photoId
+        ? item("Remove photo", "remove-workout-photo")
+        : `<label class="file-button">Add photo<input type="file" accept="image/*" data-workout-photo="${e(id)}"></label>`,
+      d.pair && item("Make private", "unshare-workout"),
+      item("Delete", "delete-workout", "menu-danger"),
+    ],
+    meal: () => [
+      item("Edit", "nutrition-edit"),
+      d.pair && item("Make private", "nutrition-private"),
+      item("Delete", "nutrition-delete", "menu-danger"),
+    ],
+    message: () => [
+      !isGesture(entry.text) &&
+        item(entry.photoId ? "Edit caption" : "Edit", "edit-message"),
+      item("Delete", "delete-message", "menu-danger"),
+    ],
+    checkin: () => [
+      entry.date === localDay() && item("Change mood", "share-open"),
+      item("Delete", "delete-checkin", "menu-danger"),
+    ],
+  }[type]?.();
+  return items
+    ? `<details class="post-menu" name="post-menu"><summary aria-label="Options for your post"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="post-menu-items">${items.filter(Boolean).join("")}</div></details>`
+    : "";
+}
+const messageEditor = ({ id, text, photoId }) =>
+  `<form class="form post-editor" data-form="message-edit"><input type="hidden" name="id" value="${e(id)}"><label>${photoId ? "Caption (optional)" : "Message"}<textarea name="text" maxlength="280"${photoId ? "" : " required"}>${e(text)}</textarea></label><div class="actions"><button type="submit" class="solid">Save changes</button><button type="button" class="secondary" data-action="cancel-post-edit">Cancel</button></div></form>`;
 // Reactions, replies and the controls to add them, after an optional lead.
 function answers(d, { type, id, entry }, lead = "") {
   if (!d.pair || type === "team") return "";
@@ -185,10 +222,10 @@ function answers(d, { type, id, entry }, lead = "") {
     (replies.length
       ? `<ul class="replies">${replies.map((x) => `<li><p><strong>${x.ownerId === d.me.id ? "You" : e(partner.name)}</strong> ${e(x.text)}</p>${x.ownerId === d.me.id ? `<button type="button" class="reply-remove" data-action="remove-reply" data-id="${e(x.id)}" aria-label="Delete your reply">Delete</button>` : ""}</li>`).join("")}</ul>`
       : "") +
-    `<div class="post-actions">${lead}${mine ? "" : Object.entries(reactionKinds).map(toggle).join("")}<details class="reply" name="reply" data-entry="reply:${key}"><summary>Reply</summary><form class="form" data-form="reply" data-key="${key}"><input type="hidden" name="id" value="${key}"><label><span class="sr-only">Your reply</span><input name="text" maxlength="280" required autocomplete="off" enterkeyhint="send" placeholder="Write a reply"></label><button type="submit" class="solid">Send</button></form></details>${type === "meal" ? `<button type="button" class="secondary icon-btn" data-action="cook-together" data-id="${e(id)}">Cook together</button>` : ""}${mine && type === "message" ? `<button type="button" class="post-remove" data-action="delete-message" data-id="${e(id)}">Delete</button>` : ""}</div>`
+    `<div class="post-actions">${lead}${mine ? "" : Object.entries(reactionKinds).map(toggle).join("")}<details class="reply" name="reply" data-entry="reply:${key}"><summary>Reply</summary><form class="form" data-form="reply" data-key="${key}"><input type="hidden" name="id" value="${key}"><label><span class="sr-only">Your reply</span><input name="text" maxlength="280" required autocomplete="off" enterkeyhint="send" placeholder="Write a reply"></label><button type="submit" class="solid">Send</button></form></details>${type === "meal" ? `<button type="button" class="secondary icon-btn" data-action="cook-together" data-id="${e(id)}">Cook together</button>` : ""}</div>`
   );
 }
-const posts = (d, items) =>
+const posts = (d, items, { editingId, workoutForm }) =>
   `<ul class="feed">${items
     .map((item) => {
       const { type, entry, date, at } = item;
@@ -197,18 +234,29 @@ const posts = (d, items) =>
       const person = mine ? d.me : partner;
       const { name } = person;
       const key = e(postKey(item));
-      const time = e(postTime(date, at));
+      const time = e(postTime(date, at)) + (entry.editedAt ? " · Edited" : "");
+      const editing = mine && Boolean(editingId) && entry.id === editingId;
+      const menu = editing ? "" : options(d, item);
       if (isSlim(item))
-        return `<li><article class="post post-slim" data-post="${key}" tabindex="-1">${avatar(person, mine ? "" : "partner")}<div><p><strong>${mine ? "You" : e(name)}</strong> ${e(type === "checkin" ? (moodLabels[entry.mood] ?? entry.mood) : entry.text)}</p>${answers(d, item, `<span class="small">${time}</span>`)}</div></article></li>`;
+        return `<li><article class="post post-slim" data-post="${key}" tabindex="-1">${avatar(person, mine ? "" : "partner")}<div>${editing ? messageEditor(entry) : `<p><strong>${mine ? "You" : e(name)}</strong> ${e(type === "checkin" ? (moodLabels[entry.mood] ?? entry.mood) : entry.text)}</p>`}${answers(d, item, `<span class="small">${time}</span>`)}</div>${menu}</article></li>`;
+      const body = !editing
+        ? content[type](entry)
+        : type === "workout"
+          ? `<div class="post-editor">${workoutForm(d, entry)}</div>`
+          : content[type]({ ...entry, text: "" }) + messageEditor(entry);
       const head =
         type === "team"
           ? `${avatar(d.me)}${avatar(partner, "partner")}<div><strong>You and ${e(partner.name)}</strong>`
           : `${avatar(person, mine ? "" : "partner")}<div><strong>${mine ? "You" : e(name)}</strong>`;
-      return `<li><article class="post" data-post="${key}" tabindex="-1"><div class="post-head">${head}<div class="small">${time}</div></div></div>${content[type](entry)}${answers(d, item)}</article></li>`;
+      return `<li><article class="post" data-post="${key}" tabindex="-1"><div class="post-head">${head}<div class="small">${time}</div></div>${menu}</div>${body}${answers(d, item)}</article></li>`;
     })
     .join("")}</ul>`;
 // Current posts. Older ones stay available without competing with the current day.
-export function feed(d, now = new Date(), earlierLimit = 30) {
+export function feed(
+  d,
+  now = new Date(),
+  { earlierLimit = 30, ...editor } = {},
+) {
   const items = feedItems(d, now);
   const current = items.filter((item) => isCurrent(item, now));
   const earlier = items
@@ -216,10 +264,10 @@ export function feed(d, now = new Date(), earlierLimit = 30) {
     .slice(0, earlierLimit);
   return (
     (current.length
-      ? posts(d, current)
+      ? posts(d, current, editor)
       : `<section class="feed-empty"><h2>${d.pair ? "Nothing shared yet today" : "Nothing recorded yet today"}</h2><p class="subtext">${d.pair ? "Activities, meals and reached goals appear here once one of you shares them." : "Your activities and meals appear here. Only you can see them."}</p><div class="actions"><a href="#activity" class="btn secondary">Record an activity</a><a href="#nutrition" class="btn secondary">Add a meal</a></div></section>`) +
     (earlier.length
-      ? `<details class="earlier-posts" data-entry="earlier-posts"><summary>Earlier posts (${earlier.length})</summary>${posts(d, earlier)}</details>`
+      ? `<details class="earlier-posts" data-entry="earlier-posts"><summary>Earlier posts (${earlier.length})</summary>${posts(d, earlier, editor)}</details>`
       : "")
   );
 }
