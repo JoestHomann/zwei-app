@@ -6,6 +6,7 @@ import {
   percent,
 } from "./domain.mjs";
 import {
+  cheatWeek,
   dayName,
   dayTotal,
   dishes,
@@ -56,7 +57,7 @@ const inSlot = (slot) => (slot === "snack" ? "snacks" : slot);
 
 /* The day */
 
-function week(posts, date, goal, oldest) {
+function week(posts, date, goal, oldest, cheatDays) {
   const today = localDay();
   const recent = shiftDay(today, -6);
   // The last seven days, or the seven days up to an older one.
@@ -72,7 +73,8 @@ function week(posts, date, goal, oldest) {
         weekday: "narrow",
       });
       const closed = oldest && day < oldest;
-      return `<button type="button" data-action="nutrition-day" data-id="${day}" aria-pressed="${day === date}" aria-label="${e(dayName(day))}, ${eaten ? `${round(eaten)} kcal` : "nothing recorded"}"${closed ? " disabled" : ""}><span class="day-bar"><span style="height:${Math.round((eaten / most) * 100)}%"></span></span><span>${letter}</span></button>`;
+      const cheat = cheatDays.includes(day);
+      return `<button type="button" data-action="nutrition-day" data-id="${day}" aria-pressed="${day === date}" aria-label="${e(dayName(day))}, ${eaten ? `${round(eaten)} kcal` : "nothing recorded"}${cheat ? ", cheat day" : ""}"${closed ? " disabled" : ""}><span class="day-bar"><span style="height:${Math.round((eaten / most) * 100)}%"></span></span><span${cheat ? ' class="cheat-mark"' : ""}>${letter}</span></button>`;
     })
     .join("")}</div>`;
 }
@@ -92,8 +94,10 @@ function macroGoals(day, goal) {
     .join("")}</dl>`;
 }
 // What is left leads the page, because it answers what a person can still eat.
-function summary(posts, date, goal, workouts, oldest) {
+function summary(posts, date, dailyGoal, workouts, oldest, cheatDays) {
   const day = dayTotal(posts, date);
+  // A cheat day has no goal to stay below.
+  const goal = cheatDays.includes(date) ? {} : dailyGoal;
   const eaten = Math.round(day.energy);
   const left = goal.energy ? goal.energy - eaten : null;
   const active = workouts.filter((w) => w.date === date && w.kcal);
@@ -105,7 +109,48 @@ function summary(posts, date, goal, workouts, oldest) {
       : []),
     ...(burned ? [`${about}${round(burned)} burned`] : []),
   ];
-  return `<section class="meal-total" data-section="Day" aria-label="${e(dayName(date))}">${dayNavigation(date, oldest)}${week(posts, date, goal, oldest)}<div class="big">${kcal(left === null ? eaten : Math.abs(left))} <small>kcal ${left === null ? "eaten" : left < 0 ? "over your goal" : "left"}</small></div>${goal.energy ? `<div class="progress lane-track" role="img" aria-label="${percent(eaten, goal.energy)} % of your daily goal"><span style="width:${percent(eaten, goal.energy)}%"></span></div>` : ""}${facts.length ? `<p class="subtext">${facts.join(" · ")}</p>` : ""}${macroGoals(day, goal)}${day.unknown ? `<p class="note">${day.unknown} ${day.unknown === 1 ? "meal has" : "meals have"} no energy value.</p>` : ""}</section>`;
+  return `<section class="meal-total" data-section="Day" aria-label="${e(dayName(date))}">${dayNavigation(date, oldest)}${week(posts, date, dailyGoal, oldest, cheatDays)}<div class="big">${kcal(left === null ? eaten : Math.abs(left))} <small>kcal ${left === null ? "eaten" : left < 0 ? "over your goal" : "left"}</small></div>${goal.energy ? `<div class="progress lane-track" role="img" aria-label="${percent(eaten, goal.energy)} % of your daily goal"><span style="width:${percent(eaten, goal.energy)}%"></span></div>` : ""}${facts.length ? `<p class="subtext">${facts.join(" · ")}</p>` : ""}${macroGoals(day, goal)}${day.unknown ? `<p class="note">${day.unknown} ${day.unknown === 1 ? "meal has" : "meals have"} no energy value.</p>` : ""}</section>`;
+}
+
+const weekday = (date) =>
+  new Date(date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long" });
+// Shown for today and on a cheat day itself. Other days have nothing to decide.
+function cheatDay(cheatDays, date) {
+  const today = localDay();
+  const { used, opens } = cheatWeek(cheatDays);
+  const [title, text, action] =
+    date !== today
+      ? cheatDays.includes(date)
+        ? ["This was your cheat day", "No goal on this day.", ""]
+        : []
+      : used === today
+        ? [
+            "Today is your cheat day",
+            `Enjoy it! The next one opens ${opens}.`,
+            button("Undo", "nutrition-cheat", "secondary", "undo"),
+          ]
+        : used
+          ? [
+              `Cheat day used on ${weekday(used)}`,
+              `The next one opens ${opens}.`,
+              "",
+            ]
+          : [
+              "Cheat day still open",
+              "You get one a week. Pick it wisely.",
+              button("Use today", "nutrition-cheat", "secondary", "use"),
+            ];
+  return title
+    ? `<section class="cheat-day" aria-label="Cheat day"><p><strong>${title}</strong><span class="small">${text}</span></p>${action}</section>`
+    : "";
+}
+// A reminder at the moment of snacking, once the cheat day of the week is gone.
+function snackReminder(cheatDays, slot, date) {
+  const today = localDay();
+  const { used, opens } = cheatWeek(cheatDays);
+  return slot === "snack" && date === today && used && used !== today
+    ? `<p class="hint">You had your cheat day on ${weekday(used)}. The next one opens ${opens}.</p>`
+    : "";
 }
 
 /* Foods and their amounts */
@@ -223,11 +268,11 @@ const goalRow = (goal) => {
     `<form class="form" data-form="nutrition-goal"><div class="split">${field("Energy (kcal)", "energy", 20000)}${field("Protein (g)", "protein", 1000)}${field("Carbs (g)", "carbs", 2000)}${field("Fat (g)", "fat", 1000)}</div><button class="solid full" type="submit">Save daily goal</button><p class="note">All of them are optional. ZWEI does not suggest a goal and never shows it to your partner. Calories burned in activities are not added to it.</p></form>`,
   )}</div>`;
 };
-export function diaryTab(state, { partner, posts, goal, workouts }) {
+export function diaryTab(state, { partner, posts, goal, cheatDays, workouts }) {
   const date = state.date ?? localDay();
   const oldest = firstDay(posts);
   const eaten = posts.filter((post) => post.date === date).reverse();
-  return `${summary(posts, date, goal, workouts, oldest)}<div class="slots">${Object.keys(
+  return `${summary(posts, date, goal, workouts, oldest, cheatDays)}${cheatDay(cheatDays, date)}<div class="slots">${Object.keys(
     slots,
   )
     .map((slot) =>
@@ -427,7 +472,7 @@ export function addResults(state, { posts, foods, tastes }) {
 }
 
 function addPage(state, options) {
-  const { partner, posts, chatgpt } = options;
+  const { partner, posts, chatgpt, cheatDays } = options;
   const date = state.date ?? localDay();
   const eaten = posts
     .filter((post) => post.date === date && slotOf(post) === state.adding)
@@ -442,6 +487,7 @@ function addPage(state, options) {
     return `<div class="heading add-head"><h1 tabindex="-1">Add food</h1></div>${reviewEstimate(state.estimate)}`;
   return `<div class="heading add-head"><h1 tabindex="-1">Add food</h1><button type="button" class="solid" data-action="nutrition-done">Done</button></div>
   <div class="add-target"><label><span class="sr-only">Meal</span><select data-diary-slot>${slotOptions(state.adding)}</select></label><p class="subtext" role="status">${e(dayName(date))} · ${round(eaten)} kcal</p></div>
+  ${snackReminder(cheatDays, state.adding, date)}
   <form class="food-search" data-form="food-search" role="search"><input name="search" type="search" enterkeyhint="search" autocomplete="off" maxlength="80" aria-label="Search foods" placeholder="Search foods" value="${e(state.search)}"><button type="button" class="secondary" data-action="nutrition-scan" aria-label="Scan a product">${icons.scan}</button></form>
   <div data-add-results>${addResults(state, options)}</div>
   <div class="card rows add-more"><details class="setting"${begun ? " open" : ""}><summary><span>Enter a whole meal or only calories</span></summary><div class="setting-body">${mealForm(state, partner, lastChoice)}${begun ? button("Discard", "nutrition-cancel", "secondary full") : ""}</div></details></div>
