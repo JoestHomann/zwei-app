@@ -1,6 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { fail, validate, text, email } from "./validation.mjs";
 import { sha, salt, hashPassword, matching, now, id } from "./primitives.mjs";
+export const sessionDays = 30;
+const sessionEnd = (days = sessionDays) =>
+  new Date(Date.now() + days * 864e5).toISOString();
 const tokenPattern = /^[0-9a-f]{64}$/;
 const dummySalt = "11111111111111111111111111111111";
 const validPassword = (password) =>
@@ -28,7 +31,7 @@ export function accounts({
       "INSERT INTO sessions VALUES (?,?,?)",
       sha(token),
       userId,
-      new Date(Date.now() + 30 * 864e5).toISOString(),
+      sessionEnd(),
     );
     return token;
   };
@@ -185,6 +188,19 @@ export function accounts({
     if (!account) fail(401, "Please sign in");
     return account.user_id;
   }
+  // A session in use does not end. It is extended at most once a day, and the answer
+  // says whether the cookie has to be sent again.
+  function renewSession(token) {
+    return (
+      run(
+        "UPDATE sessions SET expires_at=? WHERE digest=? AND expires_at>? AND expires_at<?",
+        sessionEnd(),
+        sha(token),
+        now(),
+        sessionEnd(sessionDays - 1),
+      ).changes > 0
+    );
+  }
   function logout(token) {
     if (typeof token === "string")
       run("DELETE FROM sessions WHERE digest=?", sha(token));
@@ -197,6 +213,7 @@ export function accounts({
     requestRecovery,
     resetPassword,
     authenticate,
+    renewSession,
     logout,
   };
 }

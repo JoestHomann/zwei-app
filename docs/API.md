@@ -1,6 +1,6 @@
 # API contract (v0.1.0)
 
-All endpoints are same-origin under `/api`. POST requests use JSON (`Content-Type: application/json` and an allowed `Origin`), and responses are JSON. Errors have the form `{error: "..."}` with an HTTP status. An unexpected error (500) names a reference that also appears in the server log, see [Deployment](DEPLOYMENT.md#finding-the-cause-of-an-error). Private responses use `Cache-Control: no-store`. Opaque 30-day sessions use HttpOnly cookies and additionally Secure cookies in production. The backend derives the account identity from the session.
+All endpoints are same-origin under `/api`. POST requests use JSON (`Content-Type: application/json` and an allowed `Origin`), and responses are JSON. Errors have the form `{error: "..."}` with an HTTP status. An unexpected error (500) names a reference that also appears in the server log, see [Deployment](DEPLOYMENT.md#finding-the-cause-of-an-error). Private responses use `Cache-Control: no-store`. Opaque sessions use HttpOnly cookies and additionally Secure cookies in production. They end after 30 days without use: `GET /dashboard` extends the session and its cookie at most once a day. The backend derives the account identity from the session.
 
 ## Public endpoints
 

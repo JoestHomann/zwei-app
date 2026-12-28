@@ -136,6 +136,7 @@ export function openStore(
     requestRecovery,
     resetPassword,
     authenticate,
+    renewSession,
     logout,
   } = accounts({
     one,
@@ -870,6 +871,7 @@ export function openStore(
     requestRecovery,
     resetPassword,
     authenticate,
+    renewSession,
     logout,
     dashboard,
     mutate,
