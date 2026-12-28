@@ -1,4 +1,5 @@
 import { escape } from "./domain.mjs";
+import { showsRoute } from "./gpx.mjs";
 import { drawMap } from "./map.mjs";
 import {
   activeTime,
@@ -16,7 +17,7 @@ import {
 } from "./track.mjs";
 
 export const recordingKey = "zwei-recording-v1";
-const randomId = () =>
+export const randomId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
@@ -110,8 +111,8 @@ export function createRecorder({ root, app, save }) {
       root.replaceChildren();
       return;
     }
-    const { status, kind } = recording,
-      located = usesLocation(kind),
+    const { status, kind, imported } = recording,
+      located = showsRoute(recording),
       finished = status === "finished",
       partner = recording.partner;
     root.innerHTML = `<div class="recorder-content">
@@ -121,7 +122,7 @@ export function createRecorder({ root, app, save }) {
       ${located ? `<div class="recorder-stats">${stat("km", "km")}${stat("pace", "/km")}</div><div class="map" data-live-map></div>` : ""}
       ${
         finished
-          ? `<form class="form" data-recorder-form><label>Activity<select name="kind">${recordingKinds.map((option) => `<option${option === kind ? " selected" : ""}>${escape(option)}</option>`).join("")}</select></label>${partner ? `<label class="check"><input type="checkbox" name="shared"${recording.shared ? " checked" : ""}><span>Share with ${escape(partner)}<br><span class="field-hint">Shares type, time, distance and note. The map stays private.</span></span></label>` : ""}<label>Note (optional)<textarea name="note" maxlength="280" placeholder="Rainy, but worth it">${escape(recording.note ?? "")}</textarea></label><button class="primary full" type="submit">Save activity</button></form><div class="actions"><button type="button" class="secondary" data-recorder="resume">Continue</button><button type="button" class="danger" data-recorder="discard">Discard</button></div>`
+          ? `<form class="form" data-recorder-form><label>Activity<select name="kind">${recordingKinds.map((option) => `<option${option === kind ? " selected" : ""}>${escape(option)}</option>`).join("")}</select></label>${partner ? `<label class="check"><input type="checkbox" name="shared"${recording.shared ? " checked" : ""}><span>Share with ${escape(partner)}<br><span class="field-hint">Shares type, time, distance and note. The map stays private.</span></span></label>` : ""}<label>Note (optional)<textarea name="note" maxlength="280" placeholder="Rainy, but worth it">${escape(recording.note ?? "")}</textarea></label><button class="primary full" type="submit">Save activity</button></form><div class="actions">${imported ? "" : '<button type="button" class="secondary" data-recorder="resume">Continue</button>'}<button type="button" class="danger" data-recorder="discard">Discard</button></div>`
           : `<div class="recorder-controls"><button type="button" class="secondary" data-recorder="${status === "paused" ? "resume" : "pause"}">${status === "paused" ? "Resume" : "Pause"}</button><button type="button" class="primary" data-recorder="finish">Finish</button></div><p class="note">Keep ZWEI open and the screen on. ${located ? "Distance is not recorded while the screen is locked." : ""}</p>`
       }
     </div>`;
@@ -185,7 +186,14 @@ export function createRecorder({ root, app, save }) {
     if (action === "finish") pause(recording, Date.now(), "finished");
     if (action === "resume") resume(recording);
     if (action === "discard") {
-      if (confirm("Discard this recording? It cannot be restored.")) clear();
+      if (
+        confirm(
+          recording.imported
+            ? "Discard this import? You can choose the file again."
+            : "Discard this recording? It cannot be restored.",
+        )
+      )
+        clear();
       return;
     }
     if (recording.status === "recording") useSensors();
@@ -215,6 +223,7 @@ export function createRecorder({ root, app, save }) {
       note: values.get("note"),
       dateId: current.dateId,
       startedAt: current.startedAt,
+      imported: current.imported,
     });
     saving = false;
     if (!recording) return;
@@ -250,6 +259,15 @@ export function createRecorder({ root, app, save }) {
       visible = true;
       store();
       useSensors();
+      render();
+      root.querySelector("h1").focus({ preventScroll: true });
+    },
+    // Shows an activity from a file for review. It is saved like a recording.
+    review(imported, partner = null) {
+      if (recording) return;
+      recording = { ...imported, partner };
+      visible = true;
+      store();
       render();
       root.querySelector("h1").focus({ preventScroll: true });
     },

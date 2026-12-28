@@ -28,8 +28,9 @@ Open ZWEI, then **Profile > App > Workouts from Apple Health > Create import key
 | `start`    | Formatted date from step 4                    |
 | `duration` | Duration of the repeat item                   |
 | `calories` | Active calories of the repeat item (optional) |
+| `distance` | Distance of the repeat item (optional)        |
 
-Run it once by hand. Each workout answers with `"added": true` and the kind and minutes ZWEI understood. Compare the minutes with your watch. A plain number is read as seconds, so if Actions gives you minutes, write `min` after the value.
+Run it once by hand. Each workout answers with `"added": true` and the kind and minutes ZWEI understood. Compare the minutes with your watch. A plain number is read as seconds, so if Actions gives you minutes, write `min` after the value. The distance needs its unit, such as `5.2 km`. If only a number arrives, write the unit after the value, otherwise the distance is left out.
 
 ## Run it automatically
 
@@ -40,5 +41,5 @@ In Shortcuts, open **Automation**, add **Apple Watch Workout** with **Ends**, ch
 - Imported workouts are private until you share them. They count towards your own weekly goal.
 - A workout is added once, also when it is sent again or was deleted in ZWEI. An activity of the same kind and day with nearly the same minutes that you recorded in ZWEI is kept instead.
 - Up to 20 workouts per minute are accepted.
-- Routes, distance and heart rate are not transferred.
+- Routes and heart rate are not transferred.
 - **Turn off** in Profile, a new password and deleting your account make the key invalid.

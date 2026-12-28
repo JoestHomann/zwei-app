@@ -309,7 +309,7 @@ export function openStore(
     const { result, news } = transaction(() => {
       const uid = imports.authenticate(token);
       const workout = imports.parse(body);
-      const { kind, minutes, date, kcal, note } = workout;
+      const { kind, minutes, date, kcal, meters, note } = workout;
       const added = imports.add(uid, workout, () => {
         const workoutId = id();
         run(
@@ -323,6 +323,7 @@ export function openStore(
           now(),
         );
         if (kcal !== null) goals.setEnergy(workoutId, kcal);
+        setDistance(workoutId, minutes, meters);
         return workoutId;
       });
       return {
@@ -537,6 +538,8 @@ export function openStore(
           },
           { created_at: now() },
         );
+        if (workoutId && b.startedAt !== undefined)
+          imports.remember(uid, b.startedAt, workoutId);
         // An activity logged for a planned date completes it for this person.
         // A recording is never lost because its date was cancelled in the meantime.
         if (workoutId && pairId && b.dateId !== undefined)

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../server/index.mjs";
 import { openStore } from "../server/store.mjs";
-import { minutesOf } from "../server/imports.mjs";
+import { metersOf, minutesOf } from "../server/imports.mjs";
 
 const day = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
 const run = {
@@ -114,6 +114,59 @@ test("a workout already recorded in ZWEI is not added again", (t) => {
     a.view().workouts.find((w) => w.kind === "Other").note,
     "Rowing",
   );
+});
+
+test("a distance needs a unit", (t) => {
+  for (const [value, meters] of [
+    ["5.23 km", 5230],
+    ["5,230 km", 5230],
+    ["5.230 m", 5230],
+    ["5,230.4 m", 5230],
+    ["5230 m", 5230],
+    ["3 mi", 4828],
+    ["5230", null],
+    [5.23, null],
+    ["12 min", null],
+    [undefined, null],
+  ])
+    assert.equal(metersOf(value), meters, String(value));
+  const { store, a } = setup(t);
+  const { token } = a.send("/import-token");
+  store.importWorkout(token, { ...run, distance: "5,23 km" });
+  const [{ meters, seconds, hasRoute }] = a.view().workouts;
+  assert.deepEqual([meters, seconds, hasRoute], [5230, 1920, 0]);
+});
+
+test("an activity from a file is added once, also next to Apple Health", (t) => {
+  const { store, a } = setup(t);
+  const { token } = a.send("/import-token");
+  const entry = {
+    id: "a".repeat(32),
+    kind: "Running",
+    minutes: 31,
+    date: day,
+    shared: false,
+    startedAt: `${day}T06:30:20.000Z`,
+    track: { seconds: 1860, meters: 5230, route: ["_p~iF~ps|U_ulLnnqC"] },
+  };
+  a.send("/workouts", entry);
+  // A repeated submission after a lost response succeeds.
+  a.send("/workouts", entry);
+  assert.throws(() => a.send("/workouts", { ...entry, id: "b".repeat(32) }), {
+    status: 409,
+  });
+  assert.equal(store.importWorkout(token, run).added, false);
+  assert.equal(a.view().workouts.length, 1);
+  // Deleted on purpose: only the person can bring it back, not the shortcut.
+  a.send(`/workouts/${entry.id}`, {}, "DELETE");
+  assert.equal(store.importWorkout(token, run).added, false);
+  a.send("/workouts", { ...entry, id: "b".repeat(32) });
+  assert.equal(a.view().workouts.length, 1);
+  assert.throws(
+    () => a.send("/workouts", { ...entry, id: "c".repeat(32), startedAt: "x" }),
+    { status: 400 },
+  );
+  assert.equal(a.view().workouts.length, 1);
 });
 
 test("an imported workout counts towards the weekly goal", (t) => {

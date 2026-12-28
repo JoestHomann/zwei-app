@@ -112,6 +112,56 @@ test("a shared activity can be answered and made private again", async (t) => {
   assert.deepEqual(problems, []);
 });
 
+test("a Strava run is imported from its file and shared without the map", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const [first, second] = [await phone(), await phone()];
+  await signIn(first, alex);
+  await signIn(second, sam);
+  const start = Date.now() - 3600000;
+  const points = Array.from(
+    { length: 451 },
+    (_, i) =>
+      `<trkpt lat="${52.5 + i * 0.0001}" lon="${13.4 + Math.sin(i / 40) * 0.004}"><time>${new Date(start + i * 5000).toISOString()}</time></trkpt>`,
+  );
+  const choose = (content) =>
+    first.locator("[data-gpx-file]").setInputFiles({
+      name: "Morning_Run.gpx",
+      mimeType: "application/gpx+xml",
+      buffer: Buffer.from(content),
+    });
+  const gpx = `<gpx creator="StravaGPX"><trk><name>Morning Run</name><type>running</type><trkseg>${points.join("")}</trkseg></trk></gpx>`;
+
+  await openTab(first, "Activity");
+  await first.getByText("Import from Strava").click();
+  await choose("not a track");
+  await notice(first, "This is not a GPX file.");
+  await choose(gpx);
+  const review = first.locator("#recorder");
+  await review.getByRole("heading", { name: "Save activity" }).waitFor();
+  assert.equal(
+    await review.getByRole("button", { name: "Continue" }).count(),
+    0,
+  );
+  // The review survives a restart, because iPhones may close a web app at any time.
+  await first.reload();
+  await review.getByLabel("Note (optional)").fill("Imported lap");
+  await review.getByLabel(/^Share with Sam/).check();
+  await review.getByRole("button", { name: "Save activity" }).click();
+  await notice(first, "Activity saved!");
+
+  await second.reload();
+  const shared = post(second, "Imported lap");
+  await shared.getByText(/km/).first().waitFor();
+  assert.equal(await shared.locator("[data-route-map]").count(), 0);
+
+  await openTab(first, "Activity");
+  await first.getByText("Import from Strava").click();
+  await choose(gpx);
+  await review.getByRole("button", { name: "Save activity" }).click();
+  await review.getByText("already in your log").waitFor();
+  assert.deepEqual(problems, []);
+});
+
 test("a proposed workout date is accepted by the partner", async (t) => {
   const { phone, problems } = await startCouple(t);
   const [first, second] = [await phone(), await phone()];

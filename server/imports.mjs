@@ -87,6 +87,19 @@ function energyOf(value) {
   const kcal = Math.round(toNumber(value));
   return kcal >= 10 && kcal <= 20000 ? kcal : null;
 }
+// The distance is optional too. A plain number has no clear unit and is left out.
+export function metersOf(value) {
+  const [, amount, unit] =
+    /^\s*(\d+(?:[.,]\d+)*)\s*(km|mi|m)\b/i.exec(value ?? "") ?? [];
+  if (!unit) return null;
+  const metres = unit.toLowerCase() === "m";
+  // "5.230 m" and "5,230 m" group thousands, "5.230 km" does not.
+  const meters = Math.round(
+    toNumber(metres ? amount.replace(/[.,](?=\d{3}(?!\d))/g, "") : amount) *
+      { km: 1000, mi: 1609.344, m: 1 }[unit.toLowerCase()],
+  );
+  return meters >= 1 && meters <= 1000000 ? meters : null;
+}
 function startOf(value) {
   const message = "Send the start date in ISO 8601 format including the time.";
   validate(
@@ -107,6 +120,13 @@ function startOf(value) {
 }
 
 export function importStore({ one, run }) {
+  // Apps round the start of the same activity differently.
+  const imported = (uid, startedAt) =>
+    one(
+      "SELECT started_at AS startedAt,workout_id AS workoutId FROM workout_imports WHERE user_id=? AND ABS(unixepoch(started_at)-unixepoch(?))<=120 ORDER BY workout_id IS NULL LIMIT 1",
+      uid,
+      startedAt,
+    );
   return {
     status: (uid) =>
       one(
@@ -137,20 +157,27 @@ export function importStore({ one, run }) {
       ...kindOf(body.type),
       minutes: minutesOf(body.duration),
       kcal: energyOf(body.calories),
+      meters: metersOf(body.distance),
       ...startOf(body.start),
     }),
+    // Remembers an activity from a file. Unlike an automatic import, choosing a file
+    // again restores an activity that was deleted.
+    remember(uid, value, workoutId) {
+      const { startedAt } = startOf(value);
+      if (imported(uid, startedAt)?.workoutId)
+        fail(409, "This activity is already in your log.");
+      run(
+        "INSERT INTO workout_imports VALUES(?,?,?) ON CONFLICT(user_id,started_at) DO UPDATE SET workout_id=excluded.workout_id",
+        uid,
+        startedAt,
+        workoutId,
+      );
+    },
     // Whether the workout is new. "add" stores the activity and returns its ID.
     add(uid, workout, add) {
       run("UPDATE import_tokens SET used_at=? WHERE user_id=?", now(), uid);
       const { startedAt, date, kind, minutes } = workout;
-      if (
-        one(
-          "SELECT 1 FROM workout_imports WHERE user_id=? AND started_at=?",
-          uid,
-          startedAt,
-        )
-      )
-        return false;
+      if (imported(uid, startedAt)) return false;
       // The same activity may already have been recorded or entered in ZWEI.
       const known = one(
         `SELECT id FROM workouts WHERE user_id=? AND date=? AND kind=? AND ABS(minutes-?)<=?

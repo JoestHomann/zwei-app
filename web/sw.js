@@ -20,6 +20,7 @@ const ASSETS = [
   "/ingredients.mjs",
   "/setup.mjs",
   "/track.mjs",
+  "/gpx.mjs",
   "/map.mjs",
   "/recorder.mjs",
   "/scanner.mjs",

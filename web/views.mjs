@@ -511,7 +511,7 @@ export function workoutHistory(
 }
 function workoutDetails(d, w, { editingId, openRoutes }) {
   const facts = [
-    w.imported ? "From Apple Health" : "",
+    w.imported && !w.hasRoute ? "From Apple Health" : "",
     trackDetails(w),
     w.kcal
       ? `${w.kcalEstimated ? "about " : ""}${formatNumber(w.kcal)} kcal`
@@ -529,6 +529,9 @@ function workoutDetails(d, w, { editingId, openRoutes }) {
       : `<div class="actions workout-actions">${button("Edit", "edit-workout", "secondary icon-btn", w.id)}${d.pair ? button(isShared(w) ? "Make private" : "Share", isShared(w) ? "unshare-workout" : "share-workout", "secondary icon-btn", w.id) : ""}${w.photoId ? button("Remove photo", "remove-workout-photo", "secondary icon-btn", w.id) : `<label class="btn secondary icon-btn file-button">Add photo<input type="file" accept="image/*" data-workout-photo="${e(w.id)}"></label>`}${button("Delete", "delete-workout", "danger icon-btn", w.id)}</div>`)
   );
 }
+// No "accept" on the input: iPhones would grey out GPX files, which they do not know.
+const stravaImport = () =>
+  `<ol class="install-steps"><li>Open your activity on strava.com in the browser. The Strava app cannot export it.</li><li>Open the menu with the three dots and choose Export GPX.</li><li>Choose the downloaded file here. You can check everything before it is saved.</li></ol><label class="btn solid full file-button">Choose GPX file<input type="file" data-gpx-file></label><p class="note">GPX files from other apps work too. Runs can also arrive on their own through Apple Health: <a href="https://github.com/JoestHomann/zwei-app/blob/main/docs/STRAVA.md" target="_blank" rel="noopener noreferrer">How to set it up</a></p>`;
 // Activity only records: start one, add one by hand, and keep the own log.
 export function activity(d, historyOptions = {}) {
   const weights = [...d.weights].sort((a, b) => b.date.localeCompare(a.date));
@@ -536,7 +539,7 @@ export function activity(d, historyOptions = {}) {
   return (
     `<div class="heading"><h1>Activity</h1></div>` +
     `<section class="record" data-section="Record activity" tabindex="-1">${kindPicker(usual)}${button("Start", "start-recording", "primary full start")}<p class="note">Walking, running and cycling also record your route. The map is only visible to you.</p></section>` +
-    `<div class="card rows">${row("Add a past activity", "", workoutForm(d))}${row(
+    `<div class="card rows">${row("Add a past activity", "", workoutForm(d))}${row("Import from Strava", "", stravaImport())}${row(
       "Weight · only for you",
       weights.length ? e(kgLabel(weights[0].kg)) : "Not recorded",
       form(
@@ -960,7 +963,7 @@ function importSettings(d, key) {
   return setting(
     "Workouts from Apple Health",
     status ? "On" : "Off",
-    `<p class="subtext">A shortcut on your iPhone can add your Apple Watch workouts to ZWEI. They stay private until you share them.</p>` +
+    `<p class="subtext">A shortcut on your iPhone can add your Apple Watch workouts and Strava activities to ZWEI. They stay private until you share them.</p>` +
       (key
         ? `<p class="field-hint">Your import key</p><p class="import-key" translate="no">${e(key)}</p><div class="actions">${button("Copy key", "copy-import-key", "solid")}</div><p class="note">The key is shown only now. Paste it into the shortcut and keep it to yourself.</p>`
         : "") +
