@@ -53,11 +53,12 @@ test("two people register, verify their email and connect", async (t) => {
   await jonas.locator('[data-form="join"] button[type="submit"]').click();
   await jonas.getByText("You're connected with Mia.").waitFor();
   await jonas.getByRole("button", { name: "Go to Today" }).click();
-  await jonas.getByRole("button", { name: "High Five" }).click();
-  await notice(jonas, "High Five sent!");
+  await jonas.getByRole("button", { name: "Send a nudge" }).click();
+  await notice(jonas, "Nudge sent");
+  await jonas.getByText("You sent a nudge").waitFor();
   await mia.reload();
   await mia.getByRole("button", { name: "Skip setup" }).click();
-  await post(mia, "High Five!").waitFor();
+  await post(mia, "Thinking of you").waitFor();
   assert.deepEqual(problems, []);
 });
 
@@ -143,6 +144,67 @@ test("a shared activity can be answered and made private again", async (t) => {
   await second.getByRole("heading", { name: "Today", level: 1 }).waitFor();
   assert.equal(await post(second, "Along the river").count(), 0);
   assert.doesNotMatch(await main(second).textContent(), /Lovely!/);
+  assert.deepEqual(problems, []);
+});
+
+test("a photo, a message and a mood are shared from one place", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const [first, second] = [await phone(), await phone()];
+  await signIn(first, alex);
+  await signIn(second, sam);
+  const sheet = first.getByRole("dialog", { name: "Share with Sam" });
+  const openSheet = () =>
+    first.getByRole("button", { name: "Share something" }).click();
+
+  // The typed caption survives closing the sheet and a lost connection.
+  await openSheet();
+  await sheet.getByLabel("Message").fill("Sunrise by the lake");
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await sheet.waitFor({ state: "hidden" });
+  await openSheet();
+  await sheet
+    .locator("[data-share-photo]")
+    .setInputFiles(new URL("../../web/icon-512.png", import.meta.url).pathname);
+  await sheet.getByRole("img", { name: "Your photo" }).waitFor();
+  await first.context().setOffline(true);
+  await first.getByText("Your unsaved entry is kept.").waitFor();
+  await first.context().setOffline(false);
+  await sheet.getByRole("img", { name: "Your photo" }).waitFor();
+  assert.equal(
+    await sheet.getByLabel("Caption (optional)").inputValue(),
+    "Sunrise by the lake",
+  );
+  await sheet.getByRole("button", { name: "Share", exact: true }).click();
+  await notice(first, "Photo shared.");
+  assert.equal(await sheet.count(), 0);
+
+  await openSheet();
+  await sheet.getByRole("button", { name: "I'm feeling good" }).click();
+  await notice(first, "Mood shared.");
+
+  // The partner sees both at the top and reaches the post from there.
+  await second.reload();
+  const top = second.getByRole("region", { name: "You two today" });
+  await top.getByText("I'm feeling good").waitFor();
+  const moment = top.getByRole("button", { name: /Sunrise by the lake/ });
+  await moment.locator("img[src^=blob]").waitFor();
+  await moment.click();
+  const shared = post(second, "Sunrise by the lake");
+  await shared.getByRole("button", { name: "High Five" }).click();
+  await shared
+    .getByRole("button", { name: "High Five", pressed: true })
+    .waitFor();
+  assert.equal(await shared.getByRole("button", { name: "Delete" }).count(), 0);
+
+  first.on("dialog", (dialog) => dialog.accept());
+  await first.reload();
+  await post(first, "Sunrise by the lake")
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await notice(first, "Message deleted.");
+  await second.reload();
+  await top.getByText("I'm feeling good").waitFor();
+  assert.equal(await post(second, "Sunrise by the lake").count(), 0);
   assert.deepEqual(problems, []);
 });
 

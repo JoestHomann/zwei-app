@@ -48,6 +48,7 @@
   --warning-surface: #fdf3da;
   --danger: #b3172b;
   --danger-surface: #fdecee;
+  --scrim: #000000;
 }
 /* Tokens: dark */
 @media (prefers-color-scheme: dark) {
@@ -1740,48 +1741,193 @@ details.card {
   margin-top: 8px;
 }
 
-/* Sending something to the partner, right above the feed. */
-.composer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 20px;
-}
-.composer > button,
-.composer > details {
-  flex: 1 1 auto;
-  margin: 0;
-}
-.composer > button,
-.composer summary {
-  width: 100%;
-  padding-inline: 8px;
-  font-size: 0.9rem;
-}
-.composer summary {
+/* The latest moment of both people, side by side. */
+.you-two ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 24px;
+  padding: 0;
   list-style: none;
 }
-.composer summary::-webkit-details-marker,
-.reply summary::-webkit-details-marker {
-  display: none;
+.tile-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
 }
-.composer > details[open] {
-  flex-basis: 100%;
-  order: 1;
-}
-.composer .form {
-  margin-top: 16px;
-}
-.moods {
-  display: grid;
+.tile-head > div {
   min-width: 0;
-  margin: 0;
+  line-height: 1.25;
+}
+.tile-head strong,
+.tile-head .small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  padding: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.tile-frame:has(img) {
   padding: 0;
   border: 0;
+  background: var(--sunken);
 }
-.moods legend {
-  padding: 0 0 4px;
+.tile-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tile-frame img:not([src]) {
+  opacity: 0;
+}
+.tile-quote {
+  display: -webkit-box;
+  overflow: hidden;
+  font: 700 1.5rem/1.1 var(--display);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+.tile-empty {
+  flex: 1;
+  aspect-ratio: auto;
+  border: 1px dashed var(--control-border);
+  background: none;
+  color: var(--muted);
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+}
+.tile-empty p {
+  margin: 0;
+  font-size: 0.94rem;
+}
+.tile-empty button {
+  width: 100%;
+  padding-inline: 8px;
+}
+.tile-caption,
+.tile-mood {
+  display: -webkit-box;
+  margin: 8px 0 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.tile-caption {
   font-weight: 650;
+  line-height: 1.3;
+}
+
+/* Sharing starts at one floating button and happens in a sheet. */
+.share-open {
+  position: fixed;
+  z-index: 3;
+  right: max(16px, calc(50vw - 354px));
+  bottom: calc(77px + env(safe-area-inset-bottom));
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border: 3px solid var(--bg);
+  border-radius: 50%;
+}
+.share-open svg {
+  width: 28px;
+  height: 28px;
+}
+#app:has(#update:not([hidden])) .share-open {
+  bottom: calc(205px + env(safe-area-inset-bottom));
+}
+/* The last post can be scrolled clear of the button. */
+main:has(.share-open) {
+  padding-bottom: calc(160px + env(safe-area-inset-bottom));
+}
+.share {
+  width: 100%;
+  max-width: 560px;
+  max-height: 90dvh;
+  margin: auto auto 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--surface);
+  color: var(--text);
+}
+.share::backdrop {
+  background: var(--scrim);
+  opacity: 0.55;
+}
+html:has(.share[open]) {
+  overflow: hidden;
+}
+.share-body {
+  padding: 16px 20px calc(24px + env(safe-area-inset-bottom));
+}
+.share h2 {
+  margin: 0;
+  font: 700 1.75rem/1.1 var(--display);
+  overflow-wrap: anywhere;
+}
+.share .form {
+  margin-top: 16px;
+}
+.share h3 {
+  margin: 24px 0 8px;
+  font-size: 1rem;
+}
+.share .post-photo {
+  max-height: 34dvh;
+  width: 100%;
+  margin: 0;
+}
+.share-problem:not(:empty) {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  background: var(--danger-surface);
+  color: var(--danger);
+}
+.share-problem:empty {
+  margin: 0;
+}
+.share-moods {
+  display: grid;
+  gap: 8px;
+}
+@media (min-width: 650px) {
+  .tile-frame:not(.tile-empty) {
+    aspect-ratio: 1;
+  }
+  .share {
+    margin-bottom: auto;
+    border-radius: var(--radius);
+  }
+}
+@media (min-width: 1000px) {
+  .share-open {
+    right: max(24px, calc(50vw - 526px));
+    bottom: 24px;
+  }
 }
 .reunion-line {
   display: inline-flex;
@@ -1862,6 +2008,12 @@ details.card {
   border-radius: 0;
   aspect-ratio: 1;
 }
+.feed .post-photo.upright {
+  aspect-ratio: 4 / 5;
+}
+.post:focus {
+  outline: none;
+}
 .post .list-title {
   font-size: 1.125rem;
 }
@@ -1891,11 +2043,51 @@ details.card {
 .post-text {
   margin: 12px 0 0;
 }
-.post-quote {
+/* Moods and short messages. Neighbours share one rule instead of a gap. */
+.post-slim {
+  display: flex;
+  gap: 12px;
+  padding-block: 12px 4px;
+}
+.post-slim > div {
+  flex: 1;
+  min-width: 0;
+}
+.post-slim p {
   margin: 0;
-  font-size: 1.25rem;
-  font-weight: 600;
-  line-height: 1.35;
+}
+.post-slim .post-actions {
+  align-items: center;
+  gap: 0 4px;
+  margin-top: 0;
+}
+.post-slim .post-actions > .small {
+  margin-inline-end: 8px;
+}
+.post-slim .reaction {
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 8px;
+  border-color: transparent;
+  background: none;
+  font-size: 1.1rem;
+}
+.post-slim .reaction[aria-pressed="true"] {
+  border-color: var(--accent-strong);
+  background: var(--accent-surface);
+}
+.post-slim .reply summary {
+  min-height: 44px;
+  padding-inline: 8px;
+}
+.post-slim .reply[open] {
+  margin-bottom: 12px;
+}
+.post-slim .replies {
+  margin-top: 8px;
+}
+.feed > li:has(> .post-slim) + li:has(> .post-slim) {
+  margin-top: -11px;
 }
 .post-received {
   margin: 16px 0 0;
@@ -1922,6 +2114,9 @@ details.card {
 }
 .reply {
   margin: 0;
+}
+.reply summary::-webkit-details-marker {
+  display: none;
 }
 .reply summary {
   display: flex;
@@ -1959,7 +2154,8 @@ details.card {
 .replies p {
   margin: 0;
 }
-.reply-remove {
+.reply-remove,
+.post-remove {
   flex: 0 0 auto;
   min-height: 44px;
   padding-inline: 8px;
@@ -1980,7 +2176,9 @@ details.card {
   gap: 12px;
   margin-bottom: 12px;
 }
-.post-head .avatar {
+.post-head .avatar,
+.post-slim .avatar,
+.tile-head .avatar {
   width: 36px;
   height: 36px;
   margin: 0;

@@ -4,6 +4,7 @@ import { openStore } from "../server/store.mjs";
 import { acceptsPhoto } from "../server/photos.mjs";
 import { estimateKcal, weekOf } from "../server/goals.mjs";
 import { feed, feedItems, weekReview } from "../web/feed.mjs";
+import { youTwo } from "../web/moments.mjs";
 import { localDay, weekStart } from "../web/domain.mjs";
 import {
   dayTotal,
@@ -621,10 +622,91 @@ test("both reached goals become one success of the team", () => {
   assert.doesNotMatch(feed(data), /You both reached/);
 });
 
+test("a photo message is visible to the pair only and ends with the message", (t) => {
+  const { a, b, c } = setup(t);
+  const moment = { id: "f".repeat(32), text: "", photo };
+  a.send("/encouragements", moment);
+  a.send("/encouragements", moment);
+  refused(() => a.send("/encouragements", { text: "" }), 400);
+  refused(
+    () => a.send("/encouragements", { text: "", photo: "data:text/html,x" }),
+    400,
+  );
+  const { encouragements } = b.view();
+  assert.equal(encouragements.length, 1);
+  const { photoId } = encouragements[0];
+  assert.deepEqual(Buffer.from(b.photo(photoId)), jpeg);
+  refused(() => c.photo(photoId), 404);
+  assert.equal(a.export().encouragements[0].photoId, photoId);
+
+  b.send("/reactions", {
+    postType: "message",
+    postId: moment.id,
+    kind: "heart",
+    on: true,
+  });
+  refused(() => b.send("/encouragements/" + moment.id, {}, "DELETE"), 404);
+  a.send("/encouragements/" + moment.id, {}, "DELETE");
+  assert.deepEqual(a.view().encouragements, []);
+  assert.deepEqual(a.view().reactions, []);
+  refused(() => a.photo(photoId), 404);
+
+  a.send("/encouragements", { ...moment, id: "e".repeat(32) });
+  const kept = a.view().encouragements[0].photoId;
+  b.send("/pair/disconnect");
+  refused(() => a.photo(kept), 404);
+});
+
+test("the top of Today shows the latest moment and mood of both", () => {
+  const at = new Date().toISOString();
+  const message = (ownerId, text, extra) => ({
+    id: ownerId + text,
+    ownerId,
+    text,
+    date: at,
+    ...extra,
+  });
+  const quiet = { ...data, workouts: [], mealPosts: [], goalResults: [] };
+  const [partner, me] = youTwo(quiet).split("</li>");
+  assert.match(partner, /Nothing yet today[\s\S]*data-action="nudge"/);
+  assert.match(me, /Nothing yet today[\s\S]*data-action="share-open"/);
+
+  // A nudge is a gesture and does not count as something shared.
+  const nudged = youTwo({
+    ...quiet,
+    encouragements: [message("a", "Thinking of you 👋")],
+  });
+  assert.match(nudged, /You sent a nudge/);
+  assert.doesNotMatch(nudged, /data-action="(nudge|show-post)"/);
+
+  const [shared] = youTwo({
+    ...quiet,
+    checkins: [
+      { id: "m", ownerId: "b", mood: "good", date: now, createdAt: at },
+    ],
+    encouragements: [message("b", "<b>Lake</b>", { photoId: "p1" })],
+  }).split("</li>");
+  assert.match(shared, /data-photo="p1"/);
+  assert.match(shared, /&lt;b&gt;Lake[\s\S]*I&#39;m feeling good/);
+  assert.doesNotMatch(shared, /<b>|nudge/);
+
+  // A later message does not cover the meal.
+  const [meal] = youTwo({
+    ...quiet,
+    mealPosts: data.mealPosts,
+    encouragements: [message("b", "Good night")],
+  }).split("</li>");
+  assert.match(meal, /data-photo="x"/);
+  assert.doesNotMatch(meal, /Good night/);
+});
+
 test("without a partner Today is a private diary", () => {
   const solo = { ...data, pair: null };
   assert.match(today(solo), /Secret/);
-  assert.doesNotMatch(today(solo), /data-action="(react|high-five)"|Reply/);
+  assert.doesNotMatch(
+    today(solo),
+    /data-action="(react|nudge|share-open)"|Reply/,
+  );
 });
 
 test("a meal can be shared without its values, corrected and repeated", (t) => {

@@ -49,7 +49,7 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 - Workout dates with templates, weekly repetition, proposals and renewed confirmation after changes, calendar file, and starting or logging the activity directly from the date.
 - Time-zone-aware workout date previews with explicitly shared planning time zones, including daylight saving offsets.
 - Cooking dates with an optional time, recipe or shopping notes and independent participation. A shared meal can become a cooking date.
-- Shared check-ins and supportive messages, including a one-tap High Five on Today with sending limits.
+- Photos, moods and supportive messages from one share button on Today, and a one-tap nudge, with sending limits.
 - Optional notifications when the partner shares something, sends a message or suggests a date. They never show private content.
 - Connection recovery that hides private data, reconnects automatically, restores unsaved entries and prevents duplicate saves.
 - Privacy controls for revoking activity sharing, keeping weight private, and exporting personal data. Password-confirmed account deletion.

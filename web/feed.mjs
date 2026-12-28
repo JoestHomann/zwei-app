@@ -64,9 +64,9 @@ const content = {
     `<strong class="list-title">${e(w.kind)}</strong><div class="post-figures"><span class="big">${e(w.minutes)} <small>min</small></span>${w.meters ? `<span class="big">${formatKm(w.meters)} <small>km</small></span>` : ""}</div>${w.note ? `<p class="post-text">${e(w.note)}</p>` : ""}`,
   goal: () =>
     `<p class="post-goal"><span class="goal-check" aria-hidden="true">✓</span>Weekly activity goal reached</p>`,
-  checkin: (x) =>
-    `<p class="post-quote">${e(moodLabels[x.mood] ?? x.mood)}</p>`,
-  message: (x) => `<p class="post-quote">${e(x.text)}</p>`,
+  message: (x) =>
+    photoFrame(x.photoId, "a shared moment") +
+    (x.text ? `<p class="post-text">${e(x.text)}</p>` : ""),
   team: () =>
     `<p class="post-goal"><span class="goal-check" aria-hidden="true">✓</span>You both reached your weekly goal</p>`,
 };
@@ -155,9 +155,13 @@ export function isCurrent({ date, at }, now = new Date()) {
     Date.parse(at) >= evening.getTime()
   );
 }
+export const postKey = ({ type, id }) => `${type}|${id}`;
+// Moods and short messages take one line, so that meals and workouts stand out.
+const isSlim = ({ type, entry }) =>
+  type === "checkin" || (type === "message" && !entry.photoId);
 const reactionKinds = { highfive: ["🙌", "High Five"], heart: ["❤️", "Love"] };
-// Reactions, replies and the controls to add them.
-function answers(d, { type, id, entry }) {
+// Reactions, replies and the controls to add them, after an optional lead.
+function answers(d, { type, id, entry }, lead = "") {
   if (!d.pair || type === "team") return "";
   const partner = d.pair.partner;
   const mine = entry.ownerId === d.me.id;
@@ -165,7 +169,7 @@ function answers(d, { type, id, entry }) {
     (x) => x.postType === type && x.postId === id,
   );
   const replies = all.filter((x) => x.kind === "reply");
-  const key = e(`${type}|${id}`);
+  const key = e(postKey({ type, id }));
   const received = all
     .filter((x) => x.kind !== "reply" && x.ownerId !== d.me.id)
     .map((x) => reactionKinds[x.kind]);
@@ -180,7 +184,7 @@ function answers(d, { type, id, entry }) {
     (replies.length
       ? `<ul class="replies">${replies.map((x) => `<li><p><strong>${x.ownerId === d.me.id ? "You" : e(partner.name)}</strong> ${e(x.text)}</p>${x.ownerId === d.me.id ? `<button type="button" class="reply-remove" data-action="remove-reply" data-id="${e(x.id)}" aria-label="Delete your reply">Delete</button>` : ""}</li>`).join("")}</ul>`
       : "") +
-    `<div class="post-actions">${mine ? "" : Object.entries(reactionKinds).map(toggle).join("")}<details class="reply" name="reply" data-entry="reply:${key}"><summary>Reply</summary><form class="form" data-form="reply" data-key="${key}"><input type="hidden" name="id" value="${key}"><label><span class="sr-only">Your reply</span><input name="text" maxlength="280" required autocomplete="off" enterkeyhint="send" placeholder="Write a reply"></label><button type="submit" class="solid">Send</button></form></details>${type === "meal" ? `<button type="button" class="secondary icon-btn" data-action="cook-together" data-id="${e(id)}">Cook together</button>` : ""}</div>`
+    `<div class="post-actions">${lead}${mine ? "" : Object.entries(reactionKinds).map(toggle).join("")}<details class="reply" name="reply" data-entry="reply:${key}"><summary>Reply</summary><form class="form" data-form="reply" data-key="${key}"><input type="hidden" name="id" value="${key}"><label><span class="sr-only">Your reply</span><input name="text" maxlength="280" required autocomplete="off" enterkeyhint="send" placeholder="Write a reply"></label><button type="submit" class="solid">Send</button></form></details>${type === "meal" ? `<button type="button" class="secondary icon-btn" data-action="cook-together" data-id="${e(id)}">Cook together</button>` : ""}${mine && type === "message" ? `<button type="button" class="post-remove" data-action="delete-message" data-id="${e(id)}">Delete</button>` : ""}</div>`
   );
 }
 const posts = (d, items) =>
@@ -190,11 +194,15 @@ const posts = (d, items) =>
       const mine = entry.ownerId === d.me.id;
       const partner = d.pair?.partner?.name ?? "Partner";
       const name = mine ? d.me.name : partner;
+      const key = e(postKey(item));
+      const time = e(postTime(date, at));
+      if (isSlim(item))
+        return `<li><article class="post post-slim" data-post="${key}" tabindex="-1">${avatar(name, mine ? "" : "partner")}<div><p><strong>${mine ? "You" : e(name)}</strong> ${e(type === "checkin" ? (moodLabels[entry.mood] ?? entry.mood) : entry.text)}</p>${answers(d, item, `<span class="small">${time}</span>`)}</div></article></li>`;
       const head =
         type === "team"
           ? `${avatar(d.me.name)}${avatar(partner, "partner")}<div><strong>You and ${e(partner)}</strong>`
           : `${avatar(name, mine ? "" : "partner")}<div><strong>${mine ? "You" : e(name)}</strong>`;
-      return `<li><article class="post"><div class="post-head">${head}<div class="small">${e(postTime(date, at))}</div></div></div>${content[type](entry)}${answers(d, item)}</article></li>`;
+      return `<li><article class="post" data-post="${key}" tabindex="-1"><div class="post-head">${head}<div class="small">${time}</div></div></div>${content[type](entry)}${answers(d, item)}</article></li>`;
     })
     .join("")}</ul>`;
 // Current posts. Older ones stay available without competing with the current day.
@@ -214,23 +222,6 @@ export function feed(d, now = new Date(), earlierLimit = 30) {
   );
 }
 
-// Sending something to the partner without leaving the feed.
-export function composer(d) {
-  const name = e(d.pair.partner.name);
-  const mine = d.checkins.find(
-    (x) => x.ownerId === d.me.id && x.date === localDay(),
-  );
-  return `<div class="composer"><button type="button" class="secondary" data-action="high-five"><span aria-hidden="true">🙌</span> High Five</button><details name="composer" data-entry="compose-message"><summary class="btn secondary">Message</summary><form class="form" data-form="encouragement"><label>Message to ${name}<textarea name="text" maxlength="280" required placeholder="I'm proud of you!"></textarea></label><button type="submit" class="solid full">Send message</button></form></details><details name="composer" data-entry="compose-checkin"><summary class="btn secondary">Check-in</summary><form class="form" data-form="checkin"><fieldset class="moods"><legend>How are you feeling today?</legend>${Object.entries(
-    moodLabels,
-  )
-    .map(
-      ([value, label], i) =>
-        `<label class="check"><input type="radio" name="mood" value="${value}"${(mine ? mine.mood === value : i === 0) ? " checked" : ""}><span>${e(label)}</span></label>`,
-    )
-    .join(
-      "",
-    )}</fieldset><button type="submit" class="solid full">${mine ? "Update check-in" : `Share with ${name}`}</button></form></details></div>`;
-}
 // One line that keeps the next reunion in view.
 export function reunionLine(d, now = new Date()) {
   const days = d.pair?.reunionDate ? daysUntil(d.pair.reunionDate, now) : -1;

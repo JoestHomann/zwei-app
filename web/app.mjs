@@ -22,7 +22,7 @@ import {
 } from "./drafts.mjs";
 import {
   escape,
-  highFiveText,
+  nudgeText,
   own,
   localDay,
   safeTab,
@@ -50,6 +50,7 @@ import {
   likableFoods,
   recipeById,
 } from "./recipes.mjs";
+import { hasShare, newShare } from "./moments.mjs";
 import { suggestRecipes } from "./suggestions.mjs";
 import {
   auth,
@@ -131,11 +132,14 @@ const historyOptions = {
   editingId: null,
   openRoutes: new Set(),
   openEntries: new Set(),
+  share: newShare(),
 };
 // Loaded routes of the signed-in account, in memory only.
 const routes = new Map();
 // Loaded photos as object URLs, in memory only and discarded with the private view.
 let photos = new Map();
+// Photos known to be upright. They get a taller frame, also when rendered again.
+const uprightPhotos = new Set();
 let photoObserver = null;
 const recorder = createRecorder({
   root: document.querySelector("#recorder"),
@@ -294,6 +298,34 @@ async function choosePostPhoto(file) {
     notice(unreadablePhoto, true);
   }
 }
+async function chooseSharePhoto(file) {
+  const { share } = historyOptions;
+  try {
+    const photo = await postPhoto(file);
+    if (historyOptions.share !== share || busy) return;
+    share.photo = photo;
+    notice("");
+    render();
+    main.querySelector("#share [type=submit]")?.focus();
+  } catch {
+    notice(unreadablePhoto, true);
+    showShareProblem();
+  }
+}
+// The open sheet covers the notice, so a problem also appears inside the sheet.
+function showShareProblem() {
+  const problem = main.querySelector("#share[open] [data-share-problem]");
+  if (problem)
+    problem.textContent = noticeNode.classList.contains("error")
+      ? noticeMessage.textContent
+      : "";
+}
+function openShare() {
+  const sheet = main.querySelector("#share");
+  if (!sheet || sheet.open) return;
+  historyOptions.share.open = true;
+  sheet.showModal();
+}
 async function addWorkoutPhoto(id, file) {
   const binding = data;
   let photo;
@@ -325,6 +357,11 @@ async function loadPhoto(img) {
     );
   try {
     img.src = await cache.get(id);
+    await img.decode();
+    if (img.naturalHeight > img.naturalWidth) {
+      uprightPhotos.add(id);
+      img.parentElement?.classList.add("upright");
+    }
   } catch {
     cache.delete(id);
     if (img.isConnected)
@@ -343,15 +380,18 @@ function showPhotos() {
     },
     { rootMargin: "400px" },
   );
-  main
-    .querySelectorAll("img[data-photo]")
-    .forEach((img) => photoObserver.observe(img));
+  main.querySelectorAll("img[data-photo]").forEach((img) => {
+    if (uprightPhotos.has(img.dataset.photo))
+      img.parentElement.classList.add("upright");
+    photoObserver.observe(img);
+  });
 }
 function forgetPhotos() {
   photoObserver?.disconnect();
   for (const url of photos.values())
     url.then(URL.revokeObjectURL).catch(() => {});
   photos = new Map();
+  uprightPhotos.clear();
 }
 async function estimateFromPhoto(file) {
   const state = nutrition,
@@ -430,6 +470,7 @@ const clearView = () => {
   historyOptions.editingId = null;
   historyOptions.openRoutes = new Set();
   historyOptions.openEntries = new Set();
+  historyOptions.share = newShare();
   routes.clear();
   forgetPhotos();
   nutrition = newNutritionState();
@@ -550,7 +591,8 @@ const hasMeal = ({ rows, post }) =>
 const hasUnsavedWork = () =>
   currentDrafts().length > 0 ||
   Boolean(suspended?.drafts.length) ||
-  hasMeal(suspended?.nutrition ?? nutrition);
+  hasMeal(suspended?.nutrition ?? nutrition) ||
+  hasShare((suspended?.history ?? historyOptions).share);
 async function applyUpdate() {
   if (updating) return;
   updates.remind();
@@ -590,7 +632,8 @@ function render() {
   if (recovery) {
     main.innerHTML = connectionProblem({
       offline: navigator.onLine === false,
-      draftKept: Boolean(suspended?.drafts.length),
+      draftKept:
+        Boolean(suspended?.drafts.length) || hasShare(suspended?.history.share),
       canRecord: Boolean(storedActor()) && !recorder.active(),
     });
     return;
@@ -641,6 +684,7 @@ function render() {
     .forEach((el) => updateSchedulePreview(el.closest("form")));
   showRoutes();
   showPhotos();
+  if (historyOptions.share.open) openShare();
   if (busy)
     main.querySelectorAll("button,input,textarea,select").forEach((el) => {
       el.disabled = true;
@@ -814,10 +858,15 @@ async function load({
     inviteKeeper.forget();
   } else invite = inviteKeeper.read(next.me.id);
   if (!next.pair && !registration) loadRegistration();
-  if (data && data.pair?.id !== next.pair?.id) pendingDrafts = [];
+  if (data && data.pair?.id !== next.pair?.id) {
+    pendingDrafts = [];
+    historyOptions.share = newShare();
+  }
   data = { ...next, ...(invite ? { invite } : {}) };
   if (!own(next, next.mealPosts).some((x) => x.id === nutrition.post.editing))
     nutrition.post.editing = null;
+  if (next.encouragements.some((x) => x.id === historyOptions.share.id))
+    historyOptions.share = newShare();
   // The meal is stored, even if the response to saving it was lost.
   if (data.mealPosts.some((post) => post.id === nutrition.post.id)) {
     resetMeal();
@@ -1359,12 +1408,6 @@ main.addEventListener("submit", async (event) => {
         },
         success: "Notification choices saved.",
       });
-    case "checkin":
-      return mutate("/checkins", {
-        body: { mood: v.mood, date: localDay() },
-        success: "Check-in shared.",
-        onSuccess: () => historyOptions.openEntries.delete("compose-checkin"),
-      });
     case "reply": {
       const [postType, postId] = v.id.split("|");
       return mutate("/reactions", {
@@ -1399,12 +1442,19 @@ main.addEventListener("submit", async (event) => {
           : "Activity saved. Only you can see it.",
       });
     }
-    case "encouragement":
-      return mutate("/encouragements", {
-        body: { id: submissionId(el), text: v.text },
-        success: "Message sent.",
-        onSuccess: () => historyOptions.openEntries.delete("compose-message"),
+    case "moment": {
+      const { photo } = historyOptions.share;
+      await mutate("/encouragements", {
+        body: {
+          id: submissionId(el),
+          text: v.text.trim(),
+          ...(photo ? { photo } : {}),
+        },
+        timeout: photo ? 60000 : undefined,
+        success: photo ? "Photo shared." : "Message sent.",
       });
+      return showShareProblem();
+    }
     case "reschedule": {
       const event = data.dates.find((x) => x.id === v.id);
       if (!event) return;
@@ -1777,11 +1827,40 @@ main.addEventListener("click", async (event) => {
     form.elements.timeZone.focus();
     return;
   }
-  if (action === "high-five" && data.pair)
+  if (action === "nudge" && data.pair)
     return mutate("/encouragements", {
-      body: { text: highFiveText },
-      success: "High Five sent! 🙌",
+      body: { text: nudgeText },
+      success: "Nudge sent 👋",
     });
+  if (action === "share-open") return openShare();
+  if (action === "share-close") return target.closest("dialog").close();
+  if (action === "share-photo-remove") {
+    historyOptions.share.photo = null;
+    return render();
+  }
+  if (action === "checkin") {
+    await mutate("/checkins", {
+      body: { mood: id, date: localDay() },
+      success: "Mood shared.",
+      onSuccess: () => (historyOptions.share.open = false),
+    });
+    return showShareProblem();
+  }
+  if (action === "show-post") {
+    const post = main.querySelector(`[data-post="${CSS.escape(id)}"]`);
+    post?.scrollIntoView({ block: "start" });
+    post?.focus({ preventScroll: true });
+    return;
+  }
+  if (action === "delete-message") {
+    if (confirm("Delete this message for both of you?"))
+      return mutate("/encouragements/" + encodeURIComponent(id), {
+        method: "DELETE",
+        body: undefined,
+        success: "Message deleted.",
+      });
+    return;
+  }
   if (action === "edit-workout") {
     if (!data.workouts.some((w) => w.id === id && w.ownerId === data.me.id))
       return;
@@ -2034,6 +2113,8 @@ main.addEventListener("click", async (event) => {
 main.addEventListener("input", (event) => {
   // Adding ingredients or a photo renders the page again and must keep these values.
   const { name, value, form } = event.target;
+  if (form?.dataset.form === "moment" && name === "text")
+    historyOptions.share.text = value;
   if (form?.dataset.form === "nutrition-post" && name) {
     if (name === "title" || name === "date") nutrition.post[name] = value;
     else if (name === "valuesShared")
@@ -2053,6 +2134,20 @@ main.addEventListener("input", (event) => {
   if (event.target.matches('input[type="datetime-local"]'))
     updateSchedulePreview(event.target.form);
 });
+// A tap beside the sheet closes it. What was entered stays for the next time.
+main.addEventListener("click", (event) => {
+  if (event.target.id === "share") event.target.close();
+});
+// Close events do not bubble either.
+main.addEventListener(
+  "close",
+  (event) => {
+    if (event.target.id !== "share") return;
+    historyOptions.share.open = false;
+    main.querySelector(".share-open")?.focus({ preventScroll: true });
+  },
+  true,
+);
 // Toggle events do not bubble.
 main.addEventListener(
   "toggle",
@@ -2089,6 +2184,11 @@ main.addEventListener("change", (event) => {
       addWorkoutPhoto(event.target.dataset.workoutPhoto, file);
     return;
   }
+  if (event.target.matches("[data-share-photo]")) {
+    const [file] = event.target.files;
+    if (file && !busy && data) chooseSharePhoto(file);
+    return;
+  }
   if (event.target.matches("[data-post-photo]")) {
     const [file] = event.target.files;
     if (file && !busy && data) choosePostPhoto(file);
@@ -2106,6 +2206,7 @@ document.querySelector(".skip").addEventListener("click", (event) => {
 window.addEventListener("hashchange", () => {
   if (openAccountLink()) return;
   historyOptions.editingId = null;
+  historyOptions.share.open = false;
   pendingDrafts = pendingDrafts.filter(
     (draft) => !draft.key.startsWith("workout-edit"),
   );
@@ -2144,6 +2245,7 @@ window.addEventListener("storage", (event) => {
 function hasFormDraft() {
   return Boolean(
     historyOptions.editingId ||
+      historyOptions.share.open ||
       main.querySelector("input:focus,select:focus,textarea:focus") ||
       Array.from(main.querySelectorAll("input,textarea,select")).some(isDirty),
   );

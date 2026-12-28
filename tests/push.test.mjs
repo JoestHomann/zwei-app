@@ -170,6 +170,15 @@ test("the partner hears about shared things only, without private details", (t) 
     [b.id, "messages", "Lena sent you a message."],
     [a.id, "messages", "Tom sent you a High Five 🙌"],
   ]);
+  b.send("/encouragements", { text: "Thinking of you 👋" });
+  b.send("/encouragements", {
+    text: "Private words",
+    photo: "data:image/jpeg;base64,/9j/4AAQ",
+  });
+  assert.deepEqual(heard(), [
+    [a.id, "messages", "Tom is thinking of you 👋"],
+    [a.id, "posts", "Tom shared a photo."],
+  ]);
   const cheer = {
     postType: "workout",
     postId: retry.id,

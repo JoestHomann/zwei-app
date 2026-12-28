@@ -196,8 +196,8 @@ test("the team goal compares each partner with their own weekly goal", () => {
   assert.match(profile(paired), /name="shared" checked/);
   assert.match(profile(paired), /name="kg"[^>]+value="84\.5"/);
 });
-test("Today offers High Five only when paired and displays messages safely", () => {
-  assert.doesNotMatch(today(d), /data-action="high-five"/);
+test("Today offers sharing only when paired and displays messages safely", () => {
+  assert.doesNotMatch(today(d), /data-action="(nudge|share-open|checkin)"/);
   const paired = {
     ...d,
     pair: { id: "p", partner: { id: "b", name: "B" } },
@@ -212,7 +212,8 @@ test("Today offers High Five only when paired and displays messages safely", () 
     ],
   };
   const html = today(paired);
-  assert.match(html, /data-action="high-five"/);
+  assert.match(html, /data-action="share-open"/);
+  assert.match(html, /data-form="moment"/);
   assert.match(html, /&lt;High Five&gt;/);
   assert.doesNotMatch(html, /<High Five>/);
 });
@@ -295,15 +296,18 @@ test("registration reflects the server state instead of failing after submission
   );
   assert.match(auth("signup"), /Access code \(if required\)/);
 });
-test("Today shares check-ins as posts and keeps the current choice selected", () => {
+test("Today shows moods as slim posts and marks the current choice", () => {
   const checkins = [
     { id: "1", ownerId: "a", mood: "together", date: localDay() },
     { id: "2", ownerId: "b", mood: "support", date: localDay() },
   ];
   const page = today({ ...team, checkins });
-  assert.match(page, /post-quote">I need some support today/);
-  assert.match(page, /value="together" checked/);
-  assert.match(page, /Update check-in/);
+  assert.match(
+    page,
+    /post-slim[\s\S]*<strong>Sam<\/strong> I need some support today/,
+  );
+  assert.match(page, /data-id="together" aria-pressed="true"/);
+  assert.match(page, /data-id="support" aria-pressed="false"/);
   assert.match(today(team), /Share with Sam/);
 });
 test("a repeated date is one proposal, and a cooking date waits for an answer", () => {
