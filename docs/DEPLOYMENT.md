@@ -74,6 +74,20 @@ docker compose --env-file .env.production up -d --wait
 
  Re-run both deployment checks. Open home-screen apps detect the new release within five minutes or when they return to the foreground, and offer **Update now**. Apps last loaded from a release without this feature must be closed and reopened once. The named volumes retain accounts, data and Caddy certificates. Do not remove the deployment volumes during normal updates or shutdown.
 
+### Finding the cause of an error
+
+When something fails unexpectedly, ZWEI shows a reference such as `4f2a9c1b`. The server writes one line with the same reference, the function that failed, the kind of error, the place in the code and the app version:
+
+```sh
+docker compose --env-file .env.production logs --timestamps --since 24h app | grep "Request failed"
+```
+
+```text
+Request failed {"reference":"4f2a9c1b","request":"POST /api/weights","status":500,"cause":"Error ERR_SQLITE_ERROR 1","at":"store.mjs:312","version":"de0ad38fae6f"}
+```
+
+Outages of a connected service, such as the product search, appear with status 503. The line never contains accounts, IDs, entered values or the message of an error, because that message can repeat them. Requests that were rejected as invalid or whose connection was lost are not logged.
+
 ## Alternative direct Node deployment
 
 For an existing Linux host with its own process manager and TLS reverse proxy, use the same production environment settings. Bind Node to loopback and configure the persistent database path. Example with placeholders:

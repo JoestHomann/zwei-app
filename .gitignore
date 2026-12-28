@@ -8,3 +8,4 @@ node_modules/
 *.zip
 /MANIFEST.sha256
 coverage/
+browser-failures/
