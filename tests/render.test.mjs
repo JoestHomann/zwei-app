@@ -8,8 +8,13 @@ import {
   plan,
   profile,
   waitingProposals,
-  workoutHistory,
+  workoutForm,
 } from "../web/views.mjs";
+import {
+  activityCollection,
+  activityPage,
+  latestActivities,
+} from "../web/activities.mjs";
 import { localDay, weekStart } from "../web/domain.mjs";
 const d = {
   me: { id: "a", name: "<script>bad</script>", email: "a@invalid.test" },
@@ -217,7 +222,7 @@ test("Today offers sharing only when paired and displays messages safely", () =>
   assert.match(html, /&lt;High Five&gt;/);
   assert.doesNotMatch(html, /<High Five>/);
 });
-test("workout history filters and prefills only the account owner's editable entries", () => {
+test("the activity collection filters and prefills only the account owner's editable entries", () => {
   const date = localDay();
   const history = {
     ...d,
@@ -249,29 +254,54 @@ test("workout history filters and prefills only the account owner's editable ent
       },
     ],
   };
-  assert.doesNotMatch(workoutHistory(history), /Partner workout/);
+  const all = activityCollection(history);
+  assert.doesNotMatch(all, /Partner workout/);
+  assert.match(all, /January 2020[\s\S]*Legacy &lt;workout&gt;/);
+  assert.doesNotMatch(all, /<workout>/);
+  const list = (filter) =>
+    activityCollection(history, filter).split('role="status"')[1];
+  assert.match(list("shared"), /Running/);
+  assert.doesNotMatch(list("shared"), /Legacy/);
+  assert.doesNotMatch(list("private"), /Running/);
+  assert.doesNotMatch(list("kind:Running"), /Legacy/);
+  // A type whose last activity is gone no longer hides the others.
+  assert.match(list("kind:Swimming"), /Running[\s\S]*Legacy/);
+  // Without a choice to make, no filter is shown.
   assert.doesNotMatch(
-    workoutHistory(history, { filter: "shared" }),
-    /Legacy &lt;workout&gt;/,
+    activityCollection({ ...history, workouts: [history.workouts[0]] }),
+    /filter-activities/,
   );
-  assert.doesNotMatch(
-    workoutHistory(history, { filter: "private" }),
-    /Running/,
-  );
-  assert.doesNotMatch(
-    workoutHistory(history, { filter: "week" }),
-    /Legacy &lt;workout&gt;/,
-  );
-  const edit = workoutHistory(history, { filter: "private", editingId: "2" });
+
+  const page = (id, options) =>
+    activityPage(history, id, { workoutForm, ...options });
+  assert.match(page("1"), /Shared with B\./);
+  assert.match(page("1"), /unshare-workout[\s\S]*delete-workout/);
+  assert.match(page("2"), /Share with B[\s\S]*Only you can see this activity/);
+  assert.match(page("3"), /Not found/);
+  const edit = page("2", { editingId: "2" });
   assert.match(edit, /data-form="workout-edit"/);
   assert.match(edit, /<option selected>Legacy &lt;workout&gt;<\/option>/);
   assert.match(edit, /name="minutes"[^>]+value="17"/);
   assert.match(edit, /name="date"[^>]+value="2020-01-01"/);
   assert.doesNotMatch(edit, /name="shared"/);
-  assert.doesNotMatch(
-    workoutHistory(history, { editingId: "3" }),
-    /data-form="workout-edit"/,
+  assert.doesNotMatch(page("3", { editingId: "3" }), /workout-edit/);
+});
+test("Profile shows the three latest own activities and leads to all of them", () => {
+  const workouts = [1, 2, 3, 4, 5].map((n) => ({
+    id: `w${n}`,
+    ownerId: n === 5 ? "b" : "a",
+    kind: "Running",
+    minutes: 30,
+    date: `2026-12-0${n}`,
+    shared: true,
+  }));
+  const html = latestActivities({ ...d, workouts });
+  assert.deepEqual(
+    [...html.matchAll(/#activities\/(\w+)/g)].map(([, id]) => id),
+    ["w4", "w3", "w2"],
   );
+  assert.match(html, /See all 4</);
+  assert.match(latestActivities({ ...d, workouts: [] }), /href="#activity"/);
 });
 const team = {
   ...d,

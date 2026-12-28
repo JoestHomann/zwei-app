@@ -9,6 +9,8 @@ import {
   asDay,
   percent,
   goalPercentage,
+  activityRoute,
+  routeHash,
   safeTab,
   scheduleTimes,
   localInstant,
@@ -78,6 +80,11 @@ test("percent bounded and safe routes", () => {
   assert.equal(percent(2, 0), 0);
   assert.equal(safeTab("#x"), "today");
   assert.equal(safeTab("#together"), "plan");
+  assert.equal(safeTab("#activities/a%20b"), "profile");
+  assert.equal(safeTab("#activity"), "activity");
+  assert.equal(activityRoute(routeHash("a b")).id, "a%20b");
+  assert.equal(activityRoute(routeHash()).id, null);
+  assert.equal(activityRoute("#activity"), null);
   assert.equal(localDay(new Date(2026, 11, 27)), "2026-12-27");
   assert.equal(asDay("2026-03-15"), "15 Mar");
 });

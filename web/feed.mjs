@@ -162,21 +162,34 @@ export const postKey = ({ type, id }) => `${type}|${id}`;
 const isSlim = ({ type, entry }) =>
   type === "checkin" || (type === "message" && !entry.photoId);
 const reactionKinds = { highfive: ["🙌", "High Five"], heart: ["❤️", "Love"] };
+const menuItem =
+  (id) =>
+  (label, action, cls = "") =>
+    `<button type="button" class="${cls}" data-action="${action}" data-id="${e(id)}">${e(label)}</button>`;
+export const postMenu = (items, label) =>
+  `<details class="post-menu" name="post-menu"><summary aria-label="${e(label)}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="post-menu-items">${items.filter(Boolean).join("")}</div></details>`;
+// The actions of an own activity, in Today and on its own page.
+export function workoutActions(d, w) {
+  const item = menuItem(w.id);
+  return [
+    item("Edit", "edit-workout"),
+    w.photoId
+      ? item("Remove photo", "remove-workout-photo")
+      : `<label class="file-button">Add photo<input type="file" accept="image/*" data-workout-photo="${e(w.id)}"></label>`,
+    d.pair &&
+      (w.shared
+        ? item("Make private", "unshare-workout")
+        : item(`Share with ${d.pair.partner.name}`, "share-workout")),
+    item("Delete", "delete-workout", "menu-danger"),
+  ];
+}
 // What the owner can do with a post. Reached goals follow from activities, and the
 // partner's posts are answered below them, so neither has a menu.
 function options(d, { type, id, entry }) {
   if (type === "team" || entry.ownerId !== d.me.id) return "";
-  const item = (label, action, cls = "") =>
-    `<button type="button" class="${cls}" data-action="${action}" data-id="${e(id)}">${label}</button>`;
+  const item = menuItem(id);
   const items = {
-    workout: () => [
-      item("Edit", "edit-workout"),
-      entry.photoId
-        ? item("Remove photo", "remove-workout-photo")
-        : `<label class="file-button">Add photo<input type="file" accept="image/*" data-workout-photo="${e(id)}"></label>`,
-      d.pair && item("Make private", "unshare-workout"),
-      item("Delete", "delete-workout", "menu-danger"),
-    ],
+    workout: () => workoutActions(d, entry),
     meal: () => [
       item("Edit", "nutrition-edit"),
       d.pair && item("Make private", "nutrition-private"),
@@ -192,9 +205,7 @@ function options(d, { type, id, entry }) {
       item("Delete", "delete-checkin", "menu-danger"),
     ],
   }[type]?.();
-  return items
-    ? `<details class="post-menu" name="post-menu"><summary aria-label="Options for your post"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary><div class="post-menu-items">${items.filter(Boolean).join("")}</div></details>`
-    : "";
+  return items ? postMenu(items, "Options for your post") : "";
 }
 const messageEditor = ({ id, text, photoId }) =>
   `<form class="form post-editor" data-form="message-edit"><input type="hidden" name="id" value="${e(id)}"><label>${photoId ? "Caption (optional)" : "Message"}<textarea name="text" maxlength="280"${photoId ? "" : " required"}>${e(text)}</textarea></label><div class="actions"><button type="submit" class="solid">Save changes</button><button type="button" class="secondary" data-action="cancel-post-edit">Cancel</button></div></form>`;

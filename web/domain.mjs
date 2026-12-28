@@ -92,11 +92,19 @@ export const goalPercentage = (value, goal) =>
   Math.max(0, goal > 0 ? Math.round((value / goal) * 100) : 0);
 export const percent = (value, goal) =>
   Math.min(100, goalPercentage(value, goal));
+// The collection of own activities, and one of them, are pages below Profile.
+export const routeHash = (id) =>
+  id ? `#activities/${encodeURIComponent(id)}` : "#activities";
+export const activityRoute = (hash) => {
+  const match = /^#activities(?:\/(.+))?$/.exec(hash);
+  return match && { id: match[1] ?? null };
+};
 const tabs = ["today", "activity", "nutrition", "plan", "profile"];
 export const safeTab = (hash) => {
   const name = hash.replace("#", "");
   // Links saved before Plan replaced Together still work.
   if (name === "together") return "plan";
+  if (activityRoute(hash)) return "profile";
   return tabs.includes(name) ? name : "today";
 };
 export function connectedWeek(days, date = new Date()) {

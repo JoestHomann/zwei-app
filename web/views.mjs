@@ -1,9 +1,4 @@
-import {
-  formatDuration,
-  formatKm,
-  pace,
-  recordingKinds as workoutKinds,
-} from "./track.mjs";
+import { formatKm, recordingKinds as workoutKinds } from "./track.mjs";
 import {
   escape as e,
   localDay,
@@ -23,10 +18,12 @@ import {
   scheduleTimes,
   smoothedWeights,
   inWeek,
+  routeHash,
   formatNumber,
   dateState,
 } from "./domain.mjs";
-import { avatar, feed, photoFrame, reunionLine, weekReview } from "./feed.mjs";
+import { latestActivities } from "./activities.mjs";
+import { avatar, feed, reunionLine, weekReview } from "./feed.mjs";
 import { shareSheet, youTwo } from "./moments.mjs";
 import { entryRow, row, rowGroup, section } from "./layout.mjs";
 import { canShareText } from "./share.mjs";
@@ -255,18 +252,7 @@ const kindOptions = (kinds, selected) =>
         `<option${kind === selected ? " selected" : ""}>${e(kind)}</option>`,
     )
     .join("");
-function trackDetails(w) {
-  if (!w.seconds) return "";
-  const speed = pace(w.kind, w.meters, w.seconds);
-  return [
-    w.meters ? `${formatKm(w.meters)} km` : "",
-    formatDuration(w.seconds),
-    speed ? `${speed.value} ${speed.unit}` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-function workoutForm(d, workout = null) {
+export function workoutForm(d, workout = null) {
   const usual = usualKind(d);
   const selected = workout ? workout.kind : usual;
   const kinds =
@@ -403,7 +389,7 @@ function weekSection(d) {
     .reduce((sum, w) => sum + (w.kcal ?? 0), 0);
   return section(
     "Your week",
-    `<div class="big">${my} <small>${goal ? `of ${e(goal)} min` : "min"}</small></div>${goal ? `${progressBar(my, goal, "Your weekly goal")}<div class="goal-line"><span>${goalPercentage(my, goal)} %</span></div>` : ""}${burned ? `<p class="small">About ${formatNumber(burned)} active kcal, only visible to you</p>` : ""}<div class="week-history">${trend(totals, { ownerId: d.me.id })}</div>`,
+    `<div class="big">${my} <small>${goal ? `of ${e(goal)} min` : "min"}</small></div>${goal ? `${progressBar(my, goal, "Your weekly goal")}<div class="goal-line"><span>${goalPercentage(my, goal)} %</span></div>` : ""}${burned ? `<p class="small">About ${formatNumber(burned)} active kcal, only visible to you</p>` : ""}<div class="week-history">${trend(totals, { ownerId: d.me.id })}</div><a class="btn secondary full" href="${routeHash()}">See your activities</a>`,
     "week",
   );
 }
@@ -459,79 +445,11 @@ function weightTrend(weights) {
   const point = (value, i) => `${x(i).toFixed(1)},${y(value).toFixed(1)}`;
   return `<div class="weight-chart"><div class="chart-summary"><div><div class="small">Latest entry</div>${metric(kg(readings.at(-1)), "kg")}</div><div><div class="small">Trend</div>${metric(kg(values.at(-1).trend), "kg")}</div></div><svg viewBox="0 0 320 100" role="img" aria-label="${e(values.map((v) => `${v.date}: ${v.kg} kg`).join(", "))}"><path class="chart-axis" d="M0 98H320"/>${readings.map((value, i) => `<circle class="chart-dot" cx="${x(i).toFixed(1)}" cy="${y(value).toFixed(1)}" r="3"/>`).join("")}<polyline class="chart-line" points="${values.map((v, i) => point(v.trend, i)).join(" ")}"/></svg><div class="chart-dates" aria-hidden="true"><span>${e(asDay(values[0].date))}</span>${span > 0 ? `<span>${e(asDay(values.at(-1).date))}</span>` : ""}</div><p class="note">Dots are your last ${values.length} entries. The line smooths out day-to-day changes, which are normal.</p></div>`;
 }
-const historyFilters = {
-  all: "All entries",
-  week: "This week",
-  shared: "Shared",
-  private: "Private",
-};
-export function workoutHistory(
-  d,
-  { filter = "all", editingId = null, openRoutes = new Set() } = {},
-) {
-  const my = own(d, d.workouts).sort((a, b) => b.date.localeCompare(a.date));
-  const visible = my.filter((w) => {
-    if (filter === "week") return inWeek(w.date);
-    if (filter === "shared") return isShared(w);
-    if (filter === "private") return !isShared(w);
-    return true;
-  });
-  return (
-    `<div class="log-filter"><label><span class="sr-only">Filter history</span><select data-workout-filter ${editingId ? "disabled" : ""}>${Object.entries(
-      historyFilters,
-    )
-      .map(
-        ([key, label]) =>
-          `<option value="${key}"${key === filter ? " selected" : ""}>${e(label)}</option>`,
-      )
-      .join(
-        "",
-      )}</select></label><p class="small history-count" role="status">${visible.length} ${visible.length === 1 ? "activity" : "activities"}</p></div>` +
-    (visible.length
-      ? `<div class="entries">${visible
-          .map((w) =>
-            entryRow({
-              title: e(w.kind),
-              meta: `${e(asDay(w.date))} · ${isShared(w) ? "Shared" : "Private"}`,
-              value: metric(w.minutes),
-              attributes: `data-entry="${e(w.id)}"${w.id === editingId ? " open" : ""}`,
-              body: workoutDetails(d, w, { editingId, openRoutes }),
-            }),
-          )
-          .join("")}</div>`
-      : empty(
-          my.length
-            ? "No activities match this filter."
-            : "No activities recorded yet.",
-        )) +
-    '<p class="note">Up to 500 of your latest entries. Export all your data from Profile.</p>'
-  );
-}
-function workoutDetails(d, w, { editingId, openRoutes }) {
-  const facts = [
-    w.imported && !w.hasRoute ? "From Apple Health" : "",
-    trackDetails(w),
-    w.kcal
-      ? `${w.kcalEstimated ? "about " : ""}${formatNumber(w.kcal)} kcal`
-      : "",
-  ].filter(Boolean);
-  return (
-    photoFrame(w.photoId, w.kind) +
-    (facts.length ? `<p class="small">${e(facts.join(" · "))}</p>` : "") +
-    (w.note ? `<p class="post-text">${e(w.note)}</p>` : "") +
-    (w.hasRoute
-      ? `<details class="route" data-route="${e(w.id)}"${openRoutes.has(w.id) ? " open" : ""}><summary>Show map</summary><div class="map" data-route-map></div></details>`
-      : "") +
-    (w.id === editingId
-      ? `<div class="workout-editor">${workoutForm(d, w)}</div>`
-      : `<div class="actions workout-actions">${button("Edit", "edit-workout", "secondary icon-btn", w.id)}${d.pair ? button(isShared(w) ? "Make private" : "Share", isShared(w) ? "unshare-workout" : "share-workout", "secondary icon-btn", w.id) : ""}${w.photoId ? button("Remove photo", "remove-workout-photo", "secondary icon-btn", w.id) : `<label class="btn secondary icon-btn file-button">Add photo<input type="file" accept="image/*" data-workout-photo="${e(w.id)}"></label>`}${button("Delete", "delete-workout", "danger icon-btn", w.id)}</div>`)
-  );
-}
 // No "accept" on the input: iPhones would grey out GPX files, which they do not know.
 const stravaImport = () =>
   `<ol class="install-steps"><li>Open your activity on strava.com in the browser. The Strava app cannot export it.</li><li>Open the menu with the three dots and choose Export GPX.</li><li>Choose the downloaded file here. You can check everything before it is saved.</li></ol><label class="btn solid full file-button">Choose GPX file<input type="file" data-gpx-file></label><p class="note">GPX files from other apps work too. Runs can also arrive on their own through Apple Health: <a href="https://github.com/JoestHomann/zwei-app/blob/main/docs/STRAVA.md" target="_blank" rel="noopener noreferrer">How to set it up</a></p>`;
-// Activity only records: start one, add one by hand, and keep the own log.
-export function activity(d, historyOptions = {}) {
+// Activity only records: start one or add one by hand. Past ones are in Profile.
+export function activity(d) {
   const weights = [...d.weights].sort((a, b) => b.date.localeCompare(a.date));
   const usual = usualKind(d) ?? workoutKinds[0];
   return (
@@ -563,11 +481,7 @@ export function activity(d, historyOptions = {}) {
         ) +
         '<p class="note">Your partner cannot see these values.</p>',
     )}</div>` +
-    weekSection(d) +
-    section(
-      "Your log",
-      `<div data-workout-history>${workoutHistory(d, historyOptions)}</div>`,
-    )
+    weekSection(d)
   );
 }
 const answerable = (d, x) =>
@@ -990,6 +904,7 @@ export function profile(
     profileHeader(d, mine) +
     (partner ? "" : card("Connect with your partner", connectPartner(d))) +
     personalBests(d, mine) +
+    latestActivities(d) +
     rowGroup("Goals", [
       setting(
         "Weekly activity",
