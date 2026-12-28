@@ -20,12 +20,22 @@ CREATE TABLE IF NOT EXISTS workout_photos (
   photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE
 ) STRICT;
 CREATE INDEX IF NOT EXISTS workout_photos_photo ON workout_photos(photo_id);
+CREATE TABLE IF NOT EXISTS message_photos (
+  message_id TEXT PRIMARY KEY REFERENCES encouragements(id) ON DELETE CASCADE,
+  photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX IF NOT EXISTS message_photos_photo ON message_photos(photo_id);
+-- A photo sent as a message has no other place in the app, so it ends with the message,
+-- also when the pair disconnects.
+CREATE TRIGGER IF NOT EXISTS message_photo_removed AFTER DELETE ON message_photos
+BEGIN DELETE FROM photos WHERE id=OLD.photo_id; END;
 `);
 }
 
 // Requests that can carry a photo and therefore need a larger size limit.
 export const acceptsPhoto = (path) =>
   /^\/api\/meal-posts(?:\/[\w-]{1,80})?$/.test(path) ||
+  path === "/api/encouragements" ||
   workoutPhotoPath.test(path);
 
 export function validatePhoto(image, message = "This photo cannot be used.") {
@@ -70,6 +80,9 @@ export function photoStore({ one, run, limit = maxStorage }) {
     remove(uid, photoId) {
       run("DELETE FROM photos WHERE id=? AND user_id=?", photoId, uid);
     },
+    addToMessage(uid, messageId, data) {
+      run("INSERT INTO message_photos VALUES(?,?)", messageId, add(uid, data));
+    },
     // Replaces the photo of an own activity. Without data it is only removed.
     setForWorkout(uid, workoutId, data) {
       if (
@@ -92,9 +105,12 @@ export function photoStore({ one, run, limit = maxStorage }) {
         `SELECT data FROM photos WHERE id=? AND (user_id=? OR EXISTS(
            SELECT 1 FROM meal_posts WHERE photo_id=photos.id AND pair_id=?) OR EXISTS(
            SELECT 1 FROM workout_photos JOIN workouts ON workouts.id=workout_id
+           WHERE photo_id=photos.id AND pair_id=?) OR EXISTS(
+           SELECT 1 FROM message_photos JOIN encouragements ON encouragements.id=message_id
            WHERE photo_id=photos.id AND pair_id=?))`,
         photoId,
         uid,
+        pairId,
         pairId,
         pairId,
       );

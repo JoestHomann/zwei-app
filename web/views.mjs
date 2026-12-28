@@ -26,14 +26,8 @@ import {
   formatNumber,
   dateState,
 } from "./domain.mjs";
-import {
-  avatar,
-  composer,
-  feed,
-  photoFrame,
-  reunionLine,
-  weekReview,
-} from "./feed.mjs";
+import { avatar, feed, photoFrame, reunionLine, weekReview } from "./feed.mjs";
+import { shareSheet, youTwo } from "./moments.mjs";
 import { entryRow, row, rowGroup, section } from "./layout.mjs";
 import { canShareText } from "./share.mjs";
 const heading = (title, description) =>
@@ -427,7 +421,7 @@ function connectedDays(d) {
 }
 // Today shows what happened and lets partners answer each other. Recording belongs to
 // Activity, and goals and dates to Plan.
-export function today(d, { now = new Date(), pushHint = false } = {}) {
+export function today(d, { now = new Date(), pushHint = false, share } = {}) {
   const date = now.toLocaleDateString("en-GB", {
     weekday: "long",
     day: "numeric",
@@ -435,7 +429,7 @@ export function today(d, { now = new Date(), pushHint = false } = {}) {
   });
   return (
     `<div class="heading"><p class="eyebrow">${e(date)}</p><h1>Today</h1>${reunionLine(d, now)}</div>` +
-    (d.pair ? composer(d) : "") +
+    (d.pair ? youTwo(d, now) : "") +
     (d.pair && pushHint
       ? `<section class="hint" data-section="Notifications"><p>Get a notification when ${e(d.pair.partner.name)} shares something or suggests a date?</p><div class="actions">${button("Turn on", "push-on", "solid")}${button("Not now", "push-hint-hide")}</div></section>`
       : "") +
@@ -443,7 +437,8 @@ export function today(d, { now = new Date(), pushHint = false } = {}) {
     feed(d, now) +
     (d.pair
       ? ""
-      : `<section class="section" data-section="Connect"><h2>Two cities. One team.</h2><p class="subtext">Share your day with your favourite person once your accounts are connected.</p><div class="actions">${go("profile", "Connect with your partner")}</div></section>`)
+      : `<section class="section" data-section="Connect"><h2>Two cities. One team.</h2><p class="subtext">Share your day with your favourite person once your accounts are connected.</p><div class="actions">${go("profile", "Connect with your partner")}</div></section>`) +
+    (d.pair ? shareSheet(d, share, now) : "")
   );
 }
 const kg = (value) => (Math.round(value * 10) / 10).toLocaleString("en-GB");

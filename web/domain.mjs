@@ -7,6 +7,7 @@ export const escape = (value) =>
       ],
   );
 export const highFiveText = "High Five! 🙌";
+export const nudgeText = "Thinking of you 👋";
 export const moodLabels = {
   good: "I'm feeling good",
   motivation: "I could use some motivation",

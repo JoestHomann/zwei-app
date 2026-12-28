@@ -25,7 +25,11 @@ Profile starts with the person, their last four weeks and personal bests. Settin
 
 Recording comes first in Activity: choose a type, then Start. Manual entry is the fallback behind a row. While an activity runs, only its time, distance, map and controls are visible, with large targets for use on the move.
 
-Shared entries appear in Today as posts: activities, meals with photo and nutritional values, reached goals, check-ins and messages. Partners answer a post where it appears, with a High Five, a heart or a short reply. Today also covers yesterday evening from 17:00, so the morning does not start empty. On Sunday and Monday it opens with the week together. Without a partner, Today is a private diary of the own entries. A post from a partner in another time zone counts as today when the partner logged it on their own current day. Older posts stay behind Earlier posts. A meal is saved with one of two equal choices, sharing it or keeping it private, so nothing is shared by a default. Calories and nutrients can be left out of a shared meal. The daily goal is optional, private and never suggested. A goal that is not reached yet is described as on the way.
+Today opens with both people side by side, the partner first. Each tile shows the latest shared photo, activity, meal or goal, and the mood below it. A short message fills the tile only when there is nothing else. An empty tile offers a nudge to the partner, or sharing for oneself. A tap on a tile leads to its post.
+
+One floating button opens the share sheet for a photo, a message or a mood. A mood is sent with one tap. What was typed or chosen stays when the sheet is closed or the connection drops, and problems are shown inside the sheet because it covers the page.
+
+Shared entries appear below as posts: activities, meals with photo and nutritional values, reached goals, moods and messages. Upright photos use a 4:5 frame, others a square one. Moods and messages without a photo take one slim row, so meals and activities stand out. Own messages can be deleted for both. Partners answer a post where it appears, with a High Five, a heart or a short reply. Today also covers yesterday evening from 17:00, so the morning does not start empty. On Sunday and Monday it opens with the week together. Without a partner, Today is a private diary of the own entries. A post from a partner in another time zone counts as today when the partner logged it on their own current day. Older posts stay behind Earlier posts. A meal is saved with one of two equal choices, sharing it or keeping it private, so nothing is shared by a default. Calories and nutrients can be left out of a shared meal. The daily goal is optional, private and never suggested. A goal that is not reached yet is described as on the way.
 
 Recipes in Nutrition are suggestions, not advice. Each one says why it is shown, and only when that is true. Rating a recipe never moves the others while the list is being read. A diet or exclusion always applies, even against what the person usually eats. Recipes never refer to weight or a goal.
 
@@ -35,7 +39,7 @@ A new account starts with a full-screen setup, one question per screen: weekly a
 
 | Tab       | Question                | Contains                                                                                                    | Leaves out                      |
 | --------- | ----------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| Today     | What is new between us? | Posts since yesterday evening, reactions, replies, High Five, messages, check-ins, countdown to the reunion | Recording, goal settings, dates |
+| Today     | What is new between us? | Latest moment and mood of both, share button, posts since yesterday evening, reactions, replies, countdown to the reunion | Recording, goal settings, dates |
 | Activity  | What am I doing?        | Recording, past entries, weight, own week and log                                                           | Anything from the partner       |
 | Nutrition | What am I eating?       | Total of the day, meal, recipes for me, saved products, product search                                                      |                                 |
 | Plan      | What do we have ahead?  | Workout and cooking dates, connected days, team goal, reunion                                               | Posts, recording                |
@@ -49,7 +53,7 @@ Links to the former Together tab open Plan.
 - A page opens with its main measurement or action at the largest size.
 - Bordered groups are reserved for rows that open in place, as in Profile. They hold forms that are not needed every day.
 - Entries of one kind form a list with one line of facts each. Details and actions open below the line. Entries that need an answer show their buttons without being opened.
-- Sending something from Today opens in place below a compact row of actions, so the feed stays the main content.
+- Sending something from Today starts at one floating button and happens in a sheet, so the feed stays the main content.
 - Posts in Today run edge to edge on a phone, because they mix photos, activities and goals.
 - ZWEI asks for notifications only after a tap on Turn on. The hint on Today can be dismissed for good; the setting stays in Profile.
 

@@ -35,6 +35,7 @@ import {
 export { HttpError } from "./validation.mjs";
 
 const highFiveText = "High Five! 🙌";
+const nudgeText = "Thinking of you 👋";
 export function openStore(
   filename,
   { registrationCode, production = false, photoStorage, onNews } = {},
@@ -265,7 +266,7 @@ export function openStore(
         pairId,
       ),
       encouragements: query(
-        "SELECT id,user_id AS ownerId,text,date FROM encouragements WHERE pair_id=? ORDER BY date DESC LIMIT 100",
+        "SELECT id,user_id AS ownerId,text,date,photo_id AS photoId FROM encouragements LEFT JOIN message_photos ON message_id=id WHERE pair_id=? ORDER BY date DESC LIMIT 100",
         pairId,
       ),
       reactions: pairId ? reactions.list(pairId) : [],
@@ -709,10 +710,12 @@ export function openStore(
         tell("messages", "today", "shared a check-in.");
       } else if (path === "/api/encouragements" && verb === "POST") {
         const timestamp = Date.now();
+        const photo = parsePhoto(b.photo);
         const row = {
           pair_id: requirePair(pairId),
           user_id: uid,
-          text: text(b.text, 280),
+          // A photo can be sent without words.
+          text: photo && !b.text ? "" : text(b.text, 280),
         };
         const sent = createOnce("encouragements", b.id, row, () => {
           const recent = one(
@@ -727,21 +730,40 @@ export function openStore(
               429,
               "You have sent several encouragements today. Please try again later.",
             );
-          if (recent.latest && Date.parse(recent.latest) > timestamp - 30000)
+          if (
+            !photo &&
+            recent.latest &&
+            Date.parse(recent.latest) > timestamp - 30000
+          )
             fail(
               429,
               "Please wait a moment before sending the same message again.",
             );
           return { date: new Date(timestamp).toISOString() };
         });
-        if (sent)
+        if (sent && photo) {
+          photos.addToMessage(uid, sent, photo);
+          tell("posts", "today", "shared a photo.");
+        } else if (sent)
           tell(
             "messages",
             "today",
-            row.text === highFiveText
-              ? "sent you a High Five 🙌"
-              : "sent you a message.",
+            {
+              [highFiveText]: "sent you a High Five 🙌",
+              [nudgeText]: "is thinking of you 👋",
+            }[row.text] ?? "sent you a message.",
           );
+      } else if (path.startsWith("/api/encouragements/") && verb === "DELETE") {
+        const messageId = path.split("/").at(-1);
+        if (
+          !run(
+            "DELETE FROM encouragements WHERE id=? AND user_id=?",
+            messageId,
+            uid,
+          ).changes
+        )
+          fail(404, "Message not found");
+        reactions.forget("message", messageId);
       } else if (path === "/api/dates" && verb === "POST") {
         if (dates.propose(uid, requirePair(pairId), b))
           tell("plans", "plan", "suggested a workout date.");
@@ -856,7 +878,7 @@ export function openStore(
       foods: foods.list(uid),
       checkins: query("SELECT mood,date FROM checkins WHERE user_id=?", uid),
       encouragements: query(
-        "SELECT text,date FROM encouragements WHERE user_id=?",
+        "SELECT text,date,photo_id AS photoId FROM encouragements LEFT JOIN message_photos ON message_id=id WHERE user_id=?",
         uid,
       ),
       dates: query(
