@@ -715,3 +715,62 @@ test("a profile picture replaces the initial for both people", async (t) => {
   assert.equal(await first.locator(".avatar img").count(), 0);
   assert.deepEqual(problems, []);
 });
+
+const chooseIn = async (item, name) => {
+  await item.getByLabel("Options for your post").click();
+  await item.getByRole("button", { name }).click();
+};
+const icon = (size) =>
+  new URL(`../../web/icon-${size}.png`, import.meta.url).pathname;
+
+test("an activity done together is confirmed, edited and illustrated by both", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const [first, second] = [await phone(), await phone()];
+  for (const page of [first, second])
+    page.on("dialog", (dialog) => dialog.accept());
+  await signIn(first, alex);
+  await signIn(second, sam);
+  await chooseIn(post(first, "Running"), "Done together with Sam");
+  await notice(first, "Sam is asked to confirm.");
+
+  await second.reload();
+  await second.getByText("Alex: Did we do this together?").waitFor();
+  await second.getByRole("button", { name: "Yes, add it for me" }).click();
+  await notice(second, "Confirmed.");
+  const theirs = post(second, "You and Alex");
+  assert.equal(await post(second, "Running").count(), 1);
+  await theirs.getByLabel("Options for your post").click();
+  await theirs
+    .locator("[data-workout-photo]")
+    .setInputFiles([icon(512), icon(192)]);
+  await notice(second, "2 photos added. Alex can see them.");
+  await chooseIn(theirs, "Edit");
+  const form = second.locator('[data-form="workout-edit"]');
+  await form.getByLabel("Note (optional)").fill("On two rivers");
+  // Removing a photo keeps what was typed.
+  await second.getByRole("button", { name: "Remove photo 2" }).click();
+  await notice(second, "Photo removed.");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await notice(second, "Activity updated.");
+
+  await first.reload();
+  const mine = post(first, "You and Sam");
+  await mine.getByText("On two rivers").waitFor();
+  await mine.getByLabel("Options for your post").click();
+  await mine.locator("[data-workout-photo]").setInputFiles(icon(192));
+  await notice(first, "Photo added. Sam can see it.");
+  await mine.getByText("2 of 2 · Sam").waitFor();
+  await openProfile(first);
+  await first.getByRole("link", { name: "See all 3" }).click();
+  await first.getByRole("button", { name: "Together" }).click();
+  await first.getByText("with Sam").click();
+  await first.getByText("You and Sam, together").waitFor();
+  await first.getByLabel("Options for this activity").click();
+  await first.getByRole("button", { name: "Delete for me" }).click();
+  await notice(first, "Activity deleted.");
+
+  await second.reload();
+  await post(second, "On two rivers").waitFor();
+  assert.equal(await theirs.count(), 0);
+  assert.deepEqual(problems, []);
+});

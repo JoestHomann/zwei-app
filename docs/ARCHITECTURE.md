@@ -32,6 +32,14 @@ Weekly goals are evaluated on the server whenever an activity or goal changes. A
 
 Exercise calories are estimated as `(MET - 1) × weight × hours`, with MET values from the [2024 Adult Compendium of Physical Activities](https://pacompendium.com/), unless the person enters a value from their watch. Together with type and duration, such a value would reveal the weight. Calories are therefore never sent to the partner.
 
+## Activities done together
+
+An activity both did is shown as one, but stored as one entry per person (`server/together.mjs`). A link joins them. Duration, distance, calories, route and photos stay with the person, so goals, totals, export and privacy work without exceptions. Type, date and note are written to both entries. A link with a single entry is an open question, so nobody gets an entry without confirming it. Deleting an entry, an account or the pairing ends the link in the database itself and leaves the other entry in place.
+
+ZWEI suggests joining two entries of the same type whose times overlap, or on the same day if a time is unknown. The comparison runs on the server and only tells the owner of a private entry about it.
+
+The first photo of an activity stays in `workout_photos`, which older releases read, and further ones are in `workout_more_photos`. After restoring an older release on the same database, joined activities appear as two entries and only the first photo of each person is visible. Nothing is deleted, and both return with the next update.
+
 ## Connection loss and drafts
 
 When the server cannot be reached, the client removes private data from the page and keeps unsaved form input and the ingredient calculator in memory. They are bound to the account and pair, never include passwords, are never written to browser storage, and are discarded when the view is locked, the account or pair changes, or the app is closed. The client repeats only the dashboard request while reconnecting. Changes are sent again only when the user submits them.

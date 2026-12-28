@@ -2466,6 +2466,13 @@ html:has(.share[open]) {
 .hint p {
   margin: 0;
 }
+.hint h2 {
+  margin: 0 0 8px;
+  font: 700 1.5rem/1.1 var(--display);
+}
+.hint .note {
+  margin-top: 8px;
+}
 .import-key {
   overflow-wrap: anywhere;
   user-select: all;
@@ -2766,6 +2773,74 @@ html:has(.share[open]) {
 .post-photo img:not([src]) {
   opacity: 0;
 }
+/* Several photos in one row. The edge of the next one shows that there are more. */
+.album {
+  display: flex;
+  gap: 6px;
+  margin: 0 calc(-1 * var(--gutter)) 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.album figure {
+  flex: 0 0 88%;
+  margin: 0;
+  scroll-snap-align: center;
+}
+.feed .album .post-photo,
+.activity-page .album .post-photo {
+  aspect-ratio: 4 / 5;
+  margin: 0;
+  border-radius: 0;
+}
+.album figcaption {
+  padding: 8px var(--gutter) 0;
+}
+/* One activity, two people, each with the own time. */
+.both {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 10px;
+}
+.both > div + div {
+  padding-inline-start: 16px;
+  border-inline-start: 1px solid var(--border);
+}
+.both p {
+  margin: 0;
+}
+.both .post-figures {
+  margin-top: 4px;
+}
+.person-title {
+  margin: 24px 0 8px;
+  font: 700 1.5rem/1.1 var(--display);
+}
+.own-photos {
+  margin-top: 24px;
+}
+.own-photos h3 {
+  margin: 0 0 12px;
+}
+.own-photos ul {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.feed .own-photos .post-photo,
+.activity-page .own-photos .post-photo {
+  aspect-ratio: 1;
+  margin: 0 0 8px;
+  border-radius: var(--radius-control);
+}
+.own-photos button {
+  width: 100%;
+  padding-inline: 4px;
+}
 .macros {
   display: flex;
   flex-wrap: wrap;
@@ -2792,6 +2867,9 @@ html:has(.share[open]) {
   margin-top: 12px;
 }
 @media (min-width: 650px) {
+  .activity-page .album {
+    margin-inline: 0;
+  }
   .activity-page .post-photo {
     margin-inline: 0;
     border-radius: var(--radius);
