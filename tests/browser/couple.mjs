@@ -121,6 +121,14 @@ export const openTab = async (page, name) => {
     .click();
   await page.getByRole("heading", { name, level: 1 }).waitFor();
 };
+// Profile is headed by the name of the person.
+export const openProfile = async (page) => {
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Profile" })
+    .click();
+  await page.locator(".profile-card").waitFor();
+};
 export const notice = (page, text) =>
   page.locator("#notice").getByText(text).waitFor();
 export const post = (page, text) =>
