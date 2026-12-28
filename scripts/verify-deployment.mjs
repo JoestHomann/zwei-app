@@ -109,6 +109,7 @@ export async function verifyDeployment(origin, { allowLoopback = false } = {}) {
     "/diary-view.mjs",
     "/diary.mjs",
     "/feed.mjs",
+    "/reactions.mjs",
     "/activities.mjs",
     "/together.mjs",
     "/moments.mjs",
@@ -127,6 +128,7 @@ export async function verifyDeployment(origin, { allowLoopback = false } = {}) {
     "/recorder.mjs",
     "/scanner.mjs",
     "/vendor/barcode.mjs",
+    "/vendor/emojis.mjs",
     "/calendar.mjs",
     "/style.css",
   ]) {

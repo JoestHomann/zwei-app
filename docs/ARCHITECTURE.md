@@ -24,7 +24,7 @@ The feed combines three kinds of explicitly shared entries: activities, eaten me
 
 Photos are stored in the database (`server/photos.mjs`), so that one backup covers everything and deleting an account removes them. They are reduced to 1080 px on the device, which also drops location data. A photo has no sharing state of its own: it is readable for a partner only while an entry using it is shared. New kinds of entries with photos extend that one rule. A profile picture follows the pairing instead: the current partner can read it, like the name. It is cropped to 512 px on the device (`web/picture.mjs`). The app keeps loaded photos in memory only and discards them with the private view. At roughly 200 KB per photo, a few meals a day add a few hundred megabytes a year to the database and each backup.
 
-Answers to posts (`server/reactions.mjs`) refer to a post by type and ID. Every write checks that the post is currently shared with the pair, and answers are deleted once it is not. A repeated workout date (`server/dates.mjs`) is stored as separate dates with a common series, so that one week can move or be cancelled without the others.
+Answers to posts (`server/reactions.mjs`) refer to a post by type and ID. Every write checks that the post is currently shared with the pair, and answers are deleted once it is not. The emoji of a reaction stands in its own column next to the earlier kind, so that an older release can be restored and shows it as a heart. A repeated workout date (`server/dates.mjs`) is stored as separate dates with a common series, so that one week can move or be cancelled without the others.
 
 Releases before the team goal stored a joint minute goal, a symbolic journey and an exercise calorie goal. Their tables and columns remain in existing databases but are no longer read, so an older release can still be restored.
 
@@ -93,7 +93,7 @@ A route can reveal where someone lives. It is stored separately from the workout
 
 Products come from Open Food Facts. Its older search on `world.openfoodfacts.org` answers anonymous requests with an error page when it is busy, which broke the first version of the finder. ZWEI therefore searches through `search.openfoodfacts.org` and uses the older service only to look up a single barcode, with the search as fallback. Results are limited to products sold in Germany. Store information is free text entered by the community, so a store filter asks for all common spellings and the store's own brands.
 
-Barcodes are read on the device. Safari offers no barcode reader, so `web/vendor/barcode.mjs` contains the EAN part of `@zxing/library` (Apache-2.0). It is the only third-party code sent to browsers, is loaded when the scanner opens, and is rebuilt with `npm run vendor` from `scripts/vendor/barcode.mjs`. Camera pictures never leave the device.
+Barcodes are read on the device. Safari offers no barcode reader, so `web/vendor/barcode.mjs` contains the EAN part of `@zxing/library` (Apache-2.0). It is the only third-party code sent to browsers, is loaded when the scanner opens, and is rebuilt with `npm run vendor` from `scripts/vendor/barcode.mjs`. Camera pictures never leave the device. The same command builds `web/vendor/emojis.mjs`, the list of emojis with their English names and keywords from `emojibase-data` (MIT), which is loaded when all emojis are opened.
 
 Saved products belong to one account and are not shared.
 

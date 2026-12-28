@@ -1,7 +1,8 @@
 import { fail, text, validate } from "./validation.mjs";
 import { now } from "./primitives.mjs";
+import { addColumn } from "./schema.mjs";
 
-// Answers to posts in the shared feed: one-tap reactions and short replies.
+// Answers to posts in the shared feed: one emoji per person and short replies.
 export function migrateReactions(db) {
   db.exec(`
 CREATE TABLE IF NOT EXISTS reactions (
@@ -18,6 +19,9 @@ CREATE TABLE IF NOT EXISTS reactions (
 CREATE INDEX IF NOT EXISTS reactions_post ON reactions(pair_id,post_type,post_id);
 CREATE UNIQUE INDEX IF NOT EXISTS reactions_once ON reactions(user_id,post_type,post_id,kind) WHERE kind<>'reply';
 `);
+  // The kind is kept for earlier releases, which know only a heart and a High Five. Every
+  // new reaction is a heart to them, and its emoji stands in this column.
+  addColumn(db, "reactions", "emoji", "TEXT");
 }
 
 // Finds the owner of a post, but only while it is shared with the given pair.
@@ -31,8 +35,19 @@ const owners = {
   checkin: "SELECT user_id FROM checkins WHERE id=? AND pair_id=?",
   message: "SELECT user_id FROM encouragements WHERE id=? AND pair_id=?",
 };
-const fields =
-  "id,user_id AS ownerId,post_type AS postType,post_id AS postId,kind,text,created_at AS createdAt";
+const heart = "❤️";
+const highFive = "🙌";
+const emoji = `CASE kind WHEN 'reply' THEN NULL WHEN 'highfive' THEN '${highFive}' ELSE COALESCE(emoji,'${heart}') END AS emoji`;
+const fields = `id,user_id AS ownerId,post_type AS postType,post_id AS postId,kind,${emoji},text,created_at AS createdAt`;
+// An app that was opened before the update still turns a heart or a High Five on or off.
+const chosen = ({ kind, on, emoji }) =>
+  kind === undefined
+    ? emoji
+    : on === true
+      ? { heart, highfive: highFive }[kind]
+      : on === false && ["heart", "highfive"].includes(kind)
+        ? null
+        : undefined;
 
 export function reactionStore({ query, one, run, createOnce }) {
   return {
@@ -43,7 +58,7 @@ export function reactionStore({ query, one, run, createOnce }) {
       ),
     exportOwn: (uid) =>
       query(
-        "SELECT post_type AS postType,kind,text,created_at AS createdAt FROM reactions WHERE user_id=? ORDER BY created_at",
+        `SELECT post_type AS postType,kind,${emoji},text,created_at AS createdAt FROM reactions WHERE user_id=? ORDER BY created_at`,
         uid,
       ),
     // Returns whether there is something new for the partner.
@@ -75,25 +90,27 @@ export function reactionStore({ query, one, run, createOnce }) {
           },
         );
       }
+      const emoji = chosen(body);
       validate(
-        ["highfive", "heart"].includes(body.kind) &&
-          typeof body.on === "boolean" &&
-          owner !== uid,
+        owner !== uid &&
+          (emoji === null ||
+            (typeof emoji === "string" && /^\p{RGI_Emoji}$/v.test(emoji))),
       );
+      // A person has one reaction per post, so another emoji replaces it.
       const known = run(
-        "DELETE FROM reactions WHERE user_id=? AND post_type=? AND post_id=? AND kind=?",
+        "DELETE FROM reactions WHERE user_id=? AND post_type=? AND post_id=? AND kind<>'reply'",
         uid,
         body.postType,
         postId,
-        body.kind,
       ).changes;
-      if (body.on)
+      if (emoji)
         createOnce("reactions", undefined, {
           ...post,
-          kind: body.kind,
+          kind: "heart",
+          emoji,
           created_at: now(),
         });
-      return body.on && !known;
+      return Boolean(emoji) && !known;
     },
     remove(uid, reactionId) {
       if (

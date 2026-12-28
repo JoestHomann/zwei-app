@@ -63,6 +63,7 @@ import {
 import { activityCollection, activityPage } from "./activities.mjs";
 import { hasShare, newShare } from "./moments.mjs";
 import { createPictureEditor } from "./picture.mjs";
+import { createReactions, withReaction } from "./reactions.mjs";
 import { isJoined, togetherRequests } from "./together.mjs";
 import { suggestRecipes } from "./suggestions.mjs";
 import {
@@ -170,6 +171,37 @@ const pictureEditor = createPictureEditor({
   root: document.querySelector("#picture"),
   save: savePicture,
 });
+const reactions = createReactions({
+  root: document.querySelector("#reactions"),
+  posts: main,
+  read: () => data,
+  react,
+});
+// Shows the emoji at once and takes it back if the server refuses it.
+async function react(key, emoji) {
+  if (!data || busy) return;
+  const shown = data;
+  const before = data.reactions;
+  const [postType, postId] = key.split("|");
+  // A reply that is being written stays.
+  const keepReplies = () => (pendingDrafts = captureDrafts(main));
+  let saved = false;
+  data.reactions = withReaction(data, key, emoji);
+  keepReplies();
+  render();
+  await mutate("/reactions", {
+    body: { postType, postId, emoji },
+    silent: true,
+    onSuccess: () => {
+      saved = true;
+      keepReplies();
+    },
+  });
+  if (saved || data !== shown) return;
+  data.reactions = before;
+  keepReplies();
+  render();
+}
 // Tells whether the partner still has to confirm. Read after the data was loaded again.
 const askedMessage = (id) =>
   ({
@@ -1008,6 +1040,7 @@ async function showRoutes() {
 function lock({ clearRemembered = true } = {}) {
   clearView();
   pictureEditor.close();
+  reactions.close();
   if (clearRemembered) inviteKeeper.forget();
   locked = true;
   recovery = false;
@@ -1028,6 +1061,7 @@ function openAccountLink() {
   );
   clearView();
   pictureEditor.close();
+  reactions.close();
   locked = true;
   recovery = false;
   sessionBinding.lock();
@@ -1191,6 +1225,8 @@ async function mutate(
     body = {},
     success = "Saved.",
     quiet = false,
+    // Shows nothing while saving, because the result is already visible.
+    silent = false,
     onSuccess,
     timeout,
   } = {},
@@ -1199,7 +1235,7 @@ async function mutate(
   const binding = data;
   generation++;
   busy = true;
-  notice("Saving your changes…");
+  if (!silent) notice("Saving your changes…");
   const controls = main.querySelectorAll(
     "button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled)",
   );
@@ -1227,7 +1263,7 @@ async function mutate(
     await load({ renderView: false });
     onSuccess?.();
     const message = typeof success === "function" ? success(result) : success;
-    notice(quiet ? "" : message);
+    notice(quiet || silent ? "" : message);
   } catch (err) {
     if (saved && !locked && err.status !== 401) {
       suspend({ keepDrafts: false });
@@ -2092,17 +2128,8 @@ main.addEventListener("click", async (event) => {
     });
   if (!data) return;
   if (action === "react") {
-    const [postType, postId] = id.split("|");
-    const { kind } = target.dataset;
-    const on = target.getAttribute("aria-pressed") !== "true";
-    await mutate("/reactions", {
-      body: { postType, postId, kind, on },
-      quiet: true,
-    });
-    Array.from(main.querySelectorAll(`[data-action="react"]`))
-      .find((el) => el.dataset.id === id && el.dataset.kind === kind)
-      ?.focus({ preventScroll: true });
-    return;
+    const { left, top } = target.getBoundingClientRect();
+    return reactions.open(id, { x: left, y: top });
   }
   if (action === "remove-reply" && confirm("Delete this reply?"))
     return mutate("/reactions/" + encodeURIComponent(id), {

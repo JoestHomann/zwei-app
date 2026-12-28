@@ -477,21 +477,30 @@ test("reactions and replies need a post that is shared with the pair", (t) => {
   a.send("/workouts", workout());
   const { id } = a.view().workouts[0];
   const post = { postType: "workout", postId: id };
-  const cheer = { ...post, kind: "highfive", on: true };
+  const cheer = { ...post, emoji: "😂" };
   refused(() => b.send("/reactions", cheer), 404);
   a.send("/workouts/" + id, { shared: true });
   refused(() => c.send("/reactions", cheer), 409);
   refused(() => a.send("/reactions", cheer), 400);
-  refused(() => b.send("/reactions", { ...cheer, kind: "angry" }), 400);
+  refused(() => b.send("/reactions", { ...cheer, emoji: "haha" }), 400);
+  refused(() => b.send("/reactions", { ...cheer, emoji: "😂😂" }), 400);
+  refused(() => b.send("/reactions", post), 400);
   refused(() => b.send("/reactions", { ...cheer, postType: "weight" }), 400);
 
   b.send("/reactions", cheer);
   b.send("/reactions", cheer);
   assert.deepEqual(
-    a.view().reactions.map((x) => [x.ownerId, x.postId, x.kind]),
-    [[b.id, id, "highfive"]],
+    a.view().reactions.map((x) => [x.ownerId, x.postId, x.emoji]),
+    [[b.id, id, "😂"]],
   );
-  b.send("/reactions", { ...cheer, on: false });
+  // Another emoji replaces the first one.
+  b.send("/reactions", { ...cheer, emoji: "👩‍❤️‍👨" });
+  assert.deepEqual(
+    a.view().reactions.map((x) => x.emoji),
+    ["👩‍❤️‍👨"],
+  );
+  assert.equal(b.export().reactions[0].emoji, "👩‍❤️‍👨");
+  b.send("/reactions", { ...cheer, emoji: null });
   assert.deepEqual(a.view().reactions, []);
 
   const reply = { ...post, kind: "reply", text: "Great!", id: "b".repeat(32) };
@@ -521,7 +530,7 @@ test("goals, check-ins and messages can be answered, and replies removed", (t) =
     ["checkin", seen.checkins[0].id],
     ["message", seen.encouragements[0].id],
   ])
-    b.send("/reactions", { postType, postId, kind: "heart", on: true });
+    b.send("/reactions", { postType, postId, emoji: "❤️" });
   assert.equal(a.view().reactions.length, 3);
   b.send("/reactions", {
     postType: "message",
@@ -646,6 +655,7 @@ test("Today keeps posts since yesterday evening and answers them in place", () =
         postType: "workout",
         postId: "Evening run",
         kind: "highfive",
+        emoji: "🙌",
       },
       {
         id: "r2",
@@ -664,11 +674,12 @@ test("Today keeps posts since yesterday evening and answers them in place", () =
   assert.match(earlier, /Noon walk/);
   assert.match(
     current,
-    /data-id="workout\|Evening run" data-kind="highfive" aria-pressed="true"/,
+    /data-post="workout\|Evening run" tabindex="-1" data-reactable[\s\S]*data-id="workout\|Evening run"[^>]*aria-label="Your reaction: 🙌/,
   );
   assert.match(current, /&lt;Hello&gt;/);
   // Nobody reacts to their own message, but both can reply to it.
-  assert.doesNotMatch(current, /data-id="message\|e1" data-kind/);
+  assert.doesNotMatch(current, /data-id="message\|e1" aria-haspopup/);
+  assert.doesNotMatch(current, /data-post="message\|e1"[^>]*data-reactable/);
   assert.match(current, /data-key="message\|e1"/);
 
   const review = weekReview(morning, now);
@@ -717,8 +728,7 @@ test("a photo message is visible to the pair only and ends with the message", (t
   b.send("/reactions", {
     postType: "message",
     postId: moment.id,
-    kind: "heart",
-    on: true,
+    emoji: "❤️",
   });
   refused(() => b.send("/encouragements/" + moment.id, {}, "DELETE"), 404);
   a.send("/encouragements/" + moment.id, {}, "DELETE");
@@ -756,8 +766,8 @@ test("own messages can be corrected and moods removed, but not the partner's", (
   a.send("/encouragements/" + id, { text: "" });
   assert.equal(b.view().encouragements.find((x) => x.id === id).text, "");
 
-  const heart = { postType: "checkin", postId: mood.id, kind: "heart" };
-  b.send("/reactions", { ...heart, on: true });
+  const heart = { postType: "checkin", postId: mood.id };
+  b.send("/reactions", { ...heart, emoji: "❤️" });
   refused(() => b.send("/checkins/" + mood.id, {}, "DELETE"), 404);
   a.send("/checkins/" + mood.id, {}, "DELETE");
   assert.deepEqual(b.view().checkins, []);
