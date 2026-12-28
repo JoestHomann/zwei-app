@@ -1,10 +1,11 @@
 import { fail, validate } from "./validation.mjs";
 import { now } from "./primitives.mjs";
+import { addColumn } from "./schema.mjs";
 import {
   defaultPreferences,
   diets,
   exclusions,
-  likableFoods,
+  foodNames,
   recipeById,
 } from "../web/recipes.mjs";
 
@@ -26,28 +27,34 @@ CREATE TABLE IF NOT EXISTS food_preferences (
   likes TEXT NOT NULL
 ) STRICT;
 `);
+  addColumn(db, "food_preferences", "dislikes", "TEXT NOT NULL DEFAULT '[]'");
 }
 
+const isFoodList = (value) =>
+  Array.isArray(value) && value.every((name) => foodNames.has(name));
+
 export function recipeStore({ query, one, run }) {
+  const preferences = (uid) => {
+    const row = one(
+      "SELECT diet,avoid,likes,dislikes FROM food_preferences WHERE user_id=?",
+      uid,
+    );
+    return row
+      ? {
+          diet: row.diet,
+          avoid: JSON.parse(row.avoid),
+          likes: JSON.parse(row.likes),
+          dislikes: JSON.parse(row.dislikes),
+        }
+      : defaultPreferences;
+  };
   return {
+    preferences,
     tastes: (uid) =>
       query(
         "SELECT recipe_id AS id,liked FROM recipe_tastes WHERE user_id=? ORDER BY created_at DESC,recipe_id",
         uid,
       ).map((row) => ({ ...row, liked: Boolean(row.liked) })),
-    preferences(uid) {
-      const row = one(
-        "SELECT diet,avoid,likes FROM food_preferences WHERE user_id=?",
-        uid,
-      );
-      return row
-        ? {
-            diet: row.diet,
-            avoid: JSON.parse(row.avoid),
-            likes: JSON.parse(row.likes),
-          }
-        : defaultPreferences;
-    },
     // Null forgets an earlier rating.
     rate(uid, recipeId, liked) {
       if (!recipeById.has(recipeId)) fail(404, "Recipe not found");
@@ -68,7 +75,12 @@ export function recipeStore({ query, one, run }) {
           now(),
         );
     },
-    setPreferences(uid, { diet, avoid, likes }) {
+    // An app that was loaded before dislikes existed does not send them and must not
+    // erase them. A food cannot be on both lists; the dislike counts.
+    setPreferences(
+      uid,
+      { diet, avoid, likes, dislikes = preferences(uid).dislikes },
+    ) {
       validate(typeof diet === "string" && Object.hasOwn(diets, diet));
       validate(
         Array.isArray(avoid) &&
@@ -77,16 +89,17 @@ export function recipeStore({ query, one, run }) {
               typeof part === "string" && Object.hasOwn(exclusions, part),
           ),
       );
-      validate(
-        Array.isArray(likes) && likes.every((name) => likableFoods.has(name)),
-      );
+      validate(isFoodList(likes) && isFoodList(dislikes));
       run(
-        `INSERT INTO food_preferences VALUES(?,?,?,?)
-         ON CONFLICT(user_id) DO UPDATE SET diet=excluded.diet,avoid=excluded.avoid,likes=excluded.likes`,
+        `INSERT INTO food_preferences(user_id,diet,avoid,likes,dislikes) VALUES(?,?,?,?,?)
+         ON CONFLICT(user_id) DO UPDATE SET diet=excluded.diet,avoid=excluded.avoid,likes=excluded.likes,dislikes=excluded.dislikes`,
         uid,
         diet,
         JSON.stringify([...new Set(avoid)]),
-        JSON.stringify([...new Set(likes)]),
+        JSON.stringify(
+          [...new Set(likes)].filter((name) => !dislikes.includes(name)),
+        ),
+        JSON.stringify([...new Set(dislikes)]),
       );
     },
   };

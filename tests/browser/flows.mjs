@@ -521,8 +521,9 @@ test("recipes follow a person's own meals and stay private", async (t) => {
   await first.getByText("A mix to start with.").waitFor();
 
   await first.getByText("Ingredients you like", { exact: true }).click();
-  await first.getByLabel("Tofu").check();
-  await first.getByRole("button", { name: "Save ingredients" }).click();
+  const likes = first.locator('[data-form="food-likes"]');
+  await likes.getByLabel("Tofu").check();
+  await likes.getByRole("button", { name: "Save ingredients" }).click();
   await notice(first, "Saved.");
   await first.getByText("1 chosen").waitFor();
   await first
@@ -530,6 +531,24 @@ test("recipes follow a person's own meals and stay private", async (t) => {
     .first()
     .getByText("You like tofu")
     .waitFor();
+  // A dislike wins over everything else, and oat flour is not the same as oats.
+  await first.getByText("Ingredients you don’t like", { exact: true }).click();
+  const dislikes = first.locator('[data-form="food-dislikes"]');
+  await dislikes.getByLabel("Oats", { exact: true }).check();
+  await dislikes.getByLabel("Garlic").check();
+  await dislikes.getByRole("button", { name: "Save ingredients" }).click();
+  await first.getByText("2 chosen").waitFor();
+  await first.getByRole("button", { name: "Breakfast", exact: true }).click();
+  for (const more = first.getByRole("button", { name: "Show more" }); ; ) {
+    if (!(await more.count())) break;
+    await more.click();
+  }
+  const ideas = await first
+    .locator('[data-entry^="idea:"]')
+    .evaluateAll((list) => list.map((entry) => entry.dataset.entry));
+  assert.ok(ideas.includes("idea:banana-pancakes"));
+  assert.ok(!ideas.includes("idea:overnight-oats"));
+  assert.ok(!ideas.includes("idea:turkish-eggs"));
   await first.getByText("What you eat", { exact: true }).click();
   await first.getByLabel("Diet").selectOption("vegetarian");
   await first.getByRole("button", { name: "Save", exact: true }).click();

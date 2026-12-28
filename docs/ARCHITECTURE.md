@@ -85,11 +85,13 @@ A day consists of breakfast, lunch, dinner and snacks. Every tap on a plus is sa
 
 ## Recipe suggestions
 
-ZWEI brings its own recipes (`web/recipes.mjs`), written for one person because partners usually cook apart. Their amounts refer to `web/ingredients.mjs`, so nutritional values are calculated and a cooked recipe can be saved as a meal.
+ZWEI brings its own recipes (`web/recipes.mjs`), written for one person because partners usually cook apart. Their amounts refer to `web/ingredients.mjs`, so nutritional values are calculated and a cooked recipe can be saved as a meal. The values come from the USDA National Nutrient Database, Release 28. Tests hold every recipe to a range of calories and a least amount of protein, fiber, vegetables and fruit.
 
-Suggestions are chosen on the device (`web/suggestions.mjs`) from the ingredients a person has chosen, their own meals, saved products and ratings. A chosen ingredient counts most. Foods are recognized by English and German names. Recent meals count more, each pick makes similar recipes less likely to follow, and a small daily variation keeps the list fresh. No service or model is involved, so nothing about eating habits leaves ZWEI and every suggestion can be explained.
+The collection is built in rather than fetched. It needs no account or key, works offline, sends nothing about a person to anyone, and every ingredient is known, so a dislike or diet can be guaranteed. Public recipe databases describe ingredients as free text, mostly without nutritional values, which allows neither.
 
-The server stores only ratings, chosen ingredients and the diet (`server/recipes.mjs`). They are private, part of the export and deleted with the account. Diets and exclusions follow from the ingredients. A test fails if an ingredient of a recipe is not recognized, because it could otherwise slip past an exclusion. To add a recipe, extend the list; its `id` must never change, because ratings refer to it.
+Suggestions are chosen on the device (`web/suggestions.mjs`) from the ingredients a person has chosen, their own meals, saved products and ratings. A chosen ingredient counts most, in proportion to the rest of the dish, so one liked fruit does not carry a recipe of unfamiliar ingredients. A disliked ingredient always rules a recipe out. `madeOf` lists what contains another food, so disliking chickpeas also covers hummus. Oats and oat flour are separate on purpose. Foods are recognized by English and German names. Recent meals count more, each pick makes similar recipes less likely to follow, and a small daily variation keeps the list fresh. No service or model is involved, so nothing about eating habits leaves ZWEI and every suggestion can be explained.
+
+The server stores only ratings, liked and disliked ingredients and the diet (`server/recipes.mjs`). They are private, part of the export and deleted with the account. Diets and exclusions follow from the ingredients. A test fails if an ingredient of a recipe is not recognized, because it could otherwise slip past an exclusion. To add a recipe, extend the list; its `id` must never change, because ratings refer to it.
 
 ## Profile and planning preferences
 

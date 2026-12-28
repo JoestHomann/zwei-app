@@ -79,10 +79,10 @@ export function suggestRecipes(
           0,
         ) /
           Math.sqrt(recipe.foods.length) +
-        // What a person has chosen themselves comes before what is derived.
-        (recipe.foods.some((name) => preferences.likes.includes(name))
-          ? 0.5
-          : 0) +
+        // What a person has chosen themselves comes before what is derived. The share
+        // counts, so one liked fruit does not carry a dish of unfamiliar ingredients.
+        recipe.foods.filter((name) => preferences.likes.includes(name)).length /
+          recipe.foods.length +
         0.15 * shuffle(`${userId} ${today} ${recipe.id}`) -
         (recent.has(recipe.title.toLowerCase()) ? 1 : 0),
     }));
@@ -106,15 +106,24 @@ export function suggestRecipes(
   return picked;
 }
 
-const list = (names) => names.join(" and ");
+const list = (names) =>
+  names.length > 1
+    ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
+    : names.join("");
+// What a recipe needs besides the foods a person has chosen, eats or has saved.
+export const unfamiliarFoods = (recipe, profile) =>
+  recipe.foods.filter((name) => {
+    const { chosen = 0, meals = 0, saved = 0 } = profile.get(name) ?? {};
+    return chosen + meals + saved < 0.3;
+  });
 // Why a recipe is suggested, or an empty text when nothing is known yet.
 export function suggestionReason(recipe, profile) {
-  const best = (key, least) =>
+  const best = (key, least, most = 2) =>
     recipe.foods
       .filter((name) => (profile.get(name)?.[key] ?? 0) >= least)
       .sort((a, b) => profile.get(b)[key] - profile.get(a)[key])
-      .slice(0, 2);
-  const chosen = best("chosen", 1);
+      .slice(0, most);
+  const chosen = best("chosen", 1, 3);
   if (chosen.length) return `You like ${list(chosen)}`;
   const often = best("meals", 1.5);
   if (often.length) return `You often eat ${list(often)}`;
