@@ -1,4 +1,5 @@
 import { asDay, escape as e, localDay, own } from "./domain.mjs";
+import { photosOf } from "./photos.mjs";
 import { formatKm } from "./track.mjs";
 
 // An activity both did consists of one entry per person. These helpers show the two as
@@ -17,14 +18,9 @@ export const otherEntry = (d, w) =>
 // All photos of an activity with the person who added them, unless both are the same.
 export function albumOf(d, w) {
   const other = otherEntry(d, w);
-  const photos = (entry, by = "") =>
-    (entry.photoIds ?? [entry.photoId].filter(Boolean)).map((id) => ({
-      id,
-      by,
-    }));
   return other
-    ? [...photos(w, "You"), ...photos(other, d.pair.partner.name)]
-    : photos(w);
+    ? [...photosOf(w, "You"), ...photosOf(other, d.pair.partner.name)]
+    : photosOf(w);
 }
 
 export const entryFigures = (w) =>

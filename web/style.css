@@ -49,6 +49,7 @@
   --danger: #b3172b;
   --danger-surface: #fdecee;
   --scrim: #000000;
+  --on-scrim: #ffffff;
 }
 /* Tokens: dark */
 @media (prefers-color-scheme: dark) {
@@ -1531,13 +1532,9 @@ details.card {
   justify-content: space-between;
   gap: 12px;
 }
-.activity-page .post-photo {
-  aspect-ratio: 1;
+.activity-page .album {
   margin: 0 calc(-1 * var(--gutter)) 24px;
   border-radius: 0;
-}
-.activity-page .post-photo.upright {
-  aspect-ratio: 4 / 5;
 }
 .activity-figures {
   display: grid;
@@ -2464,11 +2461,6 @@ html:has(.share[open]) {
   margin: 24px 0 8px;
   font-size: 1rem;
 }
-.share .post-photo {
-  max-height: 34dvh;
-  width: 100%;
-  margin: 0;
-}
 .share-problem:not(:empty) {
   margin: 12px 0 0;
   padding: 12px 14px;
@@ -2579,13 +2571,9 @@ html:has(.share[open]) {
   background: var(--surface);
   overflow-wrap: anywhere;
 }
-.feed .post-photo {
+.feed .album {
   margin-inline: calc(-1 * var(--gutter));
   border-radius: 0;
-  aspect-ratio: 1;
-}
-.feed .post-photo.upright {
-  aspect-ratio: 4 / 5;
 }
 .post:focus {
   outline: none;
@@ -2989,28 +2977,199 @@ html:has(.reactions[open]) {
 .post-photo img:not([src]) {
   opacity: 0;
 }
-/* Several photos in one row. The edge of the next one shows that there are more. */
+/* One large photo, and up to three small ones that share the height beside it. */
 .album {
+  display: grid;
+  gap: 3px;
+  margin-bottom: 12px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+}
+.album[data-count="2"] {
+  grid-template-columns: 3fr 2fr;
+}
+.album[data-count="3"] {
+  grid-template: repeat(2, minmax(0, 1fr)) / 2fr 1fr;
+}
+.album[data-count="4"] {
+  grid-template: repeat(3, minmax(0, 1fr)) / 3fr 1fr;
+}
+.album .post-photo {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  aspect-ratio: auto;
+  font-size: 0.875rem;
+}
+.album .post-photo:first-child {
+  grid-row: 1 / -1;
+  aspect-ratio: 1;
+}
+.album .post-photo.upright:first-child {
+  aspect-ratio: 3 / 4;
+}
+.album[data-count="1"] .post-photo.upright {
+  aspect-ratio: 4 / 5;
+}
+.album img,
+.album-more {
+  position: absolute;
+  inset: 0;
+}
+.album-more {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--scrim) 60%, transparent);
+  color: var(--on-scrim);
+  font: 700 1.75rem/1 var(--display);
+}
+.album .post-photo:focus-visible {
+  outline-offset: -4px;
+}
+/* The photos of an entry that is being written. */
+.photo-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.photo-picker li {
+  position: relative;
+}
+.photo-picker .post-photo {
+  aspect-ratio: 1;
+  margin: 0;
+}
+.photo-picker + .field-hint {
+  margin: 8px 0 0;
+}
+.photo-remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--on-scrim);
+}
+.photo-remove svg {
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--scrim) 70%, transparent);
+}
+.photo-add {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 96px;
+  border: 1px dashed var(--control-border);
+  border-radius: var(--radius-control);
+  text-align: center;
+}
+/* All photos of a post in full, one per page. */
+.viewer {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--scrim);
+  color: var(--on-scrim);
+}
+.viewer[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+html:has(.viewer[open]) {
+  overflow: hidden;
+}
+.viewer-bar {
   display: flex;
-  gap: 6px;
-  margin: 0 calc(-1 * var(--gutter)) 12px;
-  overflow-x: auto;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 60px;
+  padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+}
+.viewer-bar p {
+  margin: 0;
+  font-weight: 650;
+}
+.viewer button {
+  border-color: transparent;
+  background: none;
+  color: var(--on-scrim);
+}
+.viewer button:focus-visible {
+  outline-color: var(--on-scrim);
+}
+.viewer ul {
+  display: flex;
+  margin: 0;
+  padding: 0 0 env(safe-area-inset-bottom);
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
+  list-style: none;
 }
-.album figure {
-  flex: 0 0 88%;
-  margin: 0;
+.viewer li {
+  display: grid;
+  flex: 0 0 100%;
+  place-items: center;
+  min-width: 0;
   scroll-snap-align: center;
+  scroll-snap-stop: always;
 }
-.feed .album .post-photo,
-.activity-page .album .post-photo {
-  aspect-ratio: 4 / 5;
-  margin: 0;
-  border-radius: 0;
+.viewer img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
 }
-.album figcaption {
-  padding: 8px var(--gutter) 0;
+.viewer img:not([src]) {
+  opacity: 0;
+}
+/* Swiping replaces the arrows on a touch screen. */
+.viewer-step {
+  position: absolute;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  margin-top: -24px;
+  padding: 10px;
+}
+.viewer .viewer-step {
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--scrim) 60%, transparent);
+}
+.viewer-step[data-step="-1"] {
+  left: 8px;
+}
+.viewer-step[data-step="1"] {
+  right: 8px;
+}
+@media (pointer: coarse) {
+  .viewer-step {
+    display: none;
+  }
 }
 /* One activity, two people, each with the own time. */
 .both {
@@ -3047,11 +3206,9 @@ html:has(.reactions[open]) {
   padding: 0;
   list-style: none;
 }
-.feed .own-photos .post-photo,
-.activity-page .own-photos .post-photo {
+.own-photos .post-photo {
   aspect-ratio: 1;
-  margin: 0 0 8px;
-  border-radius: var(--radius-control);
+  margin-bottom: 8px;
 }
 .own-photos button {
   width: 100%;
@@ -3084,9 +3241,6 @@ html:has(.reactions[open]) {
 }
 @media (min-width: 650px) {
   .activity-page .album {
-    margin-inline: 0;
-  }
-  .activity-page .post-photo {
     margin-inline: 0;
     border-radius: var(--radius);
   }

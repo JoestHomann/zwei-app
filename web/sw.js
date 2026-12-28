@@ -25,6 +25,7 @@ const ASSETS = [
   "/moments.mjs",
   "/together.mjs",
   "/picture.mjs",
+  "/photos.mjs",
   "/layout.mjs",
   "/nutrition.mjs",
   "/ingredients.mjs",

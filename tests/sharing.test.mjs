@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openStore } from "../server/store.mjs";
-import { acceptsPhoto } from "../server/photos.mjs";
+import { acceptedPhotos } from "../server/photos.mjs";
+import { album, photoPicker } from "../web/photos.mjs";
 import { estimateKcal, weekOf } from "../server/goals.mjs";
 import { avatar, feed, feedItems, weekReview } from "../web/feed.mjs";
 import { youTwo } from "../web/moments.mjs";
@@ -742,6 +743,106 @@ test("a photo message is visible to the pair only and ends with the message", (t
   refused(() => a.photo(kept), 404);
 });
 
+// Different images, because their order and identity matter.
+const picture = (n) =>
+  "data:image/jpeg;base64," +
+  Buffer.concat([jpeg, Buffer.from([n])]).toString("base64");
+const numbers = (who, { photoIds }) =>
+  photoIds.map((id) => Buffer.from(who.photo(id)).at(-1));
+
+test("a message carries several photos in order, for the pair only", (t) => {
+  const { a, b, c } = setup(t);
+  const photos = [1, 2, 3, 4, 5].map(picture);
+  const moment = { id: "f".repeat(32), text: "", photos };
+  a.send("/encouragements", moment);
+  a.send("/encouragements", moment);
+  const { encouragements } = b.view();
+  assert.equal(encouragements.length, 1);
+  const [seen] = encouragements;
+  assert.deepEqual(numbers(b, seen), [1, 2, 3, 4, 5]);
+  assert.equal(seen.photoId, seen.photoIds[0]);
+  assert.equal("morePhotoIds" in seen, false);
+  assert.deepEqual(a.export().encouragements[0].photoIds, seen.photoIds);
+  for (const id of seen.photoIds) refused(() => c.photo(id), 404);
+
+  const send = (list) => a.send("/encouragements", { text: "", photos: list });
+  refused(() => send([]), 400);
+  refused(() => send(picture(1)), 400);
+  refused(() => send([picture(1), null]), 400);
+  refused(() => send([picture(1), seen.photoIds[0]]), 400);
+  refused(() => send(Array(11).fill(picture(1))), 400);
+  assert.equal(b.view().encouragements.length, 1);
+
+  a.send("/encouragements/" + moment.id, {}, "DELETE");
+  for (const id of seen.photoIds) refused(() => a.photo(id), 404);
+  send(photos);
+  const kept = a.view().encouragements[0].photoIds;
+  b.send("/pair/disconnect");
+  for (const id of kept) refused(() => a.photo(id), 404);
+});
+
+test("a meal keeps, gains and loses single photos", (t) => {
+  const { a, b, c } = setup(t);
+  const { photo: _, shared, ...values } = meal();
+  a.send("/meal-posts", { ...values, shared, photos: [1, 2, 3].map(picture) });
+  const seen = () => b.view().mealPosts[0];
+  const path = "/meal-posts/" + seen().id;
+  const [first, second, third] = seen().photoIds;
+  assert.deepEqual(numbers(b, seen()), [1, 2, 3]);
+  refused(() => c.photo(second), 404);
+
+  // Without photos in the request, all of them stay.
+  a.send(path, values);
+  assert.deepEqual(seen().photoIds, [first, second, third]);
+  a.send(path, { ...values, photos: [first, third, picture(4)] });
+  assert.deepEqual(numbers(b, seen()), [1, 3, 4]);
+  refused(() => a.photo(second), 404);
+  // The next photo becomes the large one.
+  a.send(path, { ...values, photos: seen().photoIds.slice(1) });
+  assert.deepEqual(numbers(b, seen()), [3, 4]);
+  assert.equal(seen().photoId, seen().photoIds[0]);
+  refused(() => a.photo(first), 404);
+  // A photo of another entry cannot be taken over.
+  refused(() => a.send(path, { ...values, photos: [second] }), 400);
+  assert.deepEqual(numbers(b, seen()), [3, 4]);
+
+  const last = seen().photoIds;
+  a.send(path, { shared: false });
+  for (const id of last) refused(() => b.photo(id), 404);
+  a.send(path, { ...values, photos: [] });
+  assert.deepEqual(a.view().mealPosts[0].photoIds, []);
+  for (const id of last) refused(() => a.photo(id), 404);
+  a.send(path, { ...values, photos: [5, 6].map(picture) });
+  const { photoIds } = a.view().mealPosts[0];
+  assert.deepEqual(numbers(a, { photoIds }), [5, 6]);
+  a.send(path, {}, "DELETE");
+  for (const id of photoIds) refused(() => a.photo(id), 404);
+});
+
+test("one photo is large, three are small and the rest is counted", () => {
+  const ids = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i}` }));
+  const shown = (n) => album(ids(n), "<Lunch>");
+  assert.equal(shown(0), "");
+  assert.match(shown(1), /alt="Photo of &lt;Lunch&gt;"/);
+  assert.doesNotMatch(shown(1), /role="group"/);
+  for (const [n, count] of [
+    [2, 2],
+    [4, 4],
+    [8, 4],
+  ]) {
+    assert.match(shown(n), new RegExp(`data-count="${count}"`));
+    assert.equal(shown(n).match(/<img/g).length, count);
+    assert.equal(/album-more/.test(shown(n)), n > 4);
+  }
+  assert.match(shown(8), /\+4</);
+  // Every photo is known to the full view, also those behind the number.
+  assert.match(shown(8), /p7/);
+  const options = { input: "data-x", remove: "x" };
+  const images = (n) => Array(n).fill("data:image/jpeg;base64,/9j/");
+  assert.match(photoPicker(images(9), options), /type="file"/);
+  assert.doesNotMatch(photoPicker(images(10), options), /type="file"/);
+});
+
 test("own messages can be corrected and moods removed, but not the partner's", (t) => {
   const { a, b } = setup(t);
   a.send("/encouragements", { text: "Good mornin" });
@@ -925,9 +1026,9 @@ test("a meal can be shared without its values, corrected and repeated", (t) => {
 
 test("photos are accepted wherever a meal or activity can have one", () => {
   for (const path of ["meal-posts", "meal-posts/a1", "workouts/a1/photos"])
-    assert.equal(acceptsPhoto("/api/" + path), true, path);
+    assert.ok(acceptedPhotos("/api/" + path) > 0, path);
   for (const path of ["workouts", "meals/a1", "meal-posts/a1/b2"])
-    assert.equal(acceptsPhoto("/api/" + path), false, path);
+    assert.equal(acceptedPhotos("/api/" + path), 0, path);
 });
 
 test("the daily goal is private and the day adds up known values", (t) => {
