@@ -79,11 +79,11 @@ The public origin must use TLS. Keep the internal Node port private and accessib
 server/       HTTP API, authentication, database and domain logic, integration tests
 web/          Mobile UI, API client, domain calculations, install manifest, static assets
 scripts/      Syntax checks, isolated mobile QA, SQLite backup, release packaging
-tests/        Additional automated tests
+tests/        Additional automated tests, browser flows in tests/browser
 docs/         Architecture, API contract, operations, product reference, QA results
 ```
 
-`npm run check` checks formatting and JavaScript syntax and runs automated tests. `npm run dev` starts the disposable local QA server with a mobile preview and test inbox. The production server, `npm start`, requires a valid origin and SMTP configuration. See the deployment guide for `npm run backup --`. `npm run package` creates a ZIP archive with a SHA-256 manifest (Linux/macOS with zip/unzip).
+`npm run check` checks formatting and JavaScript syntax and runs automated tests. `npm run test:browser` plays the main flows of two people on two phones in a real browser. Install it once with `npx playwright install chromium`, or set `ZWEI_BROWSER=webkit` for the engine of the iPhone after installing `webkit`. GitHub Actions runs both. `npm run dev` starts the disposable local QA server with a mobile preview and test inbox. The production server, `npm start`, requires a valid origin and SMTP configuration. See the deployment guide for `npm run backup --`. `npm run package` creates a ZIP archive with a SHA-256 manifest (Linux/macOS with zip/unzip).
 
 ## License
 

@@ -1,0 +1,212 @@
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  alex,
+  closeBrowser,
+  main,
+  notice,
+  openBrowser,
+  openTab,
+  post,
+  sam,
+  signIn,
+  startCouple,
+} from "./couple.mjs";
+
+before(openBrowser);
+after(closeBrowser);
+
+test("two people register, verify their email and connect", async (t) => {
+  const { phone, takeMail, problems } = await startCouple(t, {
+    accounts: false,
+  });
+  const register = async (name) => {
+    const page = await phone();
+    const email = `${name.toLowerCase()}@example.invalid`;
+    const password = `synthetic-password-${name}`;
+    await main(page).getByRole("button", { name: "Register" }).click();
+    await page.getByLabel("Your name").fill(name);
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill(password);
+    await main(page).getByRole("button", { name: "Create account" }).click();
+    await page.getByRole("heading", { name: "Verify your email" }).waitFor();
+    await page.goto((await takeMail(email)).link);
+    await page.getByLabel("Your password").fill(password);
+    await page.getByRole("button", { name: "Verify email address" }).click();
+    await notice(page, "Email verified.");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    await main(page).getByRole("button", { name: "Sign in" }).last().click();
+    for (const step of [1, 2, 3]) {
+      await page.getByText(`Step ${step} of 4`).waitFor();
+      await page.getByRole("button", { name: "Not now" }).click();
+    }
+    await page.getByText("Step 4 of 4").waitFor();
+    return page;
+  };
+  const mia = await register("Mia");
+  const jonas = await register("Jonas");
+  await mia.getByRole("button", { name: /invitation code/i }).click();
+  await notice(mia, "Invitation code created.");
+  const code = await mia.locator(".code").innerText();
+  await jonas.getByLabel(/code/i).fill(code.trim());
+  await jonas.locator('[data-form="join"] button[type="submit"]').click();
+  await jonas.getByText("You're connected with Mia.").waitFor();
+  await jonas.getByRole("button", { name: "Go to Today" }).click();
+  await jonas.getByRole("button", { name: "High Five" }).click();
+  await notice(jonas, "High Five sent!");
+  await mia.reload();
+  await mia.getByRole("button", { name: "Skip setup" }).click();
+  await post(mia, "High Five!").waitFor();
+  assert.deepEqual(problems, []);
+});
+
+test("a shared activity can be answered and made private again", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const [first, second] = [await phone(), await phone()];
+  await signIn(first, alex);
+  await signIn(second, sam);
+
+  await openTab(first, "Activity");
+  await first.getByText("Add a past activity").click();
+  const form = first.locator('[data-form="workout"]');
+  await form.getByLabel("What did you do?").selectOption("Walking");
+  await form.getByLabel("Duration in minutes").fill("37");
+  await form.getByLabel("Note (optional)").fill("Along the river");
+  await form.getByLabel(/^Active calories/).fill("212");
+  await form.getByLabel(/^Share with Sam/).check();
+  await form.getByRole("button", { name: "Save activity" }).click();
+  await notice(first, "Activity saved!");
+
+  await second.reload();
+  const shared = post(second, "Along the river");
+  await shared.getByText("37").waitFor();
+  assert.doesNotMatch(await shared.innerText(), /212|kcal/);
+  await shared.getByRole("button", { name: "Love" }).click();
+  await second
+    .locator('.reaction[aria-label="Love"][aria-pressed="true"]')
+    .waitFor();
+  await shared.getByText("Reply", { exact: true }).click();
+  await shared.getByLabel("Your reply").fill("Lovely!");
+  await shared.getByRole("button", { name: "Send" }).click();
+  await notice(second, "Reply sent.");
+
+  await openTab(first, "Today");
+  const own = post(first, "Along the river");
+  await own.getByText("Sam sent you a heart").waitFor();
+  await own.getByText("Lovely!").waitFor();
+
+  await openTab(first, "Activity");
+  const entry = first
+    .locator("[data-workout-history] details[data-entry]")
+    .filter({ hasText: "Along the river" });
+  await entry.locator("summary").first().click();
+  await entry.getByRole("button", { name: "Make private" }).click();
+  await notice(first, "Saved.");
+  await entry.getByRole("button", { name: "Share", exact: true }).waitFor();
+
+  await second.reload();
+  await second.getByRole("heading", { name: "Today", level: 1 }).waitFor();
+  assert.equal(await post(second, "Along the river").count(), 0);
+  assert.doesNotMatch(await main(second).textContent(), /Lovely!/);
+  assert.deepEqual(problems, []);
+});
+
+test("a proposed workout date is accepted by the partner", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const [first, second] = [await phone(), await phone()];
+  await signIn(first, alex);
+  await signIn(second, sam);
+
+  await openTab(first, "Plan");
+  await first.getByText("Suggest a workout date").click();
+  const form = first.locator('[data-form="sport-date"]');
+  await form.getByLabel("What's your plan?").fill("Phone walk at dusk");
+  const day = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+  await form.getByLabel("Date and time").fill(`${day}T18:30`);
+  await form.getByRole("button", { name: "Propose date" }).click();
+  await notice(first, "Workout date proposed.");
+
+  await second.reload();
+  await openTab(second, "Plan");
+  await second.getByRole("link", { name: /1 proposal to answer/ }).waitFor();
+  await second.getByRole("button", { name: "Accept" }).click();
+  await notice(second, "Saved.");
+  const agreed = (page) =>
+    page
+      .locator("details[data-entry]")
+      .filter({ hasText: "Phone walk at dusk" })
+      .locator("summary")
+      .first();
+  assert.match(await agreed(second).innerText(), /18:30[\s\S]*Confirmed/i);
+
+  await openTab(first, "Today");
+  await openTab(first, "Plan");
+  await agreed(first).getByText("Confirmed").waitFor();
+  assert.deepEqual(problems, []);
+});
+
+test("a meal survives a lost connection and is saved once", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const [first, second] = [await phone(), await phone()];
+  await signIn(first, alex);
+  await openTab(first, "Nutrition");
+  const ingredient = first.locator('[data-form="nutrition-ingredient"]');
+  await ingredient.getByLabel("Amount (grams)").fill("200");
+  await ingredient.getByRole("button", { name: "Add ingredient" }).click();
+  const meal = first.locator('[data-form="nutrition-post"]');
+  await meal.getByLabel("What did you eat?").fill("Evening bowl");
+
+  // The server stores the meal, but the answer never arrives.
+  await first.route("**/api/meal-posts", async (route) => {
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
+  await first.route("**/api/dashboard", (route) => route.abort());
+  await meal.getByRole("button", { name: "Share with Sam" }).click();
+  await first
+    .getByRole("heading", { name: /can't be reached|You're offline/ })
+    .waitFor();
+  assert.doesNotMatch(await main(first).innerText(), /Evening bowl/);
+
+  await first.unrouteAll();
+  await first.getByRole("button", { name: "Try again" }).click();
+  await notice(first, "Your last entry was already saved.");
+  const saved = first
+    .locator('[data-section="Your meals"]')
+    .getByText("Evening bowl");
+  assert.equal(await saved.count(), 1);
+
+  await signIn(second, sam);
+  assert.equal(await post(second, "Evening bowl").count(), 1);
+  assert.deepEqual(problems, []);
+});
+
+test("an activity typed without a connection is kept until it is saved", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const page = await phone();
+  await signIn(page, alex);
+  await openTab(page, "Activity");
+  await page.getByText("Add a past activity").click();
+  const form = page.locator('[data-form="workout"]');
+  await form.getByLabel("Duration in minutes").fill("23");
+  await form.getByLabel("Note (optional)").fill("Typed on a train");
+
+  await page.context().setOffline(true);
+  await page.getByRole("heading", { name: "You're offline" }).waitFor();
+  await page.getByText("Your unsaved entry is kept.").waitFor();
+  await page.context().setOffline(false);
+
+  await notice(page, "Your unsaved entry is still here.");
+  assert.equal(await form.getByLabel("Duration in minutes").inputValue(), "23");
+  await form.getByRole("button", { name: "Save activity" }).click();
+  await notice(page, "Activity saved!");
+  assert.equal(
+    await page
+      .locator("[data-workout-history] details[data-entry]")
+      .filter({ hasText: "Typed on a train" })
+      .count(),
+    1,
+  );
+  assert.deepEqual(problems, []);
+});
