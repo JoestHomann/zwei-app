@@ -20,7 +20,7 @@ This needs an iPhone and brings type, time, distance and calories, but no route.
 2. Set up the shortcut from [Workouts from Apple Health](APPLE-HEALTH.md), including `distance`.
 3. In Shortcuts, open **Automation**, add **App**, select Strava and **Is Closed**, choose **Run Immediately** and select the shortcut.
 
-Activities arrive privately. Share them from **Activity > Your log**.
+Activities arrive privately. Share them from **Profile > Your activities**.
 
 ## Why there is no direct link to Strava
 

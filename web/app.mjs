@@ -22,10 +22,12 @@ import {
   newSubmissionId,
 } from "./drafts.mjs";
 import {
+  activityRoute,
   escape,
   nudgeText,
   own,
   localDay,
+  routeHash,
   safeTab,
   deviceTimeZone,
   localInstant,
@@ -58,6 +60,7 @@ import {
   likableFoods,
   recipeById,
 } from "./recipes.mjs";
+import { activityCollection, activityPage } from "./activities.mjs";
 import { hasShare, newShare } from "./moments.mjs";
 import { createPictureEditor } from "./picture.mjs";
 import { suggestRecipes } from "./suggestions.mjs";
@@ -70,7 +73,7 @@ import {
   plan,
   waitingProposals,
   profile,
-  workoutHistory,
+  workoutForm,
   versionStatus,
   versionSummary,
   displaySummary,
@@ -137,9 +140,9 @@ const pushDevice = createPushDevice({ request });
 const pushState = () => (data?.push ? pushDevice.state(data.me.id) : null);
 const inviteKeeper = createInviteKeeper(() => localStorage);
 const historyOptions = {
+  // Chosen in the collection of activities.
   filter: "all",
   editingId: null,
-  openRoutes: new Set(),
   openEntries: new Set(),
   share: newShare(),
 };
@@ -571,8 +574,8 @@ async function loadPhoto(img) {
     }
   } catch {
     cache.delete(id);
-    // An avatar falls back to the initial.
-    if (img.closest(".avatar")) img.remove();
+    // An avatar falls back to the initial, and an entry in a list to its symbol.
+    if (img.closest(".avatar,.activity-thumb")) img.remove();
     else if (img.isConnected)
       img.parentElement.textContent = "The photo could not be loaded.";
   }
@@ -680,7 +683,6 @@ const clearView = () => {
   importKey = null;
   historyOptions.filter = "all";
   historyOptions.editingId = null;
-  historyOptions.openRoutes = new Set();
   historyOptions.openEntries = new Set();
   historyOptions.share = newShare();
   routes.clear();
@@ -863,22 +865,33 @@ function render() {
       tastes: data.recipeTastes,
       preferences: data.foodPreferences,
     }).map((recipe) => recipe.id);
+  const collection = activityRoute(location.hash);
+  // Drawn maps move to the new page, so a refresh in the background never flickers.
+  const maps = [...main.querySelectorAll("[data-route-map]")];
   main.innerHTML = settingUp
     ? setup(data, setupStep)
-    : tab === "nutrition"
-      ? nutritionView(nutrition, data.foods, diaryOptions())
-      : tab === "profile"
-        ? profile(
-            data,
-            displayPreferences,
-            updates.state,
-            pushState(),
-            importKey,
-          )
-        : view[tab](data, {
-            ...historyOptions,
-            pushHint: pushState() === "off" && !pushDevice.hinted(),
-          });
+    : collection
+      ? collection.id
+        ? activityPage(data, collection.id, { ...historyOptions, workoutForm })
+        : activityCollection(data, historyOptions.filter)
+      : tab === "nutrition"
+        ? nutritionView(nutrition, data.foods, diaryOptions())
+        : tab === "profile"
+          ? profile(
+              data,
+              displayPreferences,
+              updates.state,
+              pushState(),
+              importKey,
+            )
+          : view[tab](data, {
+              ...historyOptions,
+              pushHint: pushState() === "off" && !pushDevice.hinted(),
+            });
+  for (const map of main.querySelectorAll("[data-route-map]"))
+    map.replaceWith(
+      maps.find((x) => x.dataset.routeMap === map.dataset.routeMap) ?? map,
+    );
   reopenEntries();
   const waiting = data ? waitingProposals(data) : 0;
   navNode.innerHTML = nav(tab, waiting);
@@ -928,18 +941,9 @@ function reopenEntries() {
     if (historyOptions.openEntries.has(details.dataset.entry))
       details.open = true;
 }
-function renderWorkoutHistory() {
-  const section = main.querySelector("[data-workout-history]");
-  if (section) section.innerHTML = workoutHistory(data, historyOptions);
-  reopenEntries();
-  showRoutes();
-  showPhotos();
-  return section;
-}
 async function showRoutes() {
-  for (const details of main.querySelectorAll("details[data-route][open]")) {
-    const id = details.dataset.route,
-      map = details.querySelector("[data-route-map]"),
+  for (const map of main.querySelectorAll("[data-route-map]")) {
+    const id = map.dataset.routeMap,
       seq = generation;
     if (!routes.has(id)) {
       map.classList.add("map-empty");
@@ -953,8 +957,8 @@ async function showRoutes() {
         routes.set(id, route.map(decodeRoute));
       } catch {
         if (map.isConnected)
-          map.textContent =
-            "The route could not be loaded. Close and open the map to try again.";
+          map.innerHTML =
+            '<div><p>The map could not be loaded.</p><button type="button" class="secondary" data-action="refresh">Try again</button></div>';
         continue;
       }
     }
@@ -2203,7 +2207,7 @@ main.addEventListener("click", async (event) => {
       return;
     notice("");
     historyOptions.editingId = id;
-    if (!renderWorkoutHistory()) render();
+    render();
     main
       .querySelector(
         'form[data-form="workout-edit"] select, form[data-form="message-edit"] textarea',
@@ -2212,21 +2216,23 @@ main.addEventListener("click", async (event) => {
     return;
   }
   if (action === "cancel-post-edit") {
-    const { editingId } = historyOptions;
-    const post = target.closest("[data-post]")?.dataset.post;
+    const { post } = target.closest("[data-post]").dataset;
     historyOptions.editingId = null;
     notice("");
-    if (post) {
-      render();
-      main
-        .querySelector(`[data-post="${CSS.escape(post)}"] .post-menu > summary`)
-        ?.focus();
-      return;
-    }
-    const section = renderWorkoutHistory();
-    Array.from(section?.querySelectorAll('[data-action="edit-workout"]') ?? [])
-      .find((el) => el.dataset.id === editingId)
+    render();
+    main
+      .querySelector(`[data-post="${CSS.escape(post)}"] .post-menu > summary`)
       ?.focus();
+    return;
+  }
+  if (action === "filter-activities") {
+    historyOptions.filter = id;
+    render();
+    const chosen = main.querySelector(
+      '[data-action="filter-activities"][aria-pressed="true"]',
+    );
+    chosen?.focus({ preventScroll: true });
+    chosen?.scrollIntoView({ block: "nearest", inline: "center" });
     return;
   }
   if (action === "routine-revoke" || action === "routine-revoke-all") {
@@ -2334,6 +2340,12 @@ main.addEventListener("click", async (event) => {
     return mutate("/workouts/" + encodeURIComponent(id), {
       method: "DELETE",
       body: undefined,
+      success: "Activity deleted.",
+      onSuccess: () => {
+        // Its own page is gone, so the collection takes its place.
+        if (activityRoute(location.hash)?.id)
+          history.replaceState(null, "", routeHash());
+      },
     });
   if (
     action === "delete-weight" &&
@@ -2552,7 +2564,7 @@ main.addEventListener(
 main.addEventListener(
   "toggle",
   (event) => {
-    const { route: id, entry } = event.target.dataset ?? {};
+    const { entry } = event.target.dataset ?? {};
     if (event.target.matches(".post-menu[open]"))
       event.target
         .querySelector(".post-menu-items")
@@ -2560,12 +2572,6 @@ main.addEventListener(
     if (entry && event.target.open) historyOptions.openEntries.add(entry);
     else if (entry && event.target.isConnected)
       historyOptions.openEntries.delete(entry);
-    if (!id) return;
-    if (event.target.open) {
-      if (historyOptions.openRoutes.has(id)) return;
-      historyOptions.openRoutes.add(id);
-      showRoutes();
-    } else if (event.target.isConnected) historyOptions.openRoutes.delete(id);
   },
   true,
 );
@@ -2610,17 +2616,26 @@ main.addEventListener("change", (event) => {
     if (file && !busy && data) choosePostPhoto(file);
     return;
   }
-  if (!event.target.matches("[data-workout-filter]") || busy || !data) return;
-  historyOptions.filter = event.target.value;
-  renderWorkoutHistory()?.querySelector("[data-workout-filter]")?.focus();
 });
 document.querySelector(".skip").addEventListener("click", (event) => {
   event.preventDefault();
   main.focus({ preventScroll: true });
   main.scrollIntoView({ block: "start" });
 });
-window.addEventListener("hashchange", () => {
+// Each step in the browser history remembers where it was opened from and how far it
+// was scrolled, so that going back from an activity returns to its place in the list.
+main.addEventListener("click", (event) => {
+  const link = event.target.closest?.('a[href^="#"]');
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  if (link.matches("[data-back]") && history.state?.from === link.hash) {
+    event.preventDefault();
+    history.back();
+  } else history.replaceState({ ...history.state, scroll: window.scrollY }, "");
+});
+window.addEventListener("hashchange", (event) => {
   if (openAccountLink()) return;
+  if (!history.state)
+    history.replaceState({ from: new URL(event.oldURL).hash }, "");
   historyOptions.editingId = null;
   historyOptions.share.open = false;
   // Coming back later starts with the day again, unless a meal was begun.
@@ -2633,7 +2648,7 @@ window.addEventListener("hashchange", () => {
   );
   render();
   main.focus({ preventScroll: true });
-  window.scrollTo(0, 0);
+  window.scrollTo(0, history.state?.scroll ?? 0);
   if (focusForm) {
     const form = main.querySelector(`form[data-form="${focusForm}"]`);
     focusForm = null;

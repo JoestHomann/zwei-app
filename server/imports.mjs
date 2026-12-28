@@ -165,7 +165,7 @@ export function importStore({ one, run }) {
     remember(uid, value, workoutId) {
       const { startedAt } = startOf(value);
       if (imported(uid, startedAt)?.workoutId)
-        fail(409, "This activity is already in your log.");
+        fail(409, "This activity is already in your activities.");
       run(
         "INSERT INTO workout_imports VALUES(?,?,?) ON CONFLICT(user_id,started_at) DO UPDATE SET workout_id=excluded.workout_id",
         uid,

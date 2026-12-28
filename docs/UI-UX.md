@@ -21,7 +21,9 @@ The accessibility baseline is WCAG 2.2 Level AA, including contrast, keyboard op
 
 Errors keep the current screen and the entered values whenever the server has answered. Only a failed connection hides private data, with a clear explanation, automatic reconnection and the unsaved entry restored afterwards. On touch devices, invitations, data exports and calendar files open the system share sheet, with a download as the fallback. Confirmations disappear after a few seconds, while errors stay visible. Existing plans appear before the form for a new one, and a partner's open proposal can be answered from Plan. The Plan tab shows how many proposals are waiting.
 
-Profile starts with the person, their last four weeks and personal bests. Settings follow as grouped rows that show their current value and open one at a time. A tap on the own picture or initial chooses a profile picture. The circle in the sheet shows exactly what will be saved, and it stays open until the picture is stored.
+Profile starts with the person, their last four weeks, personal bests and their three latest activities. Settings follow as grouped rows that show their current value and open one at a time. A tap on the own picture or initial chooses a profile picture. The circle in the sheet shows exactly what will be saved, and it stays open until the picture is stored.
+
+The collection behind See all holds every own activity, grouped by month, with a small photo or a symbol for its type. One line of choices, the most used type first, narrows it to a type, or to shared or private ones; only choices that change the list are offered. An activity opens as a page of its own, because large photos and maps would tear the list apart: photo, figures, note, map, and in plain words who can see it. Its actions wait behind the same three dots as in Today. Going back returns to the same place in the list. Activities of the partner are never part of it, they stay in Today.
 
 Recording comes first in Activity: choose a type, then Start. Manual entry is the fallback behind a row. While an activity runs, only its time, distance, map and controls are visible, with large targets for use on the move.
 
@@ -41,13 +43,13 @@ A new account starts with a full-screen setup, one question per screen: weekly a
 
 ## Tabs
 
-| Tab       | Question                | Contains                                                                                                                  | Leaves out                      |
-| --------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| Today     | What is new between us? | Latest moment and mood of both, share button, posts since yesterday evening, reactions, replies, countdown to the reunion | Recording, goal settings, dates |
-| Activity  | What am I doing?        | Recording, past entries, weight, own week and log                                                                         | Anything from the partner       |
-| Nutrition | What am I eating?       | Diary of the day in four parts, recipes for me, saved products, product search                                            |                                 |
-| Plan      | What do we have ahead?  | Workout and cooking dates, connected days, team goal, reunion                                                             | Posts, recording                |
-| Profile   | Who am I here?          | Four-week summary, bests, settings                                                                                        |                                 |
+| Tab       | Question                | Contains                                                                                                                  | Leaves out                                 |
+| --------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Today     | What is new between us? | Latest moment and mood of both, share button, posts since yesterday evening, reactions, replies, countdown to the reunion | Recording, goal settings, dates            |
+| Activity  | What am I doing?        | Recording, adding a past activity, weight, own week                                                                       | Anything from the partner, past activities |
+| Nutrition | What am I eating?       | Diary of the day in four parts, recipes for me, saved products, product search                                            |                                            |
+| Plan      | What do we have ahead?  | Workout and cooking dates, connected days, team goal, reunion                                                             | Posts, recording                           |
+| Profile   | Who am I here?          | Four-week summary, bests, own activities, settings                                                                        |                                            |
 
 Links to the former Together tab open Plan.
 

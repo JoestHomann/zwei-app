@@ -625,19 +625,6 @@ button:disabled {
   font: 700 1.9rem/1 var(--display);
   color: var(--text);
 }
-.log-filter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 8px;
-}
-.log-filter label {
-  flex: 0 1 200px;
-}
-.log-filter .history-count {
-  margin: 0;
-}
 .sr-only {
   position: absolute;
   width: 1px;
@@ -882,16 +869,8 @@ textarea {
   margin-top: 0;
   justify-content: flex-end;
 }
-.list article .actions,
-.list .workout-actions {
+.list article .actions {
   margin-top: 12px;
-  justify-content: flex-start;
-}
-.workout-editor,
-.history-count {
-  margin-top: 12px;
-}
-.workout-editor .actions {
   justify-content: flex-start;
 }
 details {
@@ -1443,6 +1422,127 @@ details.card {
   border-top-left-radius: var(--radius-control);
 }
 
+/* Activities: the collection and the page of one activity */
+.activities {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.activities > li + li {
+  border-top: 1px solid var(--border);
+}
+.activities + .btn,
+.week-history + .btn {
+  margin-top: 16px;
+}
+.activity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 80px;
+  padding-block: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+.activity .metric {
+  flex: 0 0 auto;
+}
+.activity-thumb {
+  position: relative;
+  display: grid;
+  flex: 0 0 60px;
+  place-items: center;
+  height: 60px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  color: var(--muted);
+}
+.activity-thumb svg {
+  width: 28px;
+  height: 28px;
+}
+.activity-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.activity-thumb img:not([src]) {
+  opacity: 0;
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin-inline-start: -6px;
+  padding-inline-end: 12px;
+  color: var(--accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.back svg {
+  width: 22px;
+  height: 22px;
+}
+.month {
+  margin-top: 32px;
+}
+.month-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.month-head h2 {
+  margin: 0;
+  font: 700 1.5rem/1.1 var(--display);
+}
+.activity-page {
+  overflow-wrap: anywhere;
+}
+.activity-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.activity-page .post-photo {
+  aspect-ratio: 1;
+  margin: 0 calc(-1 * var(--gutter)) 24px;
+  border-radius: 0;
+}
+.activity-page .post-photo.upright {
+  aspect-ratio: 4 / 5;
+}
+.activity-figures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px 16px;
+  margin: 0;
+}
+.activity-figures dt {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+.activity-figures dd {
+  margin: 4px 0 0;
+}
+.activity-note {
+  margin: 20px 0 0;
+}
+.activity-page .map {
+  height: 300px;
+  margin-top: 24px;
+}
+.map-empty p {
+  margin: 0 0 12px;
+}
+
 /* Nutrition */
 .tabs {
   display: flex;
@@ -1484,6 +1584,17 @@ details.card {
   min-height: 44px;
   padding-block: 8px;
   font-size: 0.875rem;
+}
+/* One line that scrolls sideways, up to the edge of the screen. */
+.chips-line {
+  flex-wrap: nowrap;
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 4px var(--gutter);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.chips-line button {
+  flex: 0 0 auto;
 }
 .chips + .entries {
   margin-top: 8px;
@@ -2681,6 +2792,10 @@ html:has(.share[open]) {
   margin-top: 12px;
 }
 @media (min-width: 650px) {
+  .activity-page .post-photo {
+    margin-inline: 0;
+    border-radius: var(--radius);
+  }
   .feed {
     margin-inline: 0;
   }

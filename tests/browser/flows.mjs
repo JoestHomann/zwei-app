@@ -6,6 +6,7 @@ import {
   main,
   notice,
   openBrowser,
+  openProfile,
   openTab,
   post,
   sam,
@@ -131,14 +132,19 @@ test("a shared activity can be answered and made private again", async (t) => {
   await own.getByText("Sam sent you a heart").waitFor();
   await own.getByText("Lovely!").waitFor();
 
-  await openTab(first, "Activity");
-  const entry = first
-    .locator("[data-workout-history] details[data-entry]")
-    .filter({ hasText: "Along the river" });
-  await entry.locator("summary").first().click();
-  await entry.getByRole("button", { name: "Make private" }).click();
+  await openProfile(first);
+  await first
+    .locator('[data-section="Your activities"]')
+    .getByRole("link", { name: /Walking.*37 min/ })
+    .click();
+  const page = first.locator(".activity-page");
+  await page.getByText("Along the river").waitFor();
+  await page.getByText("Only you can see the calories.").waitFor();
+  await page.getByLabel("Options for this activity").click();
+  await page.getByRole("button", { name: "Make private" }).click();
   await notice(first, "Only you can see this activity now.");
-  await entry.getByRole("button", { name: "Share", exact: true }).waitFor();
+  await page.getByLabel("Options for this activity").click();
+  await page.getByRole("button", { name: "Share with Sam" }).waitFor();
 
   await second.reload();
   await second.getByRole("heading", { name: "Today", level: 1 }).waitFor();
@@ -274,6 +280,67 @@ test("own posts are corrected from their menu in Today", async (t) => {
   assert.deepEqual(problems, []);
 });
 
+test("an old activity is found in the collection, corrected and deleted", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const page = await phone({ viewport: { width: 390, height: 500 } });
+  page.on("dialog", (dialog) => dialog.accept());
+  await signIn(page, alex);
+  await openProfile(page);
+  await page.getByRole("link", { name: "See all 3" }).click();
+  await page.getByRole("heading", { name: "Activities", level: 1 }).waitFor();
+  const entries = page.locator(".activity");
+  assert.equal(await entries.count(), 3);
+  await page.getByRole("button", { name: "Walking" }).click();
+  assert.equal(await entries.count(), 1);
+  await page.getByRole("button", { name: "All", exact: true }).click();
+
+  // Going back returns to the same place in the list.
+  const last = entries.last();
+  await last.scrollIntoViewIfNeeded();
+  const place = await page.evaluate(() => scrollY);
+  assert.ok(place > 0);
+  await last.click();
+  await page.getByRole("heading", { name: "Walking", level: 1 }).waitFor();
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  await page.getByRole("link", { name: "Activities", exact: true }).click();
+  await page.getByRole("heading", { name: "Activities", level: 1 }).waitFor();
+  await page.waitForFunction((y) => Math.abs(scrollY - y) < 2, place);
+
+  await last.click();
+  const options = page.getByLabel("Options for this activity");
+  await options.click();
+  await page
+    .locator("[data-workout-photo]")
+    .setInputFiles(new URL("../../web/icon-512.png", import.meta.url).pathname);
+  await notice(page, "Photo added. Only you can see it.");
+  await page.locator(".post-photo img[src^=blob]").waitFor();
+  await options.click();
+  await page.getByRole("button", { name: "Edit" }).click();
+  const form = page.locator('[data-form="workout-edit"]');
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await options.click();
+  await page.getByRole("button", { name: "Edit" }).click();
+  await form.getByLabel("Duration in minutes").fill("36");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await notice(page, "Activity updated.");
+  await page.locator(".activity-figures").getByText("36").waitFor();
+
+  await page.getByRole("link", { name: "Activities", exact: true }).click();
+  await last.locator("img[src^=blob]").waitFor();
+  await last.click();
+  await options.click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await notice(page, "Activity deleted.");
+  await page.getByRole("heading", { name: "Activities", level: 1 }).waitFor();
+  assert.equal(await entries.count(), 2);
+  await page
+    .getByRole("link", { name: "Profile", exact: true })
+    .first()
+    .click();
+  await page.locator(".profile-card").waitFor();
+  assert.deepEqual(problems, []);
+});
+
 test("a Strava run is imported from its file and shared without the map", async (t) => {
   const { phone, problems } = await startCouple(t);
   const [first, second] = [await phone(), await phone()];
@@ -316,11 +383,19 @@ test("a Strava run is imported from its file and shared without the map", async 
   await shared.getByText(/km/).first().waitFor();
   assert.equal(await shared.locator("[data-route-map]").count(), 0);
 
+  // The owner sees the route on the page of the activity.
+  await openProfile(first);
+  await first
+    .locator('[data-section="Your activities"]')
+    .getByRole("link", { name: /Running.*km/ })
+    .click();
+  await first.locator("[data-route-map] polyline").first().waitFor();
+
   await openTab(first, "Activity");
   await first.getByText("Import from Strava").click();
   await choose(gpx);
   await review.getByRole("button", { name: "Save activity" }).click();
-  await review.getByText("already in your log").waitFor();
+  await review.getByText("already in your activities").waitFor();
   assert.deepEqual(problems, []);
 });
 
@@ -498,13 +573,12 @@ test("an activity typed without a connection is kept until it is saved", async (
   assert.equal(await form.getByLabel("Duration in minutes").inputValue(), "23");
   await form.getByRole("button", { name: "Save activity" }).click();
   await notice(page, "Activity saved!");
-  assert.equal(
-    await page
-      .locator("[data-workout-history] details[data-entry]")
-      .filter({ hasText: "Typed on a train" })
-      .count(),
-    1,
-  );
+  await openProfile(page);
+  await page
+    .locator('[data-section="Your activities"]')
+    .getByRole("link", { name: /23 min/ })
+    .click();
+  await page.getByText("Typed on a train").waitFor();
   assert.deepEqual(problems, []);
 });
 
