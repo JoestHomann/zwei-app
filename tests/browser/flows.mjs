@@ -115,7 +115,7 @@ test("a shared activity can be answered and made private again", async (t) => {
 
   await second.reload();
   const shared = post(second, "Along the river");
-  await shared.getByText("37").waitFor();
+  await shared.locator(".big").getByText("37").waitFor();
   assert.doesNotMatch(await shared.innerText(), /212|kcal/);
   await shared.getByRole("button", { name: "Love" }).click();
   await second
