@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { openStore } from "../server/store.mjs";
 import { acceptsPhoto } from "../server/photos.mjs";
 import { estimateKcal, weekOf } from "../server/goals.mjs";
-import { feed, feedItems, weekReview } from "../web/feed.mjs";
+import { avatar, feed, feedItems, weekReview } from "../web/feed.mjs";
 import { youTwo } from "../web/moments.mjs";
+import { cropSquare } from "../web/picture.mjs";
 import { localDay, weekStart } from "../web/domain.mjs";
 import {
   dayTotal,
@@ -13,7 +14,7 @@ import {
   newNutritionState,
   nutritionView,
 } from "../web/nutrition.mjs";
-import { today } from "../web/views.mjs";
+import { profile, today } from "../web/views.mjs";
 
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
 const photo = "data:image/jpeg;base64," + jpeg.toString("base64");
@@ -143,6 +144,78 @@ test("an activity photo follows its activity", (t) => {
   a.send("/workouts/" + id, {}, "DELETE");
   refused(() => a.photo(last), 404);
 });
+test("a profile picture is visible to the current partner only", (t) => {
+  const { a, b, c } = setup(t);
+  const path = "/profile/photo";
+  assert.equal(a.view().me.photoId, null);
+  assert.equal(b.view().pair.partner.photoId, null);
+  a.send(path, { photo });
+  const first = a.view().me.photoId;
+  assert.equal(b.view().pair.partner.photoId, first);
+  assert.equal(b.view().me.photoId, null);
+  assert.deepEqual(Buffer.from(b.photo(first)), jpeg);
+  refused(() => c.photo(first), 404);
+  refused(() => a.send(path, {}), 400);
+  refused(() => a.send(path, { photo: "https://example.test/x.jpg" }), 400);
+  assert.equal(a.export().me.photoId, first);
+
+  // A new picture replaces the old one. The partner cannot remove it.
+  a.send(path, { photo });
+  const second = a.view().me.photoId;
+  refused(() => a.photo(first), 404);
+  b.send(path, { photo: null });
+  assert.ok(b.photo(second));
+
+  a.send("/pair/disconnect");
+  refused(() => b.photo(second), 404);
+  assert.ok(a.photo(second));
+  connect(a, c);
+  assert.ok(c.photo(second));
+
+  a.send(path, { photo: null });
+  assert.equal(c.view().pair.partner.photoId, null);
+  refused(() => a.photo(second), 404);
+
+  a.send(path, { photo });
+  const last = a.view().me.photoId;
+  a.send("/account/delete", { password: "test-password-123" });
+  refused(() => c.photo(last), 404);
+});
+
+test("people are shown with their picture or initial", (t) => {
+  assert.match(avatar({ name: "sam", photoId: null }), />S<\/span>/);
+  assert.match(
+    avatar({ name: "<b>", photoId: '"x' }),
+    />&lt;<img data-photo="&quot;x" alt="">/,
+  );
+  const { a, b } = setup(t);
+  a.send("/profile/photo", { photo });
+  a.send("/encouragements", { text: "Hello" });
+  const { photoId } = a.view().me;
+  for (const html of [feed(b.view()), youTwo(b.view()), profile(b.view())])
+    assert.ok(html.includes(`data-photo="${photoId}"`));
+  assert.match(profile(a.view()), /data-action="remove-profile-photo"/);
+  assert.doesNotMatch(profile(b.view()), /remove-profile-photo/);
+});
+
+test("the crop of a profile picture stays inside the photo", () => {
+  const image = { width: 1200, height: 1600 };
+  assert.deepEqual(cropSquare(image, { x: 600, y: 800, zoom: 1 }), {
+    x: 600,
+    y: 800,
+    zoom: 1,
+    side: 1200,
+  });
+  assert.deepEqual(cropSquare(image, { x: -50, y: 5000, zoom: 2 }), {
+    x: 300,
+    y: 1300,
+    zoom: 2,
+    side: 600,
+  });
+  assert.equal(cropSquare(image, { x: 0, y: 0, zoom: 0.2 }).zoom, 1);
+  assert.equal(cropSquare(image, { x: 0, y: 0, zoom: 99 }).zoom, 4);
+});
+
 test("invalid meals and photos are refused", (t) => {
   const { a, c } = setup(t);
   const png =
