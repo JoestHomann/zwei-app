@@ -12,6 +12,7 @@ import { createChatGpt } from "./chatgpt.mjs";
 import { importPath } from "./imports.mjs";
 import { createPush, pushKeys } from "./push.mjs";
 import { createMealPhoto } from "./meal-photo.mjs";
+import { reportProblem } from "./problems.mjs";
 import { acceptsPhoto, maxPhotoLength } from "./photos.mjs";
 import {
   accountMessage,
@@ -193,7 +194,12 @@ export function createApp({
     // Delivery happens independently of the generic HTTP response to avoid exposing account existence.
     Promise.resolve()
       .then(() => sendMail(accountMessage(trustedOrigin, delivery)))
-      .catch(() => console.error("Account email delivery failed"))
+      .catch((error) =>
+        console.error(
+          "Account email delivery failed",
+          error?.code ?? "unknown",
+        ),
+      )
       .finally(() => pendingMail--);
   }
   const clientAddress = (req) => {
@@ -230,8 +236,9 @@ export function createApp({
     );
     if (production)
       res.setHeader("Strict-Transport-Security", "max-age=31536000");
+    let path = "";
     try {
-      const path = requestPath(req);
+      path = requestPath(req);
       const verb = req.method;
       if (path.startsWith("/api/")) {
         if (!["GET", "POST", "DELETE"].includes(verb))
@@ -461,12 +468,24 @@ export function createApp({
       if (verb === "HEAD") return res.end();
       res.end(body);
     } catch (e) {
+      const known = e instanceof HttpError;
+      const status = known ? e.status : 500;
+      // A phone that lost its connection while sending is not a fault of the server.
+      const interrupted = !known && req.destroyed && !req.complete;
+      const reference =
+        status >= 500 && !interrupted
+          ? reportProblem(e, {
+              method: req.method,
+              path,
+              status,
+              version: currentVersion(),
+            })
+          : null;
       if (res.headersSent) return res.destroy();
-      if (!(e instanceof HttpError)) {
-        console.error("Request failed", e?.code ?? e?.name);
-      }
-      json(res, e instanceof HttpError ? e.status : 500, {
-        error: e instanceof HttpError ? e.message : "Internal server error",
+      json(res, status, {
+        error: known
+          ? e.message
+          : `Something went wrong in ZWEI. Please try again later. Reference: ${reference}`,
       });
     }
   });
