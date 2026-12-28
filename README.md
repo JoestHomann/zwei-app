@@ -39,6 +39,7 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 - Live recording of activities with time, distance, pace and a private route map, also when it starts without a connection. Strength, yoga and swimming are timed. Any activity can have a photo and a note.
 - Personal workout journal with manual entry, editing and filters for the current week and shared/private entries. Optional private weight records.
 - Optional import of Apple Watch workouts with a shortcut on the iPhone. See [Workouts from Apple Health](docs/APPLE-HEALTH.md).
+- Import of Strava activities from a GPX file with distance, time and private route map, or automatically through Apple Health. See [Activities from Strava](docs/STRAVA.md).
 - Two independent accounts, pairing with a time-limited single-use invitation code, and the ability to disconnect.
 - Email verification before sign-in, time-limited password recovery via email, and revocation of previous sessions after a password change.
 - Connected days, a team goal that is won when both partners reach their own weekly goal, a weekly review, and an optional reunion date.

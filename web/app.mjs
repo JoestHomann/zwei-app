@@ -8,7 +8,8 @@ import {
   deviceActorKey,
 } from "./session.mjs";
 import { createPushDevice } from "./push.mjs";
-import { createRecorder } from "./recorder.mjs";
+import { maxGpxSize, readGpx } from "./gpx.mjs";
+import { createRecorder, randomId } from "./recorder.mjs";
 import { createScanner } from "./scanner.mjs";
 import { drawMap } from "./map.mjs";
 import { decodeRoute } from "./track.mjs";
@@ -138,19 +139,37 @@ const scanner = createScanner({
   app: document.querySelector("#app"),
 });
 // Returns a message when the recording could not be saved yet.
-async function saveRecording({ startedAt, ...entry }) {
+async function saveRecording({ startedAt, imported, ...entry }) {
   const waiting =
     "No connection to ZWEI. Your recording is kept on this device. Try saving again when you are online.";
   if (recovery && storedActor()) await refresh({ quiet: true });
   if (!data || busy || locked || recovery) return waiting;
   let saved = false;
   await mutate("/workouts", {
-    body: { ...entry, date: localDay(new Date(startedAt)) },
+    body: {
+      ...entry,
+      date: localDay(new Date(startedAt)),
+      // Lets the server recognize an activity that was already imported.
+      ...(imported ? { startedAt: new Date(startedAt).toISOString() } : {}),
+    },
     success: "Activity saved!",
     onSuccess: () => (saved = true),
   });
   if (saved) return "";
   return data && !recovery && !locked ? noticeMessage.textContent : waiting;
+}
+async function reviewGpx(file) {
+  const binding = data;
+  try {
+    if (file.size > maxGpxSize) throw new Error("This file is too large.");
+    const text = await file.text();
+    if (data !== binding || busy || locked) return;
+    const imported = readGpx(text, { id: randomId(), actorId: data.me.id });
+    notice("");
+    recorder.review(imported, data.pair?.partner.name);
+  } catch (err) {
+    if (data === binding && !locked) notice(err.message, true);
+  }
 }
 let nutrition = newNutritionState();
 function resetMeal() {
@@ -1955,6 +1974,13 @@ main.addEventListener("change", (event) => {
   if (event.target.matches("[data-meal-photo]")) {
     const [file] = event.target.files;
     if (file && !busy && data) estimateFromPhoto(file);
+    return;
+  }
+  if (event.target.matches("[data-gpx-file]")) {
+    const [file] = event.target.files;
+    // Choosing the same file again must be noticed.
+    if (file && !busy && data)
+      reviewGpx(file).finally(() => (event.target.value = ""));
     return;
   }
   if (event.target.matches("[data-workout-photo]")) {
