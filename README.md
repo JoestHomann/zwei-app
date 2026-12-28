@@ -90,7 +90,7 @@ docs/         Architecture, API contract, operations, product reference, QA resu
 
 ## License
 
-[MIT](LICENSE). The barcode reader in `web/vendor` is part of ZXing under the [Apache License 2.0](web/vendor/barcode.LICENSE).
+[MIT](LICENSE). The barcode reader in `web/vendor` is part of ZXing under the [Apache License 2.0](web/vendor/barcode.LICENSE). The photos in `web/recipe-photos` are by the people named in `web/recipe-photos.mjs` and keep their license, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/).
 
 ## Status and limitations
 

@@ -28,6 +28,7 @@ import {
   recipeKinds,
   suits,
 } from "./recipes.mjs";
+import { photoLicense, recipePhotos } from "./recipe-photos.mjs";
 import {
   suggestionReason,
   tasteProfile,
@@ -267,17 +268,28 @@ const rounded = (values) =>
   Object.fromEntries(
     Object.entries(values).map(([key, value]) => [key, Math.round(value)]),
   );
+// The small photo has no description, because the title follows right after it.
+const recipeThumb = ({ id }) =>
+  Object.hasOwn(recipePhotos, id)
+    ? `<img class="recipe-thumb" src="/recipe-photos/${e(id)}-small.webp" alt="" width="64" height="64" loading="lazy" decoding="async">`
+    : "";
+const recipePhoto = ({ id, title }) => {
+  if (!Object.hasOwn(recipePhotos, id)) return "";
+  const photo = recipePhotos[id];
+  return `<figure class="recipe-photo"><img src="/recipe-photos/${e(id)}.webp" alt="${e(title)}, a similar dish" width="800" height="600" loading="lazy" decoding="async"><figcaption>Similar dish. Photo: ${link(photo.source, e(photo.title))} by ${e(photo.by)}, ${link(photoLicense.url, photoLicense.name)}, cropped</figcaption></figure>`;
+};
 function recipeRow(
   recipe,
   { reason = "", missing = [], liked, list = "idea" },
 ) {
   const nutrition = mealNutrition(recipe.items);
   return entryRow({
+    lead: recipeThumb(recipe),
     title: e(recipe.title),
     meta: [`${recipe.minutes} min`, e(reason)].filter(Boolean).join(" · "),
     value: `<span class="metric">${kcal(Math.round(nutrition.energy))} <small>kcal</small></span>`,
     attributes: `data-entry="${list}:${e(recipe.id)}"`,
-    body: `<p>${e(recipe.about)}</p>${macroFigures(rounded(nutrition))}<p class="small">${Math.round(recipe.fiber)} g fiber · ${kcal(recipe.produce)} g vegetables and fruit</p>${missing.length ? `<p class="small">Not in your meals or choices yet: ${e(missing.join(", "))}</p>` : ""}<ul class="recipe-items">${recipe.items.map((item) => `<li><span>${e(item.name)}</span><span>${kcal(item.grams)} g</span></li>`).join("")}</ul>${recipe.extras ? `<p class="small">Also: ${e(recipe.extras)}</p>` : ""}<ol class="recipe-steps">${recipe.steps.map((step) => `<li>${e(step)}</li>`).join("")}</ol>${button("I ate this", "nutrition-cooked", "primary full", recipe.id)}<div class="actions"><button type="button" class="${liked ? "selected" : "secondary"}" data-action="nutrition-like" data-id="${e(recipe.id)}" aria-pressed="${Boolean(liked)}">${liked ? "✓ I like this" : "I like this"}</button>${button("Not for me", "nutrition-hide", "secondary", recipe.id)}</div>`,
+    body: `${recipePhoto(recipe)}<p>${e(recipe.about)}</p>${macroFigures(rounded(nutrition))}<p class="small">${Math.round(recipe.fiber)} g fiber · ${kcal(recipe.produce)} g vegetables and fruit</p>${missing.length ? `<p class="small">Not in your meals or choices yet: ${e(missing.join(", "))}</p>` : ""}<ul class="recipe-items">${recipe.items.map((item) => `<li><span>${e(item.name)}</span><span>${kcal(item.grams)} g</span></li>`).join("")}</ul>${recipe.extras ? `<p class="small">Also: ${e(recipe.extras)}</p>` : ""}<ol class="recipe-steps">${recipe.steps.map((step) => `<li>${e(step)}</li>`).join("")}</ol>${button("I ate this", "nutrition-cooked", "primary full", recipe.id)}<div class="actions"><button type="button" class="${liked ? "selected" : "secondary"}" data-action="nutrition-like" data-id="${e(recipe.id)}" aria-pressed="${Boolean(liked)}">${liked ? "✓ I like this" : "I like this"}</button>${button("Not for me", "nutrition-hide", "secondary", recipe.id)}</div>`,
   });
 }
 function recipesTab(state, foods, { posts, tastes, preferences }) {

@@ -631,6 +631,20 @@ test("recipes follow a person's own meals and stay private", async (t) => {
   const idea = first.locator('[data-entry^="idea:"]').first();
   const title = await idea.locator("strong").first().innerText();
   await idea.locator("summary").click();
+  await idea.locator(".recipe-photo").scrollIntoViewIfNeeded();
+  await idea.getByText("Similar dish. Photo:").waitFor();
+  // Both photos have to arrive, the small one of the list and the large one.
+  for (const [photo, width] of [
+    [".recipe-thumb", 160],
+    [".recipe-photo img", 800],
+  ])
+    assert.equal(
+      await idea.locator(photo).evaluate(async (image) => {
+        await image.decode();
+        return image.naturalWidth;
+      }),
+      width,
+    );
   await idea.getByRole("button", { name: "I like this" }).click();
   await notice(first, "You will see more like this.");
   // The recipe stays where it is, open, and is listed as liked.

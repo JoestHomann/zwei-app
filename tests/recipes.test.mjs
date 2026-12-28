@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
@@ -13,6 +13,7 @@ import {
   repeatedMeal,
 } from "../web/nutrition.mjs";
 import { fiberPer100 } from "../web/ingredients.mjs";
+import { photoLicense, recipePhotos } from "../web/recipe-photos.mjs";
 import {
   defaultPreferences,
   foodGroups,
@@ -44,6 +45,30 @@ const person = (changes = {}) => ({
 const suggest = (changes) => suggestRecipes(person(changes), today);
 const share = (list, food) =>
   list.slice(0, 6).filter((recipe) => recipe.foods.includes(food)).length;
+
+test("every recipe has a small and a large photo with its credits", () => {
+  const folder = new URL("../web/recipe-photos/", import.meta.url);
+  const ids = recipes.map(({ id }) => id).sort();
+  assert.deepEqual(Object.keys(recipePhotos).sort(), ids);
+  assert.deepEqual(
+    readdirSync(folder).sort(),
+    ids.flatMap((id) => [`${id}.webp`, `${id}-small.webp`]).sort(),
+  );
+  for (const id of ids) {
+    const { title, by, source } = recipePhotos[id];
+    assert.ok(title && by, id);
+    assert.ok(source.startsWith("https://www.flickr.com/photos/"), id);
+    for (const [name, limit] of [
+      [`${id}.webp`, 100_000],
+      [`${id}-small.webp`, 12_000],
+    ]) {
+      const file = readFileSync(new URL(name, folder));
+      assert.equal(file.toString("latin1", 8, 12), "WEBP", name);
+      assert.ok(file.length < limit, `${name} is too large for mobile data`);
+    }
+  }
+  assert.match(photoLicense.url, /^https:\/\/creativecommons\.org\//);
+});
 
 test("every recipe is complete and every ingredient is known for diets", () => {
   assert.equal(recipeById.size, recipes.length);

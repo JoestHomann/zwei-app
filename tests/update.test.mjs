@@ -54,6 +54,10 @@ test("the app shell, service worker and server report the same version", async (
   const before = await seen();
   await writeFile(join(dir, "style.css"), "body{}");
   assert.notEqual(await seen(), before);
+  const photo = await get("/recipe-photos/banana-pancakes.webp");
+  assert.equal(photo.headers.get("content-type"), "image/webp");
+  assert.match(photo.headers.get("cache-control"), /max-age=604800/);
+  assert.match((await get("/sw.js")).headers.get("cache-control"), /no-cache/);
 });
 
 test("every app module is stored for offline use", async () => {
