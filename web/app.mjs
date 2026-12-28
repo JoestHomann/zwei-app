@@ -872,8 +872,8 @@ async function load({
     resetMeal();
   }
   if (
-    !next.workouts.some(
-      (w) => w.id === historyOptions.editingId && w.ownerId === next.me.id,
+    !own(next, [...next.workouts, ...next.encouragements]).some(
+      (x) => x.id === historyOptions.editingId,
     )
   )
     historyOptions.editingId = null;
@@ -1286,6 +1286,12 @@ main.addEventListener("submit", async (event) => {
         onSuccess: () => (historyOptions.editingId = null),
       });
     }
+    case "message-edit":
+      return mutate("/encouragements/" + encodeURIComponent(v.id), {
+        body: { text: v.text.trim() },
+        success: "Message updated.",
+        onSuccess: () => (historyOptions.editingId = null),
+      });
     case "setup-goal": {
       const minutes = v.minutes ? Number(v.minutes) : null;
       const current = data.me.personalGoalMinutes ?? null;
@@ -1540,8 +1546,17 @@ main.addEventListener("click", async (event) => {
       )
         return;
       const editing = action === "nutrition-edit";
-      Object.assign(nutrition, mealFrom(post, { editing }), { estimate: null });
+      Object.assign(nutrition, mealFrom(post, { editing }), {
+        estimate: null,
+        tab: "meal",
+      });
       notice("");
+      // From Today, the meal opens where it was made.
+      if (safeTab(location.hash) !== "nutrition") {
+        focusForm = "nutrition-post";
+        location.hash = "#nutrition";
+        return;
+      }
       render();
       main
         .querySelector('[data-form="nutrition-post"]')
@@ -1852,6 +1867,15 @@ main.addEventListener("click", async (event) => {
     post?.focus({ preventScroll: true });
     return;
   }
+  if (action === "delete-checkin") {
+    if (confirm("Delete this mood for both of you?"))
+      return mutate("/checkins/" + encodeURIComponent(id), {
+        method: "DELETE",
+        body: undefined,
+        success: "Mood deleted.",
+      });
+    return;
+  }
   if (action === "delete-message") {
     if (confirm("Delete this message for both of you?"))
       return mutate("/encouragements/" + encodeURIComponent(id), {
@@ -1861,20 +1885,35 @@ main.addEventListener("click", async (event) => {
       });
     return;
   }
-  if (action === "edit-workout") {
-    if (!data.workouts.some((w) => w.id === id && w.ownerId === data.me.id))
+  if (action === "edit-workout" || action === "edit-message") {
+    if (
+      !own(data, [...data.workouts, ...data.encouragements]).some(
+        (x) => x.id === id,
+      )
+    )
       return;
     notice("");
     historyOptions.editingId = id;
-    renderWorkoutHistory()
-      ?.querySelector('form[data-form="workout-edit"] select')
+    if (!renderWorkoutHistory()) render();
+    main
+      .querySelector(
+        'form[data-form="workout-edit"] select, form[data-form="message-edit"] textarea',
+      )
       ?.focus();
     return;
   }
-  if (action === "cancel-workout-edit") {
-    const editingId = historyOptions.editingId;
+  if (action === "cancel-post-edit") {
+    const { editingId } = historyOptions;
+    const post = target.closest("[data-post]")?.dataset.post;
     historyOptions.editingId = null;
     notice("");
+    if (post) {
+      render();
+      main
+        .querySelector(`[data-post="${CSS.escape(post)}"] .post-menu > summary`)
+        ?.focus();
+      return;
+    }
     const section = renderWorkoutHistory();
     Array.from(section?.querySelectorAll('[data-action="edit-workout"]') ?? [])
       .find((el) => el.dataset.id === editingId)
@@ -1920,6 +1959,10 @@ main.addEventListener("click", async (event) => {
   if (action === "share-workout" || action === "unshare-workout")
     return mutate("/workouts/" + encodeURIComponent(id), {
       body: { shared: action === "share-workout" },
+      success:
+        action === "share-workout"
+          ? `Shared with ${data.pair.partner.name}.`
+          : "Only you can see this activity now.",
     });
   if (action === "share-invite" || action === "copy-invite") {
     if (!invite) return;
@@ -2138,6 +2181,20 @@ main.addEventListener("input", (event) => {
 main.addEventListener("click", (event) => {
   if (event.target.id === "share") event.target.close();
 });
+// An open post menu closes with a choice, a tap elsewhere or Escape. Adding a photo
+// keeps it open, because its file field is still needed.
+const openMenu = () => main.querySelector(".post-menu[open]");
+document.addEventListener("click", ({ target }) => {
+  const menu = openMenu();
+  if (menu && (!menu.contains(target) || target.closest("[data-action]")))
+    menu.open = false;
+});
+document.addEventListener("keydown", (event) => {
+  const menu = openMenu();
+  if (event.key !== "Escape" || !menu) return;
+  menu.open = false;
+  menu.querySelector("summary").focus();
+});
 // Close events do not bubble either.
 main.addEventListener(
   "close",
@@ -2153,6 +2210,10 @@ main.addEventListener(
   "toggle",
   (event) => {
     const { route: id, entry } = event.target.dataset ?? {};
+    if (event.target.matches(".post-menu[open]"))
+      event.target
+        .querySelector(".post-menu-items")
+        .scrollIntoView({ block: "nearest" });
     if (entry && event.target.open) historyOptions.openEntries.add(entry);
     else if (entry && event.target.isConnected)
       historyOptions.openEntries.delete(entry);
@@ -2208,7 +2269,7 @@ window.addEventListener("hashchange", () => {
   historyOptions.editingId = null;
   historyOptions.share.open = false;
   pendingDrafts = pendingDrafts.filter(
-    (draft) => !draft.key.startsWith("workout-edit"),
+    (draft) => !/^(workout|message)-edit/.test(draft.key),
   );
   render();
   main.focus({ preventScroll: true });
@@ -2246,6 +2307,8 @@ function hasFormDraft() {
   return Boolean(
     historyOptions.editingId ||
       historyOptions.share.open ||
+      // A photo chosen from an open menu must not lose its field.
+      main.querySelector(".post-menu[open]") ||
       main.querySelector("input:focus,select:focus,textarea:focus") ||
       Array.from(main.querySelectorAll("input,textarea,select")).some(isDirty),
   );

@@ -266,7 +266,7 @@ export function openStore(
         pairId,
       ),
       encouragements: query(
-        "SELECT id,user_id AS ownerId,text,date,photo_id AS photoId FROM encouragements LEFT JOIN message_photos ON message_id=id WHERE pair_id=? ORDER BY date DESC LIMIT 100",
+        "SELECT id,user_id AS ownerId,text,date,edited_at AS editedAt,photo_id AS photoId FROM encouragements LEFT JOIN message_photos ON message_id=id WHERE pair_id=? ORDER BY date DESC LIMIT 100",
         pairId,
       ),
       reactions: pairId ? reactions.list(pairId) : [],
@@ -708,6 +708,14 @@ export function openStore(
           now(),
         );
         tell("messages", "today", "shared a check-in.");
+      } else if (path.startsWith("/api/checkins/") && verb === "DELETE") {
+        const checkinId = path.split("/").at(-1);
+        if (
+          !run("DELETE FROM checkins WHERE id=? AND user_id=?", checkinId, uid)
+            .changes
+        )
+          fail(404, "Mood not found");
+        reactions.forget("checkin", checkinId);
       } else if (path === "/api/encouragements" && verb === "POST") {
         const timestamp = Date.now();
         const photo = parsePhoto(b.photo);
@@ -752,6 +760,23 @@ export function openStore(
               [highFiveText]: "sent you a High Five 🙌",
               [nudgeText]: "is thinking of you 👋",
             }[row.text] ?? "sent you a message.",
+          );
+      } else if (path.startsWith("/api/encouragements/") && verb === "POST") {
+        const messageId = path.split("/").at(-1);
+        const current = one(
+          "SELECT text,photo_id AS photoId FROM encouragements LEFT JOIN message_photos ON message_id=id WHERE id=? AND user_id=?",
+          messageId,
+          uid,
+        );
+        if (!current) fail(404, "Message not found");
+        const edited = current.photoId && !b.text ? "" : text(b.text, 280);
+        // The partner may have answered the first version, so a change is marked.
+        if (edited !== current.text)
+          run(
+            "UPDATE encouragements SET text=?,edited_at=? WHERE id=?",
+            edited,
+            now(),
+            messageId,
           );
       } else if (path.startsWith("/api/encouragements/") && verb === "DELETE") {
         const messageId = path.split("/").at(-1);
