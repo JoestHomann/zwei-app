@@ -10,7 +10,14 @@ import {
   moodLabels,
   weekStart,
 } from "./domain.mjs";
-import { formatKm } from "./track.mjs";
+import {
+  albumOf,
+  bothFigures,
+  entryFigures,
+  isAsked,
+  isJoined,
+  otherEntry,
+} from "./together.mjs";
 
 const initial = (name) => e(Array.from(name.trim())[0]?.toUpperCase() ?? "?");
 // The initial stays visible until the picture has loaded, and when there is none.
@@ -43,6 +50,23 @@ export const photoFrame = (id, title) =>
   id
     ? `<div class="post-photo"><img data-photo="${e(id)}" alt="Photo of ${e(title)}"></div>`
     : "";
+// Several photos stand side by side. The next one is partly visible, so it is clear that
+// the row can be moved.
+export function album(photos, title, key) {
+  if (photos.length < 2)
+    return photos.length
+      ? photoFrame(
+          photos[0].id,
+          photos[0].by ? `${title}, by ${photos[0].by}` : title,
+        )
+      : "";
+  return `<div class="album" role="group" tabindex="0" data-album="${e(key)}" aria-label="${photos.length} photos of ${e(title)}">${photos
+    .map(
+      ({ id, by }, i) =>
+        `<figure><div class="post-photo"><img data-photo="${e(id)}" alt="Photo ${i + 1} of ${photos.length} of ${e(title)}"></div><figcaption class="small">${i + 1} of ${photos.length}${by ? ` · ${e(by)}` : ""}</figcaption></figure>`,
+    )
+    .join("")}</div>`;
+}
 export const mealDetails = (post) =>
   photoFrame(post.photoId, post.title) +
   macroFigures(post) +
@@ -61,9 +85,9 @@ const mealContent = (post) =>
   mealDetails({ ...post, photoId: null });
 const content = {
   meal: mealContent,
-  workout: (w) =>
-    photoFrame(w.photoId, w.kind) +
-    `<strong class="list-title">${e(w.kind)}</strong><div class="post-figures"><span class="big">${e(w.minutes)} <small>min</small></span>${w.meters ? `<span class="big">${formatKm(w.meters)} <small>km</small></span>` : ""}</div>${w.note ? `<p class="post-text">${e(w.note)}</p>` : ""}`,
+  workout: (w, d) =>
+    album(albumOf(d, w), w.kind, w.id) +
+    `<strong class="list-title">${e(w.kind)}</strong>${isJoined(w) && otherEntry(d, w) ? bothFigures(d, w) : entryFigures(w)}${w.note ? `<p class="post-text">${e(w.note)}</p>` : ""}${isAsked(w) && w.ownerId === d.me.id ? `<p class="note">Waiting for ${e(d.pair.partner.name)} to confirm that you did this together.</p>` : ""}`,
   goal: () =>
     `<p class="post-goal"><span class="goal-check" aria-hidden="true">✓</span>Weekly activity goal reached</p>`,
   message: (x) =>
@@ -72,6 +96,8 @@ const content = {
   team: () =>
     `<p class="post-goal"><span class="goal-check" aria-hidden="true">✓</span>You both reached your weekly goal</p>`,
 };
+
+content.together = content.workout;
 
 const dayIn = (timeZone, at) => {
   try {
@@ -125,6 +151,15 @@ export function feedItems(d, now = new Date()) {
         at,
       };
     });
+  // Two confirmed entries are one post. It stays where the first of them was.
+  const workoutPosts = () =>
+    posts(d.workouts, "workout", "createdAt").flatMap((post) => {
+      const other = d.pair && otherEntry(d, post.entry);
+      if (!other) return [post];
+      if (post.entry.ownerId !== d.me.id) return [];
+      const at = [post.at, other.createdAt ?? ""].sort()[0];
+      return [{ ...post, type: "together", id: post.entry.togetherId, at }];
+    });
   const spoken = (items = [], type, at) =>
     d.pair
       ? items.map((entry) => ({
@@ -140,7 +175,7 @@ export function feedItems(d, now = new Date()) {
     ...spoken(d.pair ? teamWeeks(d) : [], "team", (x) => x.reachedAt),
     ...posts(d.goalResults, "goal", "reachedAt"),
     ...posts(d.mealPosts, "meal", "createdAt"),
-    ...posts(d.workouts, "workout", "createdAt"),
+    ...workoutPosts(),
     ...spoken(d.checkins, "checkin", (x) => x.createdAt),
     ...spoken(d.encouragements, "message", (x) => x.date),
   ].sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at));
@@ -171,16 +206,23 @@ export const postMenu = (items, label) =>
 // The actions of an own activity, in Today and on its own page.
 export function workoutActions(d, w) {
   const item = menuItem(w.id);
+  const joined = d.pair && isJoined(w);
   return [
     item("Edit", "edit-workout"),
-    w.photoId
-      ? item("Remove photo", "remove-workout-photo")
-      : `<label class="file-button">Add photo<input type="file" accept="image/*" data-workout-photo="${e(w.id)}"></label>`,
+    `<label class="file-button">Add photos<input type="file" accept="image/*" multiple data-workout-photo="${e(w.id)}"></label>`,
+    w.photoId && item("Remove photos", "edit-workout-photos"),
     d.pair &&
+      (joined
+        ? item("Not done together", "together-end")
+        : isAsked(w)
+          ? item(`Stop asking ${d.pair.partner.name}`, "together-end")
+          : item(`Done together with ${d.pair.partner.name}`, "together-ask")),
+    d.pair &&
+      !joined &&
       (w.shared
         ? item("Make private", "unshare-workout")
         : item(`Share with ${d.pair.partner.name}`, "share-workout")),
-    item("Delete", "delete-workout", "menu-danger"),
+    item(joined ? "Delete for me" : "Delete", "delete-workout", "menu-danger"),
   ];
 }
 // What the owner can do with a post. Reached goals follow from activities, and the
@@ -190,6 +232,7 @@ function options(d, { type, id, entry }) {
   const item = menuItem(id);
   const items = {
     workout: () => workoutActions(d, entry),
+    together: () => workoutActions(d, entry),
     meal: () => [
       item("Edit", "nutrition-edit"),
       d.pair && item("Make private", "nutrition-private"),
@@ -213,7 +256,8 @@ const messageEditor = ({ id, text, photoId }) =>
 function answers(d, { type, id, entry }, lead = "") {
   if (!d.pair || type === "team") return "";
   const partner = d.pair.partner;
-  const mine = entry.ownerId === d.me.id;
+  // Both can cheer for what they did together.
+  const mine = type !== "together" && entry.ownerId === d.me.id;
   const all = (d.reactions ?? []).filter(
     (x) => x.postType === type && x.postId === id,
   );
@@ -251,14 +295,13 @@ const posts = (d, items, { editingId, workoutForm }) =>
       if (isSlim(item))
         return `<li><article class="post post-slim" data-post="${key}" tabindex="-1">${avatar(person, mine ? "" : "partner")}<div>${editing ? messageEditor(entry) : `<p><strong>${mine ? "You" : e(name)}</strong> ${e(type === "checkin" ? (moodLabels[entry.mood] ?? entry.mood) : entry.text)}</p>`}${answers(d, item, `<span class="small">${time}</span>`)}</div>${menu}</article></li>`;
       const body = !editing
-        ? content[type](entry)
-        : type === "workout"
+        ? content[type](entry, d)
+        : ["workout", "together"].includes(type)
           ? `<div class="post-editor">${workoutForm(d, entry)}</div>`
-          : content[type]({ ...entry, text: "" }) + messageEditor(entry);
-      const head =
-        type === "team"
-          ? `${avatar(d.me)}${avatar(partner, "partner")}<div><strong>You and ${e(partner.name)}</strong>`
-          : `${avatar(person, mine ? "" : "partner")}<div><strong>${mine ? "You" : e(name)}</strong>`;
+          : content[type]({ ...entry, text: "" }, d) + messageEditor(entry);
+      const head = ["team", "together"].includes(type)
+        ? `${avatar(d.me)}${avatar(partner, "partner")}<div><strong>You and ${e(partner.name)}</strong>`
+        : `${avatar(person, mine ? "" : "partner")}<div><strong>${mine ? "You" : e(name)}</strong>`;
       return `<li><article class="post" data-post="${key}" tabindex="-1"><div class="post-head">${head}<div class="small">${time}</div></div>${menu}</div>${body}${answers(d, item)}</article></li>`;
     })
     .join("")}</ul>`;

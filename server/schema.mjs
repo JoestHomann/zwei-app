@@ -83,6 +83,7 @@ CREATE INDEX IF NOT EXISTS meals_pair ON meals(pair_id,date);
   addColumn(db, "meals", "starts_at", "TEXT");
   addColumn(db, "checkins", "created_at", "TEXT");
   addColumn(db, "workouts", "note", "TEXT");
+  addColumn(db, "workouts", "started_at", "TEXT");
   addColumn(db, "encouragements", "edited_at", "TEXT");
   // Unknown for older entries. Orders the shared feed within a day.
   if (

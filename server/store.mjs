@@ -13,6 +13,7 @@ import {
   planDay,
   timeZone,
   submissionId,
+  pastInstant,
 } from "./validation.mjs";
 import { sha, hashPassword, matching, now, id } from "./primitives.mjs";
 import { accounts } from "./accounts.mjs";
@@ -28,6 +29,7 @@ import { mealPostStore, migrateMealPosts } from "./meal-posts.mjs";
 import { migrateRecipes, recipeStore } from "./recipes.mjs";
 import { caloriePlanStore, migrateCaloriePlans } from "./calorie-plans.mjs";
 import { cheatDayStore, migrateCheatDays } from "./cheat-days.mjs";
+import { migrateTogether, togetherPath, togetherStore } from "./together.mjs";
 import {
   migratePhotos,
   parsePhoto,
@@ -60,6 +62,7 @@ export function openStore(
   migrateRecipes(db);
   migrateCheatDays(db);
   migrateCaloriePlans(db);
+  migrateTogether(db);
   const habitStore = habits({ query, one, run });
   const goals = goalStore({
     query,
@@ -117,9 +120,10 @@ export function openStore(
     return rowId;
   };
   const foods = foodStore({ query, one, run, createOnce });
-  const photos = photoStore({ one, run, limit: photoStorage });
+  const photos = photoStore({ query, one, run, limit: photoStorage });
   const mealPosts = mealPostStore({ query, one, run, createOnce, photos });
   const reactions = reactionStore({ query, one, run, createOnce });
+  const together = togetherStore({ query, one, run, createOnce });
   const dates = dateStore({ query, one, run, createOnce });
   const push = pushStore({ query, one, run });
   const imports = importStore({ one, run });
@@ -160,11 +164,13 @@ export function openStore(
   // An invite's plaintext is returned at creation only; no recoverable secret is stored.
   const workoutRows = (uid, pairId) => {
     const fields =
-      "id,user_id AS ownerId,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,created_at AS createdAt,photo_id AS photoId,note";
+      "id,user_id AS ownerId,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,created_at AS createdAt,note";
     const imported =
       "id IN (SELECT workout_id FROM workout_imports) AS imported";
     const source =
-      "workouts LEFT JOIN workout_tracks ON workout_tracks.workout_id=id LEFT JOIN workout_photos ON workout_photos.workout_id=id";
+      "workouts LEFT JOIN workout_tracks ON workout_tracks.workout_id=id";
+    const photoIds = photos.ofWorkouts(uid, pairId);
+    const links = together.states(pairId);
     const ownRows = goals.withEnergy(
       uid,
       query(
@@ -181,7 +187,14 @@ export function openStore(
       : [];
     return [...ownRows, ...partnerRows]
       .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id))
-      .map((w) => ({ ...w, shared: Boolean(w.shared) }));
+      .map((w) => ({
+        ...w,
+        shared: Boolean(w.shared),
+        photoIds: photoIds.get(w.id) ?? [],
+        photoId: photoIds.get(w.id)?.[0] ?? null,
+        togetherId: links.get(w.id)?.id ?? null,
+        together: links.get(w.id)?.state ?? null,
+      }));
   };
   // Aggregate every recorded minute in the relevant 8-week period, independent of bounded history lists.
   const activityTotals = (uid, pairId) =>
@@ -236,6 +249,7 @@ export function openStore(
       pair,
       workouts: workoutRows(uid, pairId),
       activityTotals: activityTotals(uid, pairId),
+      togetherMatches: together.matches(uid, pairId),
       weights: weightRows(uid),
       foods: foods.list(uid),
       mealPosts: mealPosts.list(uid, pairId),
@@ -377,6 +391,13 @@ export function openStore(
       };
       const tellGoal = (reached) => {
         if (reached) tell("posts", "today", "reached the weekly goal.");
+      };
+      const askTogether = (workoutId) => {
+        const state = together.ask(uid, requirePair(pairId), workoutId);
+        if (state === "asked")
+          tell("posts", "today", "asks if you did an activity together.");
+        if (state === "joined")
+          tell("posts", "today", "confirmed your activity together.");
       };
       if (path === "/api/push/preferences" && verb === "POST") {
         push.setPreferences(uid, b);
@@ -539,6 +560,11 @@ export function openStore(
         });
       } else if (path === "/api/workouts" && verb === "POST") {
         validate(typeof b.shared === "boolean");
+        validate(
+          b.together === undefined ||
+            b.together === false ||
+            (b.together === true && b.shared),
+        );
         const track = parseTrack(b.track);
         const kcal = energy(b.kcal);
         const workoutId = createOnce(
@@ -552,7 +578,11 @@ export function openStore(
             date: activityDay(b.date),
             note: note(b.note),
           },
-          { created_at: now() },
+          {
+            created_at: now(),
+            started_at:
+              b.recordedAt === undefined ? null : pastInstant(b.recordedAt),
+          },
         );
         if (workoutId && b.startedAt !== undefined)
           imports.remember(uid, b.startedAt, workoutId);
@@ -574,13 +604,47 @@ export function openStore(
         if (workoutId && b.shared)
           tell("posts", "today", "shared an activity.");
         tellGoal(goals.sync(uid, b.date));
-      } else if (workoutPhotoPath.test(path) && verb === "POST") {
-        validate(Object.hasOwn(b, "photo"));
-        photos.setForWorkout(
+        if (workoutId && b.together) askTogether(workoutId);
+      } else if (workoutPhotoPath.test(path)) {
+        const [, workoutId, photoId] = workoutPhotoPath.exec(path);
+        if (verb === "DELETE" && photoId)
+          photos.removeFromWorkout(uid, workoutId, photoId);
+        else if (verb === "POST" && !photoId) {
+          const photo = parsePhoto(b.photo);
+          validate(photo, "This photo cannot be used.");
+          if (
+            photos.addToWorkout(uid, workoutId, photo) &&
+            together.other(workoutId)
+          )
+            tell("posts", "today", "added a photo to your activity together.");
+        } else fail(404, "Action not found");
+      } else if (togetherPath.test(path) && verb === "POST") {
+        // About an own activity: asks the partner, or separates the two entries again.
+        const workoutId = togetherPath.exec(path)[1];
+        validate(typeof b.together === "boolean");
+        if (b.together) askTogether(workoutId);
+        else {
+          if (
+            !one(
+              "SELECT id FROM workouts WHERE id=? AND user_id=?",
+              workoutId,
+              uid,
+            )
+          )
+            fail(404, "Entry not found");
+          together.end(workoutId, { dismiss: true });
+        }
+      } else if (path.startsWith("/api/together/") && verb === "POST") {
+        // About an activity of the partner: confirms it, or says no.
+        const days = together.answer(
           uid,
-          workoutPhotoPath.exec(path)[1],
-          parsePhoto(b.photo),
+          requirePair(pairId),
+          path.split("/").at(-1),
+          b,
         );
+        const reached = (days ?? []).map((date) => goals.sync(uid, date));
+        tellGoal(reached.some(Boolean));
+        if (days) tell("posts", "today", "confirmed your activity together.");
       } else if (path.startsWith("/api/workouts/") && verb === "POST") {
         const workoutId = path.split("/").at(-1);
         const current = one(
@@ -597,8 +661,10 @@ export function openStore(
             workoutId,
             uid,
           );
-          if (!b.shared) reactions.forget("workout", workoutId);
-          else if (!current.shared)
+          if (!b.shared) {
+            together.end(workoutId);
+            reactions.forget("workout", workoutId);
+          } else if (!current.shared)
             tell("posts", "today", "shared an activity.");
         } else {
           validate(
@@ -614,18 +680,23 @@ export function openStore(
             current.date !== b.expected.date ||
             Boolean(current.shared) !== b.expected.shared ||
             (Object.hasOwn(b.expected, "kcal") &&
-              current.kcal !== b.expected.kcal)
+              current.kcal !== b.expected.kcal) ||
+            (Object.hasOwn(b.expected, "note") &&
+              current.note !== b.expected.note)
           )
             fail(
               409,
               "This activity was changed elsewhere. Check the latest details and try again.",
             );
-          run(
-            "UPDATE workouts SET kind=?,minutes=?,date=?,note=? WHERE id=? AND user_id=?",
+          const common = [
             text(b.kind, 80),
-            number(b.minutes, 1, 1440),
             activityDay(b.date),
             Object.hasOwn(b, "note") ? note(b.note) : current.note,
+          ];
+          run(
+            "UPDATE workouts SET kind=?,date=?,note=?,minutes=? WHERE id=? AND user_id=?",
+            ...common,
+            number(b.minutes, 1, 1440),
             workoutId,
             uid,
           );
@@ -633,12 +704,25 @@ export function openStore(
             goals.setEnergy(workoutId, energy(b.kcal));
           if (Object.hasOwn(b, "meters") && !current.hasRoute)
             setDistance(workoutId, b.minutes, b.meters);
+          // What both did together stays the same in both entries.
+          const partner = together.other(workoutId);
+          if (partner) {
+            run(
+              "UPDATE workouts SET kind=?,date=?,note=? WHERE id=?",
+              ...common,
+              partner.id,
+            );
+            goals.sync(partner.ownerId, current.date);
+            goals.sync(partner.ownerId, b.date);
+          }
           goals.sync(uid, current.date);
           tellGoal(goals.sync(uid, b.date));
         }
       } else if (path.startsWith("/api/workouts/") && verb === "DELETE") {
         const workoutId = path.split("/").at(-1);
-        photos.setForWorkout(uid, workoutId, null);
+        photos.removeFromWorkout(uid, workoutId);
+        // The partner keeps the own entry with its photos.
+        together.end(workoutId, { removed: true });
         const removed = one(
           "DELETE FROM workouts WHERE id=? AND user_id=? RETURNING date",
           workoutId,
@@ -910,6 +994,8 @@ export function openStore(
     return { route: JSON.parse(row.route) };
   }
   function exportOwn(uid) {
+    const photoIds = photos.ofWorkouts(uid, null);
+    const links = together.states(getPair(uid));
     return {
       me: user(uid),
       ...habitStore.ownExport(uid),
@@ -923,11 +1009,13 @@ export function openStore(
       foodPreferences: recipes.preferences(uid),
       workoutImport: imports.status(uid),
       workouts: query(
-        "SELECT id,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,route,kcal,photo_id AS photoId,note FROM workouts LEFT JOIN workout_tracks ON workout_tracks.workout_id=id LEFT JOIN workout_photos ON workout_photos.workout_id=id LEFT JOIN workout_energy ON workout_energy.workout_id=id WHERE user_id=?",
+        "SELECT id,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,route,kcal,note FROM workouts LEFT JOIN workout_tracks ON workout_tracks.workout_id=id LEFT JOIN workout_energy ON workout_energy.workout_id=id WHERE user_id=?",
         uid,
       ).map(({ seconds, meters, route, ...w }) => ({
         ...w,
         shared: Boolean(w.shared),
+        together: links.get(w.id)?.state === "joined",
+        photoIds: photoIds.get(w.id) ?? [],
         ...(seconds === null
           ? {}
           : { seconds, meters, route: JSON.parse(route ?? "[]") }),

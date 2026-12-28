@@ -116,7 +116,8 @@ test("an activity photo follows its activity", (t) => {
   const { a, b, c } = setup(t);
   a.send("/workouts", { kind: "Run", minutes: 30, date: day, shared: false });
   const { id } = a.view().workouts[0];
-  const path = `/workouts/${id}/photo`;
+  const path = `/workouts/${id}/photos`;
+  const remove = (who, photoId) => who.send(`${path}/${photoId}`, {}, "DELETE");
   const photoId = () => a.view().workouts[0].photoId;
   assert.equal(photoId(), null);
   a.send(path, { photo });
@@ -127,14 +128,14 @@ test("an activity photo follows its activity", (t) => {
   assert.equal(b.view().workouts[0].photoId, first);
   assert.ok(b.photo(first));
   refused(() => c.photo(first), 404);
-  refused(() => b.send(path, { photo: null }), 404);
+  refused(() => b.send(path, { photo }), 404);
+  refused(() => remove(b, first), 404);
   refused(() => a.send(path, {}), 400);
   refused(() => a.send(path, { photo: "https://example.test/x.jpg" }), 400);
-  assert.equal(a.export().workouts[0].photoId, first);
+  assert.deepEqual(a.export().workouts[0].photoIds, [first]);
 
-  a.send(path, { photo });
+  remove(a, first);
   refused(() => a.photo(first), 404);
-  a.send(path, { photo: null });
   assert.equal(photoId(), null);
 
   a.send(path, { photo });
@@ -913,7 +914,7 @@ test("a meal can be shared without its values, corrected and repeated", (t) => {
 });
 
 test("photos are accepted wherever a meal or activity can have one", () => {
-  for (const path of ["meal-posts", "meal-posts/a1", "workouts/a1/photo"])
+  for (const path of ["meal-posts", "meal-posts/a1", "workouts/a1/photos"])
     assert.equal(acceptsPhoto("/api/" + path), true, path);
   for (const path of ["workouts", "meals/a1", "meal-posts/a1/b2"])
     assert.equal(acceptsPhoto("/api/" + path), false, path);

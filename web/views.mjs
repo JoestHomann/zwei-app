@@ -25,6 +25,7 @@ import {
 import { latestActivities } from "./activities.mjs";
 import { avatar, feed, reunionLine, weekReview } from "./feed.mjs";
 import { shareSheet, youTwo } from "./moments.mjs";
+import { isJoined, togetherChoice, togetherQuestions } from "./together.mjs";
 import { entryRow, row, rowGroup, section } from "./layout.mjs";
 import { canShareText } from "./share.mjs";
 const heading = (title, description) =>
@@ -259,41 +260,48 @@ export function workoutForm(d, workout = null) {
     workout && !workoutKinds.includes(workout.kind)
       ? [...workoutKinds, workout.kind]
       : workoutKinds;
-  return form(
-    workout ? "workout-edit" : "workout",
-    (workout
-      ? `<input type="hidden" name="id" value="${e(workout.id)}">`
-      : "") +
-      `<label>What did you do?<select name="kind" required>${kindOptions(kinds, selected)}</select></label>` +
-      field(
-        "Duration in minutes",
-        "minutes",
-        "number",
-        `required min="1" max="1440" inputmode="numeric" placeholder="30" value="${e(workout?.minutes ?? "")}"`,
-      ) +
-      `<div class="quick-values" role="group" aria-label="Quick durations">${[15, 30, 45, 60].map((n) => `<button type="button" class="secondary" data-action="set-minutes" data-id="${n}" aria-label="${n} minutes">${n} min</button>`).join("")}</div>` +
-      field(
-        "Date",
-        "date",
-        "date",
-        `required value="${e(workout?.date ?? localDay())}"`,
-      ) +
-      // A recorded route already contains the distance.
-      (workout?.hasRoute
-        ? ""
-        : `<label>Distance in km (optional)<input name="km" type="number" min="0.01" max="1000" step="0.01" inputmode="decimal" value="${e(workout?.meters ? workout.meters / 1000 : "")}"></label>`) +
-      `<label>Note (optional)<textarea name="note" maxlength="280" placeholder="Rainy, but worth it">${e(workout?.note ?? "")}</textarea></label>` +
-      `<label>Active calories (optional)<input name="kcal" type="number" min="1" max="20000" inputmode="numeric" value="${e(workout && !workout.kcalEstimated ? (workout.kcal ?? "") : "")}"><span class="field-hint">For example from your watch. Otherwise ZWEI estimates them from your weight. Only visible to you.</span></label>` +
+  return (
+    form(
+      workout ? "workout-edit" : "workout",
       (workout
-        ? `<p class="note">${isShared(workout) ? "Shared · Changes are also visible to your partner." : "Private · Only you can see this entry."}</p>`
-        : d.pair
-          ? `<label class="check"><input type="checkbox" name="shared"><span>Share with ${e(d.pair.partner.name)}<br><span class="field-hint">Shares type, time, distance, note and photo. Never calories.</span></span></label>`
-          : '<p class="note">This activity is private.</p>') +
-      (workout
-        ? `<div class="actions">${submit("Save changes")}${button("Cancel", "cancel-post-edit")}</div>`
-        : submit("Save activity", "primary")),
+        ? `<input type="hidden" name="id" value="${e(workout.id)}">`
+        : "") +
+        `<label>What did you do?<select name="kind" required>${kindOptions(kinds, selected)}</select></label>` +
+        field(
+          "Duration in minutes",
+          "minutes",
+          "number",
+          `required min="1" max="1440" inputmode="numeric" placeholder="30" value="${e(workout?.minutes ?? "")}"`,
+        ) +
+        `<div class="quick-values" role="group" aria-label="Quick durations">${[15, 30, 45, 60].map((n) => `<button type="button" class="secondary" data-action="set-minutes" data-id="${n}" aria-label="${n} minutes">${n} min</button>`).join("")}</div>` +
+        field(
+          "Date",
+          "date",
+          "date",
+          `required value="${e(workout?.date ?? localDay())}"`,
+        ) +
+        // A recorded route already contains the distance.
+        (workout?.hasRoute
+          ? ""
+          : `<label>Distance in km (optional)<input name="km" type="number" min="0.01" max="1000" step="0.01" inputmode="decimal" value="${e(workout?.meters ? workout.meters / 1000 : "")}"></label>`) +
+        `<label>Note (optional)<textarea name="note" maxlength="280" placeholder="Rainy, but worth it">${e(workout?.note ?? "")}</textarea></label>` +
+        `<label>Active calories (optional)<input name="kcal" type="number" min="1" max="20000" inputmode="numeric" value="${e(workout && !workout.kcalEstimated ? (workout.kcal ?? "") : "")}"><span class="field-hint">For example from your watch. Otherwise ZWEI estimates them from your weight. Only visible to you.</span></label>` +
+        (workout
+          ? `<p class="note">${isJoined(workout) ? "Type, date and note are the same for both of you. Time, distance and calories are only yours." : isShared(workout) ? "Shared · Changes are also visible to your partner." : "Private · Only you can see this entry."}</p>`
+          : d.pair
+            ? `<label class="check"><input type="checkbox" name="shared"><span>Share with ${e(d.pair.partner.name)}<br><span class="field-hint">Shares type, time, distance, note and photos. Never calories.</span></span></label>${togetherChoice(d.pair.partner.name)}`
+            : '<p class="note">This activity is private.</p>') +
+        (workout
+          ? `<div class="actions">${submit("Save changes")}${button("Cancel", "cancel-post-edit")}</div>`
+          : submit("Save activity", "primary")),
+    ) + (workout ? ownPhotos(workout) : "")
   );
 }
+// Each person removes only the own photos, also from an activity done together.
+const ownPhotos = ({ id, kind, photoIds = [] }) =>
+  photoIds.length
+    ? `<section class="own-photos" data-own-photos tabindex="-1" aria-label="Your photos"><h3>Your photos</h3><ul>${photoIds.map((photoId, i) => `<li><div class="post-photo"><img data-photo="${e(photoId)}" alt="Your photo ${i + 1} of ${e(kind)}"></div><button type="button" class="danger" data-action="remove-workout-photo" data-id="${e(id)}|${e(photoId)}" aria-label="Remove photo ${i + 1}">Remove</button></li>`).join("")}</ul></section>`
+    : "";
 function trend(workouts, options) {
   const values = activityTrend(workouts, options),
     max = Math.max(1, ...values.map((v) => v.value));
@@ -418,6 +426,7 @@ export function today(
   });
   return (
     `<div class="heading"><p class="eyebrow">${e(date)}</p><h1>Today</h1>${reunionLine(d, now)}</div>` +
+    togetherQuestions(d) +
     (d.pair ? youTwo(d, now) : "") +
     (d.pair && pushHint
       ? `<section class="hint" data-section="Notifications"><p>Get a notification when ${e(d.pair.partner.name)} shares something or suggests a date?</p><div class="actions">${button("Turn on", "push-on", "solid")}${button("Not now", "push-hint-hide")}</div></section>`

@@ -82,6 +82,16 @@ export const instant = (value) => {
   );
   return parsed.toISOString();
 };
+// The start of a recording: any time up to now, with room for a wrong clock.
+export const pastInstant = (value) => {
+  const parsed = new Date(typeof value === "string" ? value : NaN);
+  validate(
+    Number.isFinite(parsed.getTime()) &&
+      parsed.toISOString() === value &&
+      parsed.getTime() <= Date.now() + 864e5,
+  );
+  return value;
+};
 export const planDay = (value) => {
   const parsed = day(value);
   validate(

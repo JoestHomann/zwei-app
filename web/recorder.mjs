@@ -1,6 +1,7 @@
 import { escape } from "./domain.mjs";
 import { showsRoute } from "./gpx.mjs";
 import { drawMap } from "./map.mjs";
+import { togetherChoice } from "./together.mjs";
 import {
   activeTime,
   addPosition,
@@ -122,7 +123,7 @@ export function createRecorder({ root, app, save }) {
       ${located ? `<div class="recorder-stats">${stat("km", "km")}${stat("pace", "/km")}</div><div class="map" data-live-map></div>` : ""}
       ${
         finished
-          ? `<form class="form" data-recorder-form><label>Activity<select name="kind">${recordingKinds.map((option) => `<option${option === kind ? " selected" : ""}>${escape(option)}</option>`).join("")}</select></label>${partner ? `<label class="check"><input type="checkbox" name="shared"${recording.shared ? " checked" : ""}><span>Share with ${escape(partner)}<br><span class="field-hint">Shares type, time, distance and note. The map stays private.</span></span></label>` : ""}<label>Note (optional)<textarea name="note" maxlength="280" placeholder="Rainy, but worth it">${escape(recording.note ?? "")}</textarea></label><button class="primary full" type="submit">Save activity</button></form><div class="actions">${imported ? "" : '<button type="button" class="secondary" data-recorder="resume">Continue</button>'}<button type="button" class="danger" data-recorder="discard">Discard</button></div>`
+          ? `<form class="form" data-recorder-form><label>Activity<select name="kind">${recordingKinds.map((option) => `<option${option === kind ? " selected" : ""}>${escape(option)}</option>`).join("")}</select></label>${partner ? `<label class="check"><input type="checkbox" name="shared"${recording.shared ? " checked" : ""}><span>Share with ${escape(partner)}<br><span class="field-hint">Shares type, time, distance and note. The map stays private.</span></span></label>${togetherChoice(partner, recording.together)}` : ""}<label>Note (optional)<textarea name="note" maxlength="280" placeholder="Rainy, but worth it">${escape(recording.note ?? "")}</textarea></label><button class="primary full" type="submit">Save activity</button></form><div class="actions">${imported ? "" : '<button type="button" class="secondary" data-recorder="resume">Continue</button>'}<button type="button" class="danger" data-recorder="discard">Discard</button></div>`
           : `<div class="recorder-controls"><button type="button" class="secondary" data-recorder="${status === "paused" ? "resume" : "pause"}">${status === "paused" ? "Resume" : "Pause"}</button><button type="button" class="primary" data-recorder="finish">Finish</button></div><p class="note">Keep ZWEI open and the screen on. ${located ? "Distance is not recorded while the screen is locked." : ""}</p>`
       }
     </div>`;
@@ -213,12 +214,16 @@ export function createRecorder({ root, app, save }) {
     for (const el of root.querySelectorAll("button,input,select,textarea"))
       el.disabled = true;
     const kind = values.get("kind");
+    const [shared, together] = ["shared", "together"].map(
+      (name) => values.get(name) === "on",
+    );
     const { minutes, track } = finishedTrack(current);
     const problem = await save({
       id: current.id,
       kind,
       minutes,
-      shared: values.get("shared") === "on",
+      shared: shared || together,
+      together,
       track,
       note: values.get("note"),
       dateId: current.dateId,
@@ -230,7 +235,8 @@ export function createRecorder({ root, app, save }) {
     if (!problem) return clear();
     message = problem;
     recording.kind = kind;
-    recording.shared = values.get("shared") === "on";
+    recording.shared = shared;
+    recording.together = together;
     recording.note = values.get("note");
     store();
     render();
