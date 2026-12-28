@@ -250,10 +250,11 @@ test("own posts are corrected from their menu in Today", async (t) => {
   await notice(page, "Only you can see this activity now.");
   assert.equal(await run.count(), 0);
 
-  // A meal opens in Nutrition, where its ingredients can be changed.
+  // A meal opens in Nutrition, where it was made.
   await openTab(page, "Nutrition");
+  await page.getByRole("button", { name: "Add food to lunch" }).click();
   const meal = page.locator('[data-form="nutrition-post"]');
-  await page.getByText("Save a whole meal").click();
+  await page.getByText("Enter a whole meal or only calories").click();
   await meal.getByLabel("What did you eat?").fill("Soup");
   await meal.getByRole("button", { name: "Share with Sam" }).click();
   await notice(page, "Shared with Sam.");
@@ -261,8 +262,15 @@ test("own posts are corrected from their menu in Today", async (t) => {
   const soup = post(page, "Soup");
   await soup.getByLabel("Options for your post").click();
   await soup.getByRole("button", { name: "Edit" }).click();
-  await page.getByRole("heading", { name: "Nutrition", level: 1 }).waitFor();
+  await page.getByRole("heading", { name: "Edit meal", level: 1 }).waitFor();
   assert.equal(await meal.getByLabel("What did you eat?").inputValue(), "Soup");
+  await meal.getByLabel("What did you eat?").fill("Tomato soup");
+  await meal.getByRole("button", { name: "Save changes" }).click();
+  await notice(page, "Meal updated.");
+  await page
+    .locator('[data-section="Lunch"]')
+    .getByText("Tomato soup")
+    .waitFor();
   assert.deepEqual(problems, []);
 });
 
@@ -355,9 +363,8 @@ test("a meal survives a lost connection and is saved once", async (t) => {
   const [first, second] = [await phone(), await phone()];
   await signIn(first, alex);
   await openTab(first, "Nutrition");
-  const ingredient = first.locator('[data-form="nutrition-ingredient"]');
-  await ingredient.getByLabel("Amount (grams)").fill("200");
-  await ingredient.getByRole("button", { name: "Add ingredient" }).click();
+  await first.getByRole("button", { name: "Add food to dinner" }).click();
+  await first.getByText("Enter a whole meal or only calories").click();
   const meal = first.locator('[data-form="nutrition-post"]');
   await meal.getByLabel("What did you eat?").fill("Evening bowl");
 
@@ -377,12 +384,78 @@ test("a meal survives a lost connection and is saved once", async (t) => {
   await first.getByRole("button", { name: "Try again" }).click();
   await notice(first, "Your last entry was already saved.");
   const saved = first
-    .locator('[data-section="Your meals"]')
+    .locator('[data-section="Dinner"]')
     .getByText("Evening bowl");
   assert.equal(await saved.count(), 1);
 
   await signIn(second, sam);
   assert.equal(await post(second, "Evening bowl").count(), 1);
+  assert.deepEqual(problems, []);
+});
+
+test("foods are added to a part of the day, corrected, shared and repeated", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const [first, second] = [await phone(), await phone()];
+  await signIn(first, alex);
+  await openTab(first, "Nutrition");
+  const breakfast = first.locator('[data-section="Breakfast"]');
+  const add = (name) => first.getByRole("button", { name: `Add ${name}` });
+  await add("food to breakfast").click();
+  await first.getByRole("button", { name: "Basics" }).click();
+
+  // The answer to the first tap is lost. The food is there once afterwards.
+  await first.route("**/api/diary", async (route) => {
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
+  await first.route("**/api/dashboard", (route) => route.abort());
+  await add("60 g Oats").or(add("100 g Oats, dry")).click();
+  await first
+    .getByRole("heading", { name: /can't be reached|You're offline/ })
+    .waitFor();
+  await first.unrouteAll();
+  await first.getByRole("button", { name: "Try again" }).click();
+  const search = first.getByLabel("Search foods");
+  await search.waitFor();
+  await search.pressSequentially("banane");
+  assert.equal(await search.inputValue(), "banane");
+  await first.getByRole("button", { name: /^Banana/ }).click();
+  const amount = first.locator('[data-form="nutrition-food-add"]');
+  await amount.getByLabel("Amount (grams)").fill("100");
+  await amount.getByText("89 kcal").waitFor();
+  await amount.getByRole("button", { name: "Add to breakfast" }).click();
+  await notice(first, "Banana added to breakfast.");
+  await first.getByRole("button", { name: "Done" }).click();
+  await breakfast.getByText("468").waitFor();
+  assert.equal(await breakfast.locator(".foods > li").count(), 2);
+
+  await breakfast.getByRole("button", { name: /^Oats, dry/ }).click();
+  const change = breakfast.locator('[data-form="nutrition-item"]');
+  await change.getByRole("button", { name: "50 g", exact: true }).click();
+  await change.getByText("190 kcal").waitFor();
+  await change.getByRole("button", { name: "Save amount" }).click();
+  await notice(first, "Amount saved.");
+  await breakfast.getByText("279").waitFor();
+  await breakfast.getByRole("button", { name: "Share" }).click();
+  await notice(first, "Shared with Sam.");
+  await signIn(second, sam);
+  await post(second, "Breakfast").getByText("Banana 100 g").waitFor();
+
+  // The same breakfast is entered for the day before the oldest one, then repeated.
+  await first.getByRole("button", { name: "Previous day" }).click();
+  await add("food to breakfast").click();
+  await add("100 g Banana").click();
+  await notice(first, "Banana added to breakfast.");
+  await first.getByRole("button", { name: "Done" }).click();
+  await first.getByRole("button", { name: "Next day" }).click();
+  await add("food to breakfast").click();
+  await first.getByText("Same as yesterday").waitFor();
+  await add("the same breakfast").click();
+  await notice(first, "The same foods added to breakfast.");
+  await first.getByRole("button", { name: "Done" }).click();
+  // What is added after sharing stays private.
+  await breakfast.getByText("Only you").waitFor();
+  await breakfast.getByText("Shared with Sam").waitFor();
   assert.deepEqual(problems, []);
 });
 
@@ -455,10 +528,10 @@ test("recipes follow a person's own meals and stay private", async (t) => {
     .waitFor();
 
   await idea.getByRole("button", { name: "I ate this" }).click();
-  const meal = first.locator('[data-form="nutrition-post"]');
-  assert.equal(await meal.getByLabel("What did you eat?").inputValue(), title);
-  await meal.getByRole("button", { name: "Save only for me" }).click();
-  await notice(first, "Meal saved for you.");
+  await notice(first, `${title} added to`);
+  const cooked = first.locator(".slot details[open]");
+  assert.equal(await cooked.locator("strong").first().innerText(), title);
+  await cooked.getByText("Only you").waitFor();
   await page("Recipes").click();
   await first
     .getByText(/You (often eat|recently had)/)

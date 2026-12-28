@@ -669,6 +669,16 @@ export function openStore(
           b.shared
         )
           tell("posts", "today", "shared a meal.");
+      } else if (path === "/api/diary" && verb === "POST") {
+        mealPosts.log(uid, b);
+      } else if (
+        path.startsWith("/api/diary/") &&
+        ["POST", "DELETE"].includes(verb)
+      ) {
+        const [postId, itemId] = path.split("/").slice(3);
+        const grams = verb === "DELETE" ? null : (b.grams ?? NaN);
+        if (mealPosts.changeItem(uid, postId, itemId, grams))
+          reactions.forget("meal", postId);
       } else if (path === "/api/nutrition-goal" && verb === "POST") {
         mealPosts.setGoal(uid, b);
       } else if (path === "/api/recipe-tastes" && verb === "POST") {

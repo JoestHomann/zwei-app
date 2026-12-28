@@ -19,6 +19,7 @@ import {
   isDirty,
   reconcileDrafts,
   submissionId,
+  newSubmissionId,
 } from "./drafts.mjs";
 import {
   escape,
@@ -35,15 +36,21 @@ import {
   nutritionView,
   newMealPost,
   mealFrom,
-  mealFromRecipe,
   newNutritionState,
-  chosenIngredient,
-  ingredientCalories,
+  recipeSlot,
+  repeatedMeal,
   reviewedIngredients,
   mealCalories,
   mealNutrition,
   kcal,
 } from "./nutrition.mjs";
+import { hasValues, identity, previousMeal, slotAt, slots } from "./diary.mjs";
+import {
+  addResults,
+  amountPreview,
+  lastValuesShared,
+  offered,
+} from "./diary-view.mjs";
 import {
   defaultPreferences,
   exclusions,
@@ -217,15 +224,178 @@ async function reviewGpx(file) {
   }
 }
 let nutrition = newNutritionState();
+const ownMeals = () => own(data, data.mealPosts);
+const diaryOptions = () => ({
+  chatgpt: data.chatgpt,
+  partner: data.pair?.partner,
+  posts: ownMeals(),
+  goal: data.nutritionGoal,
+  workouts: own(data, data.workouts),
+  tastes: data.recipeTastes,
+  preferences: data.foodPreferences,
+  foods: data.foods,
+});
+const openDay = () => nutrition.date ?? localDay();
+// Null keeps following the current day.
+const setDay = (date) =>
+  (nutrition.date = !date || date >= localDay() ? null : date);
 function resetMeal() {
-  nutrition.rows = [];
   nutrition.post = newMealPost();
 }
-function useFood(id) {
-  nutrition.tab = "meal";
-  nutrition.selected = `food:${id}`;
+function showAdding(slot) {
+  Object.assign(nutrition, {
+    tab: "diary",
+    adding: slot,
+    open: null,
+    picked: null,
+    list: "usual",
+    search: "",
+    found: [],
+    foundFor: "",
+    foundStatus: "",
+  });
+}
+function closeAdding() {
+  showAdding(null);
   render();
-  main.querySelector('[name="grams"]')?.focus();
+  window.scrollTo(0, 0);
+  main.querySelector("h1")?.focus({ preventScroll: true });
+}
+// Opens the amount of a saved product, wherever it was chosen.
+function useFood(id) {
+  const chosen = data.foods.find((food) => food.id === id);
+  const same = ({ name, energy }) => identity({ name, per100: energy });
+  // Products with the same name and energy are listed once.
+  const listed = data.foods.find((food) => same(food) === same(chosen));
+  showAdding(nutrition.adding ?? slotAt());
+  nutrition.open = nutrition.picked = `food:${listed.id}`;
+  render();
+  window.scrollTo(0, 0);
+  main.querySelector('.food-amount [name="grams"]')?.select();
+}
+// The identifiers of one tap stay the same until the server has confirmed it.
+const pendingIds = (key, count) =>
+  (nutrition.pending[key] ??= Array.from({ length: count }, newSubmissionId));
+// Adds foods to the open day. Returns whether the server has them.
+async function logFoods(key, items, name) {
+  const state = nutrition;
+  const { adding: slot } = state;
+  const pendingKey = [openDay(), slot, key].join("|");
+  const ids = pendingIds(pendingKey, items.length);
+  let saved = false;
+  await mutate("/diary", {
+    body: {
+      date: openDay(),
+      slot,
+      valuesShared: lastValuesShared(ownMeals()),
+      items: items.map(({ name, grams, per100, protein, carbs, fat }, i) => ({
+        id: ids[i],
+        name,
+        grams,
+        per100,
+        protein,
+        carbs,
+        fat,
+      })),
+    },
+    success: `${name} added to ${slots[slot].toLowerCase()}.`,
+    onSuccess: () => {
+      delete state.pending[pendingKey];
+      state.open = state.picked = null;
+      saved = true;
+    },
+  });
+  return saved;
+}
+// Saves a dish again under its own name, privately until it is shared.
+async function logDish({ key, ...dish }, slot) {
+  const state = nutrition;
+  const date = openDay();
+  const pendingKey = [date, slot, key].join("|");
+  const [id] = pendingIds(pendingKey, 1);
+  let saved = false;
+  await mutate("/meal-posts", {
+    body: {
+      ...repeatedMeal(dish),
+      id,
+      date,
+      slot,
+      shared: false,
+      valuesShared: lastValuesShared(ownMeals()),
+    },
+    success: `${dish.title} added to ${slots[slot].toLowerCase()}.`,
+    onSuccess: () => {
+      delete state.pending[pendingKey];
+      saved = true;
+    },
+  });
+  return saved && id;
+}
+// Adds an offered food with an amount, or a dish or an earlier meal as a whole.
+async function addOffered(key, grams) {
+  const state = nutrition;
+  if (key === "previous") {
+    const before = previousMeal(ownMeals(), state.adding, openDay());
+    if (before) await logFoods(key, before.items, "The same foods");
+  } else {
+    const food = offered(state, diaryOptions(), key);
+    if (!food) return;
+    if (food.title) await logDish(food, state.adding);
+    else {
+      // A product found elsewhere is kept, so it is recognized the next time.
+      const product =
+        key.startsWith("result:") && state.found[Number(key.slice(7))];
+      if (product && !(await saveFood(product, ""))) return;
+      const amount = grams ?? food.grams;
+      await logFoods(
+        `${key}|${amount}`,
+        [{ ...food, grams: amount }],
+        food.name,
+      );
+    }
+  }
+  if (!data || nutrition !== state) return;
+  Array.from(main.querySelectorAll(".food-add"))
+    .find((el) => el.dataset.id === key)
+    ?.focus({ preventScroll: true });
+}
+// Shows a meal that was just added in the diary, ready to be corrected or shared.
+function showDish(id) {
+  if (!id || !data) return;
+  showAdding(null);
+  historyOptions.openEntries.add(id);
+  render();
+  main
+    .querySelector(`[data-entry="${id}"]`)
+    ?.scrollIntoView({ block: "center" });
+}
+// Renders only what follows the search field, so that typing is not interrupted.
+function showResults() {
+  const results = main.querySelector("[data-add-results]");
+  if (results) results.innerHTML = addResults(nutrition, diaryOptions());
+}
+// Searches all products for what was typed, without leaving the list.
+async function searchEverywhere() {
+  const state = nutrition;
+  const query = state.search.trim();
+  if (query.length < 2) return;
+  state.found = [];
+  state.foundFor = query;
+  state.foundStatus = "Searching products…";
+  const result = await productRequest(
+    "?" + new URLSearchParams({ q: query, store: "" }),
+    (error) => {
+      state.foundStatus = error.message;
+      state.foundFor = "";
+    },
+  );
+  if (result) {
+    state.found = result.products;
+    state.foundStatus = result.products.length
+      ? `${result.products.length} products`
+      : "No products found. Try a shorter name.";
+  }
+  render();
 }
 async function saveFood(food, success) {
   const state = nutrition;
@@ -626,8 +796,8 @@ function renderUpdate() {
   setSummary(version, versionSummary(updates.state));
   if (focused) version.querySelector("button").focus({ preventScroll: true });
 }
-const hasMeal = ({ rows, post }) =>
-  rows.length > 0 || Boolean(post.photo || post.title);
+const hasMeal = ({ post, estimate }) =>
+  Boolean(post.photo || post.title || post.items.length || estimate);
 const hasUnsavedWork = () =>
   currentDrafts().length > 0 ||
   Boolean(suspended?.drafts.length) ||
@@ -694,14 +864,7 @@ function render() {
   main.innerHTML = settingUp
     ? setup(data, setupStep)
     : tab === "nutrition"
-      ? nutritionView(nutrition, data.foods, {
-          chatgpt: data.chatgpt,
-          partner: data.pair?.partner,
-          posts: own(data, data.mealPosts),
-          goal: data.nutritionGoal,
-          tastes: data.recipeTastes,
-          preferences: data.foodPreferences,
-        })
+      ? nutritionView(nutrition, data.foods, diaryOptions())
       : tab === "profile"
         ? profile(
             data,
@@ -921,7 +1084,17 @@ async function load({
   // The meal is stored, even if the response to saving it was lost.
   if (data.mealPosts.some((post) => post.id === nutrition.post.id)) {
     resetMeal();
+    nutrition.adding = null;
   }
+  // The same goes for foods that were being added.
+  const stored = new Set(
+    own(next, next.mealPosts).flatMap((post) => [
+      post.id,
+      ...post.items.map((item) => item.id),
+    ]),
+  );
+  for (const [key, ids] of Object.entries(nutrition.pending))
+    if (ids.every((id) => stored.has(id))) delete nutrition.pending[key];
   if (
     !own(next, [...next.workouts, ...next.encouragements]).some(
       (x) => x.id === historyOptions.editingId,
@@ -1092,37 +1265,30 @@ main.addEventListener("submit", async (event) => {
   const v = fields(el);
   const type = el.dataset.form;
   const { submitter } = event;
-  if (type === "nutrition-ingredient" && data) {
-    const chosen = chosenIngredient(v.ingredient, data.foods);
-    const grams = Number(v.grams);
-    try {
-      if (!chosen || nutrition.rows.length >= 100)
-        throw new RangeError(
-          "Choose an ingredient. The calculation supports up to 100 ingredients.",
-        );
-      ingredientCalories(grams, chosen.per100);
-      nutrition.rows.push({ ...chosen, grams });
-      nutrition.selected = v.ingredient;
-      notice("Ingredient added.");
-      render();
-      main
-        .querySelector('[data-form="nutrition-ingredient"] select')
-        ?.focus({ preventScroll: true });
-    } catch (error) {
-      notice(error.message, true);
-    }
-    return;
-  }
+  if (type === "food-search" && data) return searchEverywhere();
+  if (type === "nutrition-food-add" && data)
+    return addOffered(v.id, Number(v.grams));
+  if (type === "nutrition-item" && data)
+    return mutate("/diary/" + v.id, {
+      body: { grams: Number(v.grams) },
+      success: "Amount saved.",
+      onSuccess: () => (nutrition.open = null),
+    });
   if (type === "nutrition-estimate" && data) {
     try {
       const rows = reviewedIngredients(v, nutrition.estimate);
-      if (nutrition.rows.length + rows.length > 100)
-        throw new RangeError("The calculation supports up to 100 ingredients.");
-      nutrition.rows.push(...rows);
       nutrition.estimate = null;
-      notice(rows.length ? "Ingredients added." : "Nothing was added.");
+      if (!rows.length) resetMeal();
+      else {
+        nutrition.post.items = rows;
+        nutrition.post.title ||= slots[nutrition.adding];
+      }
+      notice(rows.length ? "" : "Nothing was added.");
       render();
-      window.scrollTo(0, 0);
+      main
+        .querySelector('[data-form="nutrition-post"]')
+        ?.closest(".card")
+        .scrollIntoView({ block: "start" });
     } catch (error) {
       notice(error.message, true);
     }
@@ -1133,43 +1299,40 @@ main.addEventListener("submit", async (event) => {
     return findProducts(v.query);
   }
   if (type === "nutrition-post" && data) {
-    const { rows, post } = nutrition;
+    const { post } = nutrition;
     const optional = (value) => (value ? Number(value) : null);
     const shared = submitter?.value === "share";
     const { editing } = post;
+    const date = editing ? v.date : openDay();
     // An edited meal keeps its photo unless it was replaced or removed.
     const photo = editing && post.photoId ? undefined : post.photo;
+    let saved = false;
     await mutate("/meal-posts" + (editing ? "/" + editing : ""), {
       body: {
         ...(editing ? {} : { id: submissionId(el), shared }),
         title: v.title,
-        date: v.date,
+        date,
+        slot: editing ? v.slot : nutrition.adding,
         photo,
         valuesShared: data.pair
           ? v.valuesShared === "on"
           : (post.valuesShared ?? true),
-        ...(rows.length
-          ? mealNutrition(rows)
+        ...(hasValues(post.items)
+          ? mealNutrition(post.items)
           : {
               energy: optional(v.energy),
               protein: optional(v.protein),
               carbs: optional(v.carbs),
               fat: optional(v.fat),
             }),
-        items: rows.length
-          ? rows.map(({ name, grams, per100, protein, carbs, fat }) => ({
-              name,
-              grams,
-              per100,
-              protein,
-              carbs,
-              fat,
-            }))
-          : post.items,
+        items: post.items,
       },
       timeout: 60000,
       onSuccess: () => {
         if (editing) resetMeal();
+        setDay(date);
+        showAdding(null);
+        saved = true;
       },
       success: editing
         ? "Meal updated."
@@ -1177,6 +1340,7 @@ main.addEventListener("submit", async (event) => {
           ? `Shared with ${data.pair.partner.name}.`
           : "Meal saved for you.",
     });
+    if (saved && data) window.scrollTo(0, 0);
     return;
   }
   if (type === "nutrition-goal" && data)
@@ -1184,8 +1348,12 @@ main.addEventListener("submit", async (event) => {
       body: {
         energy: v.energy ? Number(v.energy) : null,
         protein: v.protein ? Number(v.protein) : null,
+        carbs: v.carbs ? Number(v.carbs) : null,
+        fat: v.fat ? Number(v.fat) : null,
       },
-      success: v.energy || v.protein ? "Daily goal saved." : "Goal removed.",
+      success: Object.values(v).some(Boolean)
+        ? "Daily goal saved."
+        : "Goal removed.",
     });
   if ((type === "food-preferences" || type === "food-likes") && data) {
     let saved = false;
@@ -1227,9 +1395,12 @@ main.addEventListener("submit", async (event) => {
         fat: optional(v.fat),
         saturated: optional(v.saturated),
         salt: optional(v.salt),
+        serving: optional(v.serving),
       },
       "Product saved.",
     );
+    // Whoever came from adding food goes on with the new product.
+    if (saved && nutrition.adding) return useFood(saved.id);
     if (saved) main.querySelector("h1")?.focus({ preventScroll: true });
     return;
   }
@@ -1570,14 +1741,14 @@ main.addEventListener("click", async (event) => {
   const action = target.dataset.action,
     id = target.dataset.id;
   if (action.startsWith("nutrition-") && data) {
-    if (action === "nutrition-remove") nutrition.rows.splice(Number(id), 1);
-    if (action === "nutrition-clear") {
-      if (!confirm("Clear all ingredients in this calculation?")) return;
-      nutrition.rows = [];
+    if (action === "nutrition-discard") {
+      nutrition.estimate = null;
+      resetMeal();
     }
-    if (action === "nutrition-discard") nutrition.estimate = null;
     if (action === "nutrition-tab") {
       nutrition.tab = id;
+      nutrition.adding = null;
+      nutrition.open = null;
       nutrition.entry = null;
       nutrition.suggested = null;
       nutrition.recipesShown = newNutritionState().recipesShown;
@@ -1585,35 +1756,103 @@ main.addEventListener("click", async (event) => {
       main.querySelector(`.tabs [data-id="${id}"]`)?.focus();
       return;
     }
+    if (action === "nutrition-day") {
+      setDay(id);
+      nutrition.open = null;
+      const label = target.getAttribute("aria-label");
+      const step = target.matches(".day-step");
+      render();
+      Array.from(main.querySelectorAll(step ? ".day-step" : ".day-week button"))
+        .find((el) =>
+          step ? el.getAttribute("aria-label") === label : el.dataset.id === id,
+        )
+        ?.focus({ preventScroll: true });
+      return;
+    }
+    if (action === "nutrition-add") {
+      showAdding(id);
+      render();
+      window.scrollTo(0, 0);
+      main.querySelector("h1")?.focus({ preventScroll: true });
+      return;
+    }
+    if (action === "nutrition-done") {
+      if (
+        hasMeal(nutrition) &&
+        !confirm("Discard the meal you have started? It is not saved yet.")
+      )
+        return;
+      resetMeal();
+      return closeAdding();
+    }
+    if (action === "nutrition-list") {
+      nutrition.list = id;
+      nutrition.open = nutrition.picked = null;
+      showResults();
+      main
+        .querySelector(`[data-action="nutrition-list"][data-id="${id}"]`)
+        ?.focus({ preventScroll: true });
+      return;
+    }
+    if (action === "nutrition-food" || action === "nutrition-item") {
+      nutrition.open = nutrition.open === id ? null : id;
+      if (action === "nutrition-food") showResults();
+      else render();
+      const again = Array.from(main.querySelectorAll(".food-open")).find(
+        (el) => el.dataset.id === id,
+      );
+      again?.focus({ preventScroll: true });
+      again?.closest("li").scrollIntoView({ block: "nearest" });
+      return;
+    }
+    if (action === "nutrition-quick-add") return addOffered(id);
+    if (action === "nutrition-complete")
+      return completeProduct(
+        nutrition.found[Number(id.slice(7))],
+        "The energy value is missing. Please add it from the package.",
+      );
+    if (action === "nutrition-search-all") return searchEverywhere();
+    if (action === "nutrition-item-remove")
+      return mutate("/diary/" + id, {
+        method: "DELETE",
+        success: "Food removed.",
+        onSuccess: () => (nutrition.open = null),
+      });
     if (action === "nutrition-photo-remove")
       nutrition.post.photo = nutrition.post.photoId = null;
-    if (action === "nutrition-cancel") resetMeal();
-    if (action === "nutrition-again" || action === "nutrition-edit") {
-      const post = own(data, data.mealPosts).find((x) => x.id === id);
+    if (action === "nutrition-cancel") {
+      const { editing } = nutrition.post;
+      resetMeal();
+      if (editing) return closeAdding();
+    }
+    if (action === "nutrition-edit") {
+      const post = ownMeals().find((x) => x.id === id);
       if (
         !post ||
         (hasMeal(nutrition) &&
           !confirm("Replace the meal you have started? It is not saved yet."))
       )
         return;
-      const editing = action === "nutrition-edit";
-      Object.assign(nutrition, mealFrom(post, { editing }), {
-        estimate: null,
-        tab: "meal",
-      });
+      showAdding(null);
+      nutrition.estimate = null;
+      nutrition.post = mealFrom(post);
+      setDay(post.date);
       notice("");
       // From Today, the meal opens where it was made.
       if (safeTab(location.hash) !== "nutrition") {
-        focusForm = "nutrition-post";
         location.hash = "#nutrition";
         return;
       }
       render();
-      main
-        .querySelector('[data-form="nutrition-post"]')
-        ?.closest("section, .card")
-        .scrollIntoView({ block: "start" });
+      window.scrollTo(0, 0);
+      main.querySelector("h1")?.focus({ preventScroll: true });
       return;
+    }
+    if (action === "nutrition-again") {
+      const post = ownMeals().find((x) => x.id === id);
+      if (!post) return;
+      nutrition.date = null;
+      return showDish(await logDish({ ...post, key: `dish:${id}` }, slotAt()));
     }
     if (action === "nutrition-kind") {
       nutrition.recipeKind = id;
@@ -1651,22 +1890,11 @@ main.addEventListener("click", async (event) => {
     }
     if (action === "nutrition-cooked") {
       const recipe = recipeById.get(id);
-      if (
-        !recipe ||
-        (hasMeal(nutrition) &&
-          !confirm("Replace the meal you have started? It is not saved yet."))
-      )
-        return;
-      Object.assign(nutrition, mealFromRecipe(recipe), {
-        tab: "meal",
-        estimate: null,
-      });
-      notice("");
-      render();
-      main
-        .querySelector('[data-section="This meal"]')
-        ?.scrollIntoView({ block: "start" });
-      return;
+      if (!recipe) return;
+      nutrition.date = null;
+      return showDish(
+        await logDish({ ...recipe, key: `recipe:${id}` }, recipeSlot(recipe)),
+      );
     }
     if (action === "nutrition-share" || action === "nutrition-private") {
       const shared = action === "nutrition-share";
@@ -1885,6 +2113,7 @@ main.addEventListener("click", async (event) => {
   if (action === "set-minutes" || action === "set-grams") {
     const form = target.closest("form");
     form.elements[action.slice(4)].value = id;
+    showAmount(form);
     return;
   }
   if (action === "use-device-time-zone") {
@@ -2212,13 +2441,39 @@ main.addEventListener("click", async (event) => {
     }
   }
 });
+// Keeps calories and nutrients next to an amount that is being changed.
+function showAmount(form) {
+  const preview = form.querySelector("[data-amount-preview]");
+  if (!preview) return;
+  const [postId, itemId] = form.elements.id.value.split("/");
+  const food =
+    form.dataset.form === "nutrition-item"
+      ? data.mealPosts
+          .find((post) => post.id === postId)
+          ?.items.find((item) => item.id === itemId)
+      : offered(nutrition, diaryOptions(), form.elements.id.value);
+  if (food)
+    preview.innerHTML = amountPreview(food, Number(form.elements.grams.value));
+}
 main.addEventListener("input", (event) => {
-  // Adding ingredients or a photo renders the page again and must keep these values.
+  // Adding a photo renders the page again and must keep these values.
   const { name, value, form } = event.target;
   if (form?.dataset.form === "moment" && name === "text")
     historyOptions.share.text = value;
+  if (form?.dataset.form === "food-search") {
+    nutrition.search = value;
+    nutrition.open = nutrition.picked = null;
+    if (nutrition.foundFor !== value.trim()) {
+      nutrition.found = [];
+      nutrition.foundFor = nutrition.foundStatus = "";
+    }
+    // The text is kept in memory and is not an unsaved entry.
+    event.target.defaultValue = value;
+    showResults();
+  }
+  if (form && name === "grams") showAmount(form);
   if (form?.dataset.form === "nutrition-post" && name) {
-    if (name === "title" || name === "date") nutrition.post[name] = value;
+    if (["title", "date", "slot"].includes(name)) nutrition.post[name] = value;
     else if (name === "valuesShared")
       nutrition.post.valuesShared = event.target.checked;
     else nutrition.post.values[name] = value;
@@ -2286,6 +2541,18 @@ main.addEventListener(
   true,
 );
 main.addEventListener("change", (event) => {
+  if (event.target.matches("[data-diary-date]")) {
+    if (event.target.value) setDay(event.target.value);
+    nutrition.open = null;
+    render();
+    return;
+  }
+  if (event.target.matches("[data-diary-slot]")) {
+    nutrition.adding = event.target.value;
+    render();
+    main.querySelector("[data-diary-slot]")?.focus({ preventScroll: true });
+    return;
+  }
   if (event.target.matches("[data-meal-photo]")) {
     const [file] = event.target.files;
     if (file && !busy && data) estimateFromPhoto(file);
@@ -2327,6 +2594,11 @@ window.addEventListener("hashchange", () => {
   if (openAccountLink()) return;
   historyOptions.editingId = null;
   historyOptions.share.open = false;
+  // Coming back later starts with the day again, unless a meal was begun.
+  if (safeTab(location.hash) !== "nutrition" && !hasMeal(nutrition)) {
+    showAdding(null);
+    setDay(null);
+  }
   pendingDrafts = pendingDrafts.filter(
     (draft) => !/^(workout|message)-edit/.test(draft.key),
   );

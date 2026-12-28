@@ -6,7 +6,7 @@ import { retailers } from "../web/nutrition.mjs";
 const searchUrl = "https://search.openfoodfacts.org/search";
 const productUrl = "https://world.openfoodfacts.org/api/v2/product/";
 const fields =
-  "code,product_name,product_name_de,brands,nutriscore_grade,nutriments";
+  "code,product_name,product_name_de,brands,nutriscore_grade,nutriments,serving_quantity";
 const day = 86400000;
 
 // Stores and brands are free text in the source, so every common spelling is asked for.
@@ -94,6 +94,8 @@ export function normalizeProduct(product) {
     fat: amount(nutriments.fat_100g, 100),
     saturated: amount(nutriments["saturated-fat_100g"], 100),
     salt: amount(nutriments.salt_100g, 100),
+    // The two services answer with a number or a text.
+    serving: amount(Number(product.serving_quantity ?? 0), 5000) || null,
   };
 }
 

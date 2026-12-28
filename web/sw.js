@@ -14,6 +14,8 @@ const ASSETS = [
   "/update.mjs",
   "/push.mjs",
   "/views.mjs",
+  "/diary-view.mjs",
+  "/diary.mjs",
   "/feed.mjs",
   "/moments.mjs",
   "/picture.mjs",
