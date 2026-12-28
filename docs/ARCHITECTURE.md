@@ -77,6 +77,14 @@ Barcodes are read on the device. Safari offers no barcode reader, so `web/vendor
 
 Saved products belong to one account and are not shared. The meal calculation stays in memory until it is saved as a meal.
 
+## Recipe suggestions
+
+ZWEI brings its own recipes (`web/recipes.mjs`), written for one person because partners usually cook apart. Their amounts refer to `web/ingredients.mjs`, so nutritional values are calculated and a cooked recipe can be saved as a meal.
+
+Suggestions are chosen on the device (`web/suggestions.mjs`) from the ingredients a person has chosen, their own meals, saved products and ratings. A chosen ingredient counts most. Foods are recognized by English and German names. Recent meals count more, each pick makes similar recipes less likely to follow, and a small daily variation keeps the list fresh. No service or model is involved, so nothing about eating habits leaves ZWEI and every suggestion can be explained.
+
+The server stores only ratings, chosen ingredients and the diet (`server/recipes.mjs`). They are private, part of the export and deleted with the account. Diets and exclusions follow from the ingredients. A test fails if an ingredient of a recipe is not recognized, because it could otherwise slip past an exclusion. To add a recipe, extend the list; its `id` must never change, because ratings refer to it.
+
 ## Profile and planning preferences
 
 Account setup is optional and its completion state is stored with the account. A planning time zone remains private until its owner explicitly shares it with their current pair. The sharing reference is cleared on disconnect and never carries over to another pair. Workout dates retain their canonical UTC instant, with device and shared partner time zones applied only for display. Display preferences store two non-sensitive readability flags locally on the device. Private weight records are stored in integer grams, with a transactional migration of the legacy kilogram column and an unchanged kilogram API.

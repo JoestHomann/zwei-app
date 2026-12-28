@@ -1497,6 +1497,43 @@ details.card {
   padding-block: 8px;
   font-size: 0.875rem;
 }
+.chips + .entries {
+  margin-top: 8px;
+}
+.recipe-items {
+  margin: 16px 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.recipe-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.recipe-items li span:last-child {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+.recipe-steps {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 20px;
+  padding-inline-start: 20px;
+}
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.choices legend {
+  padding: 0;
+  font-weight: 600;
+}
 .search-status {
   margin-block: 16px 0;
   font-weight: 600;
@@ -1515,6 +1552,13 @@ details.card {
   align-items: center;
   min-height: 44px;
   padding-inline: 8px;
+}
+
+/* Four pages fit in one line on the narrowest phones. */
+@media (max-width: 350px) {
+  .tabs {
+    gap: 10px;
+  }
 }
 
 /* Product scanner */

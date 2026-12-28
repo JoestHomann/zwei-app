@@ -18,6 +18,8 @@ const ASSETS = [
   "/layout.mjs",
   "/nutrition.mjs",
   "/ingredients.mjs",
+  "/recipes.mjs",
+  "/suggestions.mjs",
   "/setup.mjs",
   "/track.mjs",
   "/gpx.mjs",

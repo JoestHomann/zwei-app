@@ -294,3 +294,64 @@ test("an activity typed without a connection is kept until it is saved", async (
   );
   assert.deepEqual(problems, []);
 });
+
+test("recipes follow a person's own meals and stay private", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const [first, second] = [await phone(), await phone()];
+  await signIn(first, alex);
+  await openTab(first, "Nutrition");
+  const page = (name) =>
+    first
+      .getByRole("group", { name: "Nutrition pages" })
+      .getByRole("button", { name, exact: true });
+  await page("Recipes").click();
+  await first.getByText("A mix to start with.").waitFor();
+
+  await first.getByText("Ingredients you like", { exact: true }).click();
+  await first.getByLabel("Tofu").check();
+  await first.getByRole("button", { name: "Save ingredients" }).click();
+  await notice(first, "Saved.");
+  await first.getByText("1 chosen").waitFor();
+  await first
+    .locator('[data-entry^="idea:"]')
+    .first()
+    .getByText("You like tofu")
+    .waitFor();
+  await first.getByText("What you eat", { exact: true }).click();
+  await first.getByLabel("Diet").selectOption("vegetarian");
+  await first.getByRole("button", { name: "Save", exact: true }).click();
+  await notice(first, "Saved.");
+  await first.getByRole("button", { name: "Meals", exact: true }).click();
+  const idea = first.locator('[data-entry^="idea:"]').first();
+  const title = await idea.locator("strong").first().innerText();
+  await idea.locator("summary").click();
+  await idea.getByRole("button", { name: "I like this" }).click();
+  await notice(first, "You will see more like this.");
+  // The recipe stays where it is, open, and is listed as liked.
+  assert.equal(await idea.locator("strong").first().innerText(), title);
+  await first
+    .locator('[data-section="Recipes you like"]')
+    .getByText(title)
+    .waitFor();
+
+  await idea.getByRole("button", { name: "I ate this" }).click();
+  const meal = first.locator('[data-form="nutrition-post"]');
+  assert.equal(await meal.getByLabel("What did you eat?").inputValue(), title);
+  await meal.getByRole("button", { name: "Save only for me" }).click();
+  await notice(first, "Meal saved for you.");
+  await page("Recipes").click();
+  await first
+    .getByText(/You (often eat|recently had)/)
+    .first()
+    .waitFor();
+
+  await signIn(second, sam);
+  await openTab(second, "Nutrition");
+  await second.getByRole("button", { name: "Recipes", exact: true }).click();
+  await second.getByText("A mix to start with.").waitFor();
+  assert.equal(
+    await second.locator('[data-section="Recipes you like"]').count(),
+    0,
+  );
+  assert.deepEqual(problems, []);
+});

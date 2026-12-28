@@ -35,6 +35,7 @@ import {
   nutritionView,
   newMealPost,
   mealFrom,
+  mealFromRecipe,
   newNutritionState,
   chosenIngredient,
   ingredientCalories,
@@ -43,6 +44,13 @@ import {
   mealNutrition,
   kcal,
 } from "./nutrition.mjs";
+import {
+  defaultPreferences,
+  exclusions,
+  likableFoods,
+  recipeById,
+} from "./recipes.mjs";
+import { suggestRecipes } from "./suggestions.mjs";
 import {
   auth,
   connectionProblem,
@@ -592,6 +600,14 @@ function render() {
     return;
   }
   if (settingUp) setupStep ??= firstOpenStep(data);
+  if (nutrition.tab === "recipes")
+    nutrition.suggested ??= suggestRecipes({
+      userId: data.me.id,
+      posts: own(data, data.mealPosts),
+      foods: data.foods,
+      tastes: data.recipeTastes,
+      preferences: data.foodPreferences,
+    }).map((recipe) => recipe.id);
   main.innerHTML = settingUp
     ? setup(data, setupStep)
     : tab === "nutrition"
@@ -600,6 +616,8 @@ function render() {
           partner: data.pair?.partner,
           posts: own(data, data.mealPosts),
           goal: data.nutritionGoal,
+          tastes: data.recipeTastes,
+          preferences: data.foodPreferences,
         })
       : tab === "profile"
         ? profile(
@@ -730,6 +748,8 @@ function normalize(d) {
   return {
     ...d,
     nutritionGoal: d.nutritionGoal ?? { energy: null, protein: null },
+    recipeTastes: Array.isArray(d.recipeTastes) ? d.recipeTastes : [],
+    foodPreferences: d.foodPreferences ?? defaultPreferences,
     workouts: Array.isArray(d.workouts) ? d.workouts : [],
     weights: Array.isArray(d.weights) ? d.weights : [],
     foods: Array.isArray(d.foods) ? d.foods : [],
@@ -1067,6 +1087,31 @@ main.addEventListener("submit", async (event) => {
       },
       success: v.energy || v.protein ? "Daily goal saved." : "Goal removed.",
     });
+  if ((type === "food-preferences" || type === "food-likes") && data) {
+    let saved = false;
+    await mutate("/food-preferences", {
+      body: {
+        ...data.foodPreferences,
+        ...(type === "food-likes"
+          ? { likes: [...likableFoods].filter((name) => v[`like-${name}`]) }
+          : {
+              diet: v.diet,
+              avoid: Object.keys(exclusions).filter((x) => v[`avoid-${x}`]),
+            }),
+      },
+      success: "Saved. Your suggestions follow this now.",
+      onSuccess: () => {
+        nutrition.suggested = null;
+        saved = true;
+      },
+    });
+    // The form closes, which would leave the page far below the new suggestions.
+    if (saved && data)
+      main
+        .querySelector('[data-section="For you"]')
+        ?.scrollIntoView({ block: "start" });
+    return;
+  }
   if (type === "nutrition-food" && data) {
     const optional = (value) => (value === "" ? null : Number(value));
     const saved = await saveFood(
@@ -1427,6 +1472,8 @@ main.addEventListener("click", async (event) => {
     if (action === "nutrition-tab") {
       nutrition.tab = id;
       nutrition.entry = null;
+      nutrition.suggested = null;
+      nutrition.recipesShown = newNutritionState().recipesShown;
       render();
       main.querySelector(`.tabs [data-id="${id}"]`)?.focus();
       return;
@@ -1450,6 +1497,59 @@ main.addEventListener("click", async (event) => {
         .querySelector('[data-form="nutrition-post"]')
         ?.closest("section, .card")
         .scrollIntoView({ block: "start" });
+      return;
+    }
+    if (action === "nutrition-kind") {
+      nutrition.recipeKind = id;
+      nutrition.recipesShown = newNutritionState().recipesShown;
+      render();
+      main
+        .querySelector(`[data-action="nutrition-kind"][data-id="${id}"]`)
+        ?.focus({ preventScroll: true });
+      return;
+    }
+    if (action === "nutrition-more") {
+      const next = nutrition.recipesShown;
+      nutrition.recipesShown += newNutritionState().recipesShown;
+      render();
+      main
+        .querySelectorAll('[data-section="For you"] .entry > summary')
+        [next]?.focus({ preventScroll: true });
+      return;
+    }
+    const rating = {
+      "nutrition-like": target.getAttribute("aria-pressed") !== "true" || null,
+      "nutrition-hide": false,
+      "nutrition-unhide": null,
+    };
+    if (Object.hasOwn(rating, action)) {
+      const liked = rating[action];
+      return mutate("/recipe-tastes", {
+        body: { id, liked },
+        success: liked
+          ? "Saved. You will see more like this."
+          : liked === false
+            ? "This recipe will not be suggested again."
+            : "Rating removed.",
+      });
+    }
+    if (action === "nutrition-cooked") {
+      const recipe = recipeById.get(id);
+      if (
+        !recipe ||
+        (hasMeal(nutrition) &&
+          !confirm("Replace the meal you have started? It is not saved yet."))
+      )
+        return;
+      Object.assign(nutrition, mealFromRecipe(recipe), {
+        tab: "meal",
+        estimate: null,
+      });
+      notice("");
+      render();
+      main
+        .querySelector('[data-section="This meal"]')
+        ?.scrollIntoView({ block: "start" });
       return;
     }
     if (action === "nutrition-share" || action === "nutrition-private") {
