@@ -105,6 +105,7 @@ export async function verifyDeployment(origin, { allowLoopback = false } = {}) {
     "/views.mjs",
     "/feed.mjs",
     "/moments.mjs",
+    "/picture.mjs",
     "/layout.mjs",
     "/nutrition.mjs",
     "/push.mjs",

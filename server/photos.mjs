@@ -6,6 +6,7 @@ export const maxPhotoLength = 1500000;
 // Thousands of photos per account, but not enough to fill the disk of the server.
 const maxStorage = 1e9;
 export const workoutPhotoPath = /^\/api\/workouts\/([\w-]{1,80})\/photo$/;
+export const profilePhotoPath = "/api/profile/photo";
 
 export function migratePhotos(db) {
   db.exec(`
@@ -25,6 +26,11 @@ CREATE TABLE IF NOT EXISTS message_photos (
   photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE
 ) STRICT;
 CREATE INDEX IF NOT EXISTS message_photos_photo ON message_photos(photo_id);
+CREATE TABLE IF NOT EXISTS profile_photos (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX IF NOT EXISTS profile_photos_photo ON profile_photos(photo_id);
 -- A photo sent as a message has no other place in the app, so it ends with the message,
 -- also when the pair disconnects.
 CREATE TRIGGER IF NOT EXISTS message_photo_removed AFTER DELETE ON message_photos
@@ -36,6 +42,7 @@ BEGIN DELETE FROM photos WHERE id=OLD.photo_id; END;
 export const acceptsPhoto = (path) =>
   /^\/api\/meal-posts(?:\/[\w-]{1,80})?$/.test(path) ||
   path === "/api/encouragements" ||
+  path === profilePhotoPath ||
   workoutPhotoPath.test(path);
 
 export function validatePhoto(image, message = "This photo cannot be used.") {
@@ -62,7 +69,8 @@ export function parsePhoto(image) {
 }
 
 // A photo has no sharing state of its own. It is visible to a partner exactly as long
-// as an entry that uses it is shared with the current pair.
+// as an entry that uses it is shared with the current pair. A profile picture is visible
+// to the current partner, like the name.
 export function photoStore({ one, run, limit = maxStorage }) {
   const add = (uid, data) => {
     const used = one(
@@ -100,6 +108,15 @@ export function photoStore({ one, run, limit = maxStorage }) {
           add(uid, data),
         );
     },
+    // Replaces the own profile picture. Without data it is only removed.
+    setForProfile(uid, data) {
+      run(
+        "DELETE FROM photos WHERE id IN (SELECT photo_id FROM profile_photos WHERE user_id=?)",
+        uid,
+      );
+      if (data)
+        run("INSERT INTO profile_photos VALUES(?,?)", uid, add(uid, data));
+    },
     read(uid, pairId, photoId) {
       const row = one(
         `SELECT data FROM photos WHERE id=? AND (user_id=? OR EXISTS(
@@ -107,9 +124,12 @@ export function photoStore({ one, run, limit = maxStorage }) {
            SELECT 1 FROM workout_photos JOIN workouts ON workouts.id=workout_id
            WHERE photo_id=photos.id AND pair_id=?) OR EXISTS(
            SELECT 1 FROM message_photos JOIN encouragements ON encouragements.id=message_id
+           WHERE photo_id=photos.id AND pair_id=?) OR EXISTS(
+           SELECT 1 FROM profile_photos JOIN members USING(user_id)
            WHERE photo_id=photos.id AND pair_id=?))`,
         photoId,
         uid,
+        pairId,
         pairId,
         pairId,
         pairId,

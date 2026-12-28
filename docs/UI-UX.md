@@ -21,7 +21,7 @@ The accessibility baseline is WCAG 2.2 Level AA, including contrast, keyboard op
 
 Errors keep the current screen and the entered values whenever the server has answered. Only a failed connection hides private data, with a clear explanation, automatic reconnection and the unsaved entry restored afterwards. On touch devices, invitations, data exports and calendar files open the system share sheet, with a download as the fallback. Confirmations disappear after a few seconds, while errors stay visible. Existing plans appear before the form for a new one, and a partner's open proposal can be answered from Plan. The Plan tab shows how many proposals are waiting.
 
-Profile starts with the person, their last four weeks and personal bests. Settings follow as grouped rows that show their current value and open one at a time.
+Profile starts with the person, their last four weeks and personal bests. Settings follow as grouped rows that show their current value and open one at a time. A tap on the own picture or initial chooses a profile picture. The circle in the sheet shows exactly what will be saved, and it stays open until the picture is stored.
 
 Recording comes first in Activity: choose a type, then Start. Manual entry is the fallback behind a row. While an activity runs, only its time, distance, map and controls are visible, with large targets for use on the move.
 

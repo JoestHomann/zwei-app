@@ -45,7 +45,7 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 - Email verification before sign-in, time-limited password recovery via email, and revocation of previous sessions after a password change.
 - Connected days, a team goal that is won when both partners reach their own weekly goal, a weekly review, and an optional reunion date.
 - Individual or bulk privacy controls for daily routines shared earlier. A personal weekly goal can be shared explicitly while private activity minutes remain private.
-- Optional, exclusively private weight goal and editable profile display name.
+- Optional, exclusively private weight goal and editable profile name and picture.
 - Workout dates with templates, weekly repetition, proposals and renewed confirmation after changes, calendar file, and starting or logging the activity directly from the date.
 - Time-zone-aware workout date previews with explicitly shared planning time zones, including daylight saving offsets.
 - Cooking dates with an optional time, recipe or shopping notes and independent participation. A shared meal can become a cooking date.

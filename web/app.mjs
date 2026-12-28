@@ -51,6 +51,7 @@ import {
   recipeById,
 } from "./recipes.mjs";
 import { hasShare, newShare } from "./moments.mjs";
+import { createPictureEditor } from "./picture.mjs";
 import { suggestRecipes } from "./suggestions.mjs";
 import {
   auth,
@@ -138,6 +139,8 @@ const historyOptions = {
 const routes = new Map();
 // Loaded photos as object URLs, in memory only and discarded with the private view.
 let photos = new Map();
+// Loaded pictures of people, shown at once so that initials do not flash.
+const avatarUrls = new Map();
 // Photos known to be upright. They get a taller frame, also when rendered again.
 const uprightPhotos = new Set();
 let photoObserver = null;
@@ -149,6 +152,10 @@ const recorder = createRecorder({
 const scanner = createScanner({
   root: document.querySelector("#scanner"),
   app: document.querySelector("#app"),
+});
+const pictureEditor = createPictureEditor({
+  root: document.querySelector("#picture"),
+  save: savePicture,
 });
 // Returns a message when the recording could not be saved yet.
 async function saveRecording({ startedAt, imported, ...entry }) {
@@ -169,6 +176,32 @@ async function saveRecording({ startedAt, imported, ...entry }) {
   });
   if (saved) return "";
   return data && !recovery && !locked ? noticeMessage.textContent : waiting;
+}
+// The chosen part of the picture stays open until it is saved.
+async function savePicture(photo) {
+  const waiting =
+    "No connection to ZWEI. Your picture is not saved yet. Try again when you are online.";
+  if (recovery && storedActor()) await refresh({ quiet: true });
+  if (!data || busy || locked || recovery) return waiting;
+  let saved = false;
+  await mutate("/profile/photo", {
+    body: { photo },
+    timeout: 60000,
+    success: "Profile picture saved.",
+    onSuccess: () => (saved = true),
+  });
+  if (saved) return "";
+  return data && !recovery && !locked ? noticeMessage.textContent : waiting;
+}
+async function chooseProfilePhoto(file) {
+  // Returning from the photo library often refreshes the data in the meantime.
+  const actor = data.me.id;
+  const sameAccount = () => !locked && storedActor() === actor;
+  try {
+    await pictureEditor.open(file, sameAccount);
+  } catch {
+    if (sameAccount()) notice(unreadablePhoto, true);
+  }
 }
 async function reviewGpx(file) {
   const binding = data;
@@ -356,7 +389,9 @@ async function loadPhoto(img) {
       }).then((blob) => URL.createObjectURL(blob)),
     );
   try {
-    img.src = await cache.get(id);
+    const url = await cache.get(id);
+    if (cache === photos && img.closest(".avatar")) avatarUrls.set(id, url);
+    img.src = url;
     await img.decode();
     if (img.naturalHeight > img.naturalWidth) {
       uprightPhotos.add(id);
@@ -364,7 +399,9 @@ async function loadPhoto(img) {
     }
   } catch {
     cache.delete(id);
-    if (img.isConnected)
+    // An avatar falls back to the initial.
+    if (img.closest(".avatar")) img.remove();
+    else if (img.isConnected)
       img.parentElement.textContent = "The photo could not be loaded.";
   }
 }
@@ -383,7 +420,9 @@ function showPhotos() {
   main.querySelectorAll("img[data-photo]").forEach((img) => {
     if (uprightPhotos.has(img.dataset.photo))
       img.parentElement.classList.add("upright");
-    photoObserver.observe(img);
+    if (avatarUrls.has(img.dataset.photo))
+      img.src = avatarUrls.get(img.dataset.photo);
+    else photoObserver.observe(img);
   });
 }
 function forgetPhotos() {
@@ -392,6 +431,7 @@ function forgetPhotos() {
     url.then(URL.revokeObjectURL).catch(() => {});
   photos = new Map();
   uprightPhotos.clear();
+  avatarUrls.clear();
 }
 async function estimateFromPhoto(file) {
   const state = nutrition,
@@ -684,6 +724,15 @@ function render() {
     .forEach((el) => updateSchedulePreview(el.closest("form")));
   showRoutes();
   showPhotos();
+  // Bound to the input itself, because a refresh can replace the page while the photo
+  // library is open, and an event of a removed input no longer reaches the page.
+  for (const input of main.querySelectorAll("[data-profile-photo]"))
+    input.addEventListener("change", () => {
+      const [file] = input.files;
+      // Choosing the same file again must be noticed.
+      if (file && !busy && data)
+        chooseProfilePhoto(file).finally(() => (input.value = ""));
+    });
   if (historyOptions.share.open) openShare();
   if (busy)
     main.querySelectorAll("button,input,textarea,select").forEach((el) => {
@@ -754,6 +803,7 @@ async function showRoutes() {
 }
 function lock({ clearRemembered = true } = {}) {
   clearView();
+  pictureEditor.close();
   if (clearRemembered) inviteKeeper.forget();
   locked = true;
   recovery = false;
@@ -773,6 +823,7 @@ function openAccountLink() {
     location.pathname + location.search + "#today",
   );
   clearView();
+  pictureEditor.close();
   locked = true;
   recovery = false;
   sessionBinding.lock();
@@ -1965,6 +2016,14 @@ main.addEventListener("click", async (event) => {
     });
   if (action === "invite")
     return mutate("/pair/invite", { success: "Invitation code created." });
+  if (
+    action === "remove-profile-photo" &&
+    confirm("Remove your profile picture?")
+  )
+    return mutate("/profile/photo", {
+      body: { photo: null },
+      success: "Profile picture removed.",
+    });
   if (action === "remove-workout-photo" && confirm("Remove this photo?"))
     return mutate(`/workouts/${encodeURIComponent(id)}/photo`, {
       body: { photo: null },

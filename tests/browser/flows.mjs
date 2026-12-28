@@ -417,3 +417,57 @@ test("recipes follow a person's own meals and stay private", async (t) => {
   );
   assert.deepEqual(problems, []);
 });
+
+test("a profile picture replaces the initial for both people", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const [first, second] = [await phone(), await phone()];
+  await signIn(first, alex);
+  await signIn(second, sam);
+  await first
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Profile" })
+    .click();
+  const editor = first.getByRole("dialog", { name: "Profile picture" });
+  await first
+    .getByLabel("Add your profile picture")
+    .setInputFiles(new URL("../../web/icon-512.png", import.meta.url).pathname);
+  await editor.waitFor();
+  const canvas = editor.locator("canvas");
+  const pixels = () => canvas.evaluate((el) => el.toDataURL());
+  const whole = await pixels();
+  await editor.getByLabel("Zoom").fill("2");
+  const zoomed = await pixels();
+  assert.notEqual(zoomed, whole);
+  await canvas.press("ArrowRight");
+  const moved = await pixels();
+  assert.notEqual(moved, zoomed);
+  const box = await canvas.boundingBox();
+  await first.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await first.mouse.down();
+  await first.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2);
+  await first.mouse.up();
+  const dragged = await pixels();
+  assert.notEqual(dragged, moved);
+
+  // The chosen part survives a lost connection.
+  await first.context().setOffline(true);
+  await editor.getByRole("button", { name: "Use picture" }).click();
+  await editor.getByText("Your picture is not saved yet.").waitFor();
+  assert.equal(await pixels(), dragged);
+  await first.context().setOffline(false);
+  await first.locator(".profile-card").waitFor();
+  await editor.getByRole("button", { name: "Use picture" }).click();
+  await notice(first, "Profile picture saved.");
+  await editor.waitFor({ state: "hidden" });
+  await first.locator(".profile-picture img[src^=blob]").waitFor();
+
+  await second.reload();
+  await second.locator(".tile .avatar.partner img[src^=blob]").waitFor();
+
+  first.on("dialog", (dialog) => dialog.accept());
+  await first.locator("summary", { hasText: "Profile picture" }).click();
+  await first.getByRole("button", { name: "Remove picture" }).click();
+  await notice(first, "Profile picture removed.");
+  assert.equal(await first.locator(".avatar img").count(), 0);
+  assert.deepEqual(problems, []);
+});

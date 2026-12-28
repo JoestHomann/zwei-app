@@ -58,7 +58,7 @@ function tile(d, person, items, empty) {
     : moment
       ? words[moment.type](moment.entry)
       : checkin && quote(mood(checkin));
-  return `<li class="tile"><div class="tile-head">${avatar(person.name, mine ? "" : "partner")}<div><strong>${mine ? "You" : e(person.name)}</strong><span class="small">${shown ? e(postTime(shown.date, shown.at)) : "Nothing yet today"}</span></div></div>${
+  return `<li class="tile"><div class="tile-head">${avatar(person, mine ? "" : "partner")}<div><strong>${mine ? "You" : e(person.name)}</strong><span class="small">${shown ? e(postTime(shown.date, shown.at)) : "Nothing yet today"}</span></div></div>${
     shown
       ? `<button type="button" class="tile-frame" data-action="show-post" data-id="${e(postKey(shown))}">${content}</button>`
       : `<div class="tile-frame tile-empty">${empty}</div>`

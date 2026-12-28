@@ -12,8 +12,9 @@ import {
 import { formatKm } from "./track.mjs";
 
 const initial = (name) => e(Array.from(name.trim())[0]?.toUpperCase() ?? "?");
-export const avatar = (name, cls = "") =>
-  `<span class="avatar ${cls}" aria-hidden="true">${initial(name)}</span>`;
+// The initial stays visible until the picture has loaded, and when there is none.
+export const avatar = ({ name, photoId }, cls = "") =>
+  `<span class="avatar ${cls}" aria-hidden="true">${initial(name)}${photoId ? `<img data-photo="${e(photoId)}" alt="">` : ""}</span>`;
 
 // Days are the civil dates people entered. The time is shown when it belongs to that day.
 export function postTime(date, at, now = new Date()) {
@@ -192,16 +193,17 @@ const posts = (d, items) =>
     .map((item) => {
       const { type, entry, date, at } = item;
       const mine = entry.ownerId === d.me.id;
-      const partner = d.pair?.partner?.name ?? "Partner";
-      const name = mine ? d.me.name : partner;
+      const partner = d.pair?.partner ?? { name: "Partner" };
+      const person = mine ? d.me : partner;
+      const { name } = person;
       const key = e(postKey(item));
       const time = e(postTime(date, at));
       if (isSlim(item))
-        return `<li><article class="post post-slim" data-post="${key}" tabindex="-1">${avatar(name, mine ? "" : "partner")}<div><p><strong>${mine ? "You" : e(name)}</strong> ${e(type === "checkin" ? (moodLabels[entry.mood] ?? entry.mood) : entry.text)}</p>${answers(d, item, `<span class="small">${time}</span>`)}</div></article></li>`;
+        return `<li><article class="post post-slim" data-post="${key}" tabindex="-1">${avatar(person, mine ? "" : "partner")}<div><p><strong>${mine ? "You" : e(name)}</strong> ${e(type === "checkin" ? (moodLabels[entry.mood] ?? entry.mood) : entry.text)}</p>${answers(d, item, `<span class="small">${time}</span>`)}</div></article></li>`;
       const head =
         type === "team"
-          ? `${avatar(d.me.name)}${avatar(partner, "partner")}<div><strong>You and ${e(partner)}</strong>`
-          : `${avatar(name, mine ? "" : "partner")}<div><strong>${mine ? "You" : e(name)}</strong>`;
+          ? `${avatar(d.me)}${avatar(partner, "partner")}<div><strong>You and ${e(partner.name)}</strong>`
+          : `${avatar(person, mine ? "" : "partner")}<div><strong>${mine ? "You" : e(name)}</strong>`;
       return `<li><article class="post" data-post="${key}" tabindex="-1"><div class="post-head">${head}<div class="small">${time}</div></div></div>${content[type](entry)}${answers(d, item)}</article></li>`;
     })
     .join("")}</ul>`;

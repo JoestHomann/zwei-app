@@ -891,13 +891,15 @@ const hours = (minutes) =>
 const figure = (label, value) =>
   `<div><dt>${e(label)}</dt><dd class="value">${value}</dd></div>`;
 const kilometres = (meters) => `${formatKm(meters)} <small>km</small>`;
+const pictureBadge =
+  '<span class="picture-badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span>';
 function profileHeader(d, mine) {
   const since = new Date();
   since.setDate(since.getDate() - 27);
   const recent = mine.filter((w) => w.date >= localDay(since));
   const sum = (key) => recent.reduce((total, w) => total + (w[key] ?? 0), 0);
   const partner = d.pair?.partner;
-  return `<section class="card profile-card"><div class="profile-id">${avatar(d.me.name)}${partner ? avatar(partner.name, "partner") : ""}<div><h1>${e(d.me.name)}</h1><p class="subtext">${partner ? `Team with ${e(partner.name)}` : "Not connected yet"}</p></div></div><p class="eyebrow">Your last 4 weeks</p><dl class="figures">${figure("Activities", recent.length)}${figure("Time", hours(sum("minutes")))}${figure("Distance", sum("meters") ? kilometres(sum("meters")) : "–")}</dl></section>`;
+  return `<section class="card profile-card"><div class="profile-id"><label class="file-button profile-picture">${avatar(d.me)}${pictureBadge}<span class="sr-only">${d.me.photoId ? "Change" : "Add"} your profile picture</span><input type="file" accept="image/*" data-profile-photo></label>${partner ? avatar(partner, "partner") : ""}<div><h1>${e(d.me.name)}</h1><p class="subtext">${partner ? `Team with ${e(partner.name)}` : "Not connected yet"}</p></div></div><p class="eyebrow">Your last 4 weeks</p><dl class="figures">${figure("Activities", recent.length)}${figure("Time", hours(sum("minutes")))}${figure("Distance", sum("meters") ? kilometres(sum("meters")) : "–")}</dl></section>`;
 }
 function personalBests(d, mine) {
   const top = (key) =>
@@ -1010,6 +1012,11 @@ export function profile(
       ),
     ]) +
     rowGroup("Account", [
+      setting(
+        "Profile picture",
+        d.me.photoId ? "Added" : "Not set",
+        `<p class="note">Your connected partner can see your picture. Without one, ZWEI shows your initial.</p><div class="actions"><label class="btn secondary file-button">${d.me.photoId ? "Change picture" : "Choose a picture"}<input type="file" accept="image/*" data-profile-photo></label>${d.me.photoId ? button("Remove picture", "remove-profile-photo", "danger") : ""}</div>`,
+      ),
       setting(
         "Name",
         e(d.me.name),

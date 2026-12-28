@@ -30,6 +30,7 @@ import {
   migratePhotos,
   parsePhoto,
   photoStore,
+  profilePhotoPath,
   workoutPhotoPath,
 } from "./photos.mjs";
 export { HttpError } from "./validation.mjs";
@@ -123,8 +124,9 @@ export function openStore(
     const row = one(
       `SELECT u.id,u.name,u.email,u.email_verified_at AS emailVerifiedAt,
        p.time_zone AS timeZone,COALESCE(p.setup_complete,1) AS setupComplete,
-       p.time_zone_pair_id IS NOT NULL AS timeZoneShared
-       FROM users u LEFT JOIN profile_preferences p ON p.user_id=u.id WHERE u.id=?`,
+       p.time_zone_pair_id IS NOT NULL AS timeZoneShared,f.photo_id AS photoId
+       FROM users u LEFT JOIN profile_preferences p ON p.user_id=u.id
+       LEFT JOIN profile_photos f ON f.user_id=u.id WHERE u.id=?`,
       value,
     );
     return {
@@ -193,8 +195,9 @@ export function openStore(
     const pairId = getPair(uid);
     const partner = pairId
       ? one(
-          `SELECT u.id,u.name,CASE WHEN p.time_zone_pair_id=m.pair_id THEN p.time_zone END AS timeZone
+          `SELECT u.id,u.name,CASE WHEN p.time_zone_pair_id=m.pair_id THEN p.time_zone END AS timeZone,f.photo_id AS photoId
            FROM users u JOIN members m ON m.user_id=u.id
+           LEFT JOIN profile_photos f ON f.user_id=u.id
            LEFT JOIN profile_preferences p ON p.user_id=u.id WHERE m.pair_id=? AND u.id<>?`,
           pairId,
           uid,
@@ -364,6 +367,9 @@ export function openStore(
         imports.revoke(uid);
       } else if (path === "/api/profile" && verb === "POST") {
         run("UPDATE users SET name=? WHERE id=?", text(b.name, 80), uid);
+      } else if (path === profilePhotoPath && verb === "POST") {
+        validate(Object.hasOwn(b, "photo"));
+        photos.setForProfile(uid, parsePhoto(b.photo));
       } else if (path === "/api/profile/time-zone" && verb === "POST") {
         validate(Object.hasOwn(b, "timeZone") && typeof b.shared === "boolean");
         const zone = b.timeZone === null ? null : timeZone(b.timeZone);
