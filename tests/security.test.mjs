@@ -80,6 +80,38 @@ test("changing the address within an IPv6 network does not avoid the sign-in lim
   assert.equal(await login("2001:db8:1:3::1"), 400);
 });
 
+test("a session in use is extended and an unused one ends", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const { port, post, mail } = await start(t);
+  const email = "a@example.invalid";
+  await post("/register", {
+    name: "A",
+    email,
+    password,
+    code: "synthetic-test-code",
+  });
+  while (!mail.length) await new Promise((resolve) => setTimeout(resolve, 5));
+  const token = new URL(mail[0].link).hash.split("=")[1];
+  await post("/verify-email", { token, password });
+  const signedIn = await post("/login", { email, password });
+  const issued = signedIn.headers.get("set-cookie");
+  const cookie = issued.split(";")[0];
+  const open = async (daysLater) => {
+    t.mock.timers.setTime(Date.now() + daysLater * 864e5);
+    const response = await fetch(`http://127.0.0.1:${port}/api/dashboard`, {
+      headers: { cookie },
+    });
+    await response.arrayBuffer();
+    return [response.status, response.headers.get("set-cookie")];
+  };
+  assert.deepEqual(await open(0), [200, null]);
+  assert.deepEqual(await open(20), [200, issued]);
+  assert.deepEqual(await open(0), [200, null]);
+  // 40 days after signing in, but only 20 after the last use.
+  assert.deepEqual(await open(20), [200, issued]);
+  assert.deepEqual(await open(31), [401, null]);
+});
+
 test("password guesses for deleting an account are limited", async (t) => {
   const { post, mail } = await start(t);
   const email = "a@example.invalid";

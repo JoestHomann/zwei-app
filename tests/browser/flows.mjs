@@ -61,6 +61,40 @@ test("two people register, verify their email and connect", async (t) => {
   assert.deepEqual(problems, []);
 });
 
+// Closing the page and opening a new one loses the same state as leaving the app on a phone.
+const reopen = async (page) => {
+  const context = page.context();
+  await page.close();
+  const next = await context.newPage();
+  await next.goto("/");
+  return next;
+};
+const today = (page) =>
+  page.getByRole("heading", { name: "Today", level: 1 }).waitFor();
+const signInForm = (page) => page.getByLabel("Email").waitFor();
+
+test("a phone stays signed in after ZWEI was closed, until signing out", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  let page = await phone();
+  await signIn(page, alex);
+  page = await reopen(page);
+  await today(page);
+  await page.evaluate(() => (location.hash = "#profile"));
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await signInForm(page);
+  await signInForm(await reopen(page));
+  assert.deepEqual(problems, []);
+});
+
+test("a shared device asks for the password again after ZWEI was closed", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const page = await phone();
+  await page.getByLabel("Keep me signed in on this device").uncheck();
+  await signIn(page, alex);
+  await signInForm(await reopen(page));
+  assert.deepEqual(problems, []);
+});
+
 test("a shared activity can be answered and made private again", async (t) => {
   const { phone, problems } = await startCouple(t);
   const [first, second] = [await phone(), await phone()];

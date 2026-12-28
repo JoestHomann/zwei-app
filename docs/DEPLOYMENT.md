@@ -130,7 +130,7 @@ Use a persistent service manager so the application restarts after outages and h
 
 - iPhone: open the same HTTPS URL in Safari on both iPhones. Tap Share (in the Page Menu on some Safari versions), then Add to Home Screen. If necessary, find it under Edit Actions. Enable Open as Web App if offered, then tap Add. Launch ZWEI from the new home-screen icon. No Apple Developer account or App Store submission is required. See [Apple's iPhone installation guide](https://support.apple.com/en-us/guide/iphone/iphea86e5236/ios).
 - Android: open the HTTPS URL in Chrome, then Menu → Install app or Add to Home Screen.
-- Use separate verified accounts. Email verification and recovery links may open in Safari instead of the installed app; after completing the link, return to the ZWEI icon and sign in there. Select Keep me signed in on this device only on your personal phone to resume the verified session after closing the app. Browser storage clearing, cookie expiration and password recovery require a new sign-in.
+- Use separate verified accounts. Email verification and recovery links may open in Safari instead of the installed app; after completing the link, return to the ZWEI icon and sign in there. Keep me signed in on this device is on by default and resumes the verified session after closing the app; turn it off on a shared device. A session ends after 30 days without use. Browser storage clearing, cookie expiration and password recovery require a new sign-in.
 - Generate the partner invitation code in Profile and share it manually with the other account. Both phones use the same server address, even on different Wi-Fi or mobile networks.
 
 ### Two-phone acceptance test
@@ -138,7 +138,7 @@ Use a persistent service manager so the application restarts after outages and h
 Run the smoke test with synthetic data before entering actual personal information. On two physical iPhones:
 
 1. Install ZWEI and verify each email. Check the icon, app name, standalone layout, portrait and landscape safe areas, and keyboard when editing forms.
-2. Sign in with independent accounts, enable remembered sign-in on your own devices, close the web apps and relaunch from the icons. Verify that sign-out and a password reset require a new sign-in.
+2. Sign in with independent accounts, leave Keep me signed in on this device on, close the web apps and relaunch from the icons. Verify that sign-out and a password reset require a new sign-in.
 3. Connect the pair and use two different networks. Share a workout and routine, refresh the other phone, and verify shared totals. Add a private workout, weight and nutrition calculation; confirm they are private. Test unsharing and changing a workout date.
 4. Switch to airplane mode. Private information should be hidden when the connection is lost. Enter an activity before disconnecting, then reconnect and verify that the authenticated view and the unsaved entry return. Share an invitation code and a data export through the share sheet. Check larger text and contrast and make sure all navigation and inputs remain usable.
 5. Verify real SMTP delivery and recovery, restore a backup into an isolated test instance, and close registration before the private beta begins.

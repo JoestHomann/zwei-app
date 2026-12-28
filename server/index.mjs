@@ -5,6 +5,7 @@ import { resolve, relative, extname, sep, dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { isIP } from "node:net";
 import { openStore, HttpError } from "./store.mjs";
+import { sessionDays } from "./accounts.mjs";
 import { versionedFiles, versionPlaceholder, webVersion } from "./release.mjs";
 import { createProductSource } from "./nutrition.mjs";
 import { createTileSource } from "./tiles.mjs";
@@ -102,7 +103,7 @@ function setSession(res, token, production) {
       "=" +
       (token ?? "") +
       "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" +
-      (token ? 2592000 : 0) +
+      (token ? sessionDays * 86400 : 0) +
       (production ? "; Secure" : ""),
   );
 }
@@ -338,8 +339,11 @@ export function createApp({
         const uid = store.authenticate(token);
         if (req.headers["x-zwei-actor"] && req.headers["x-zwei-actor"] !== uid)
           fail(409, "Account changed. Please sign in again.");
-        if (path === "/api/dashboard" && verb === "GET")
-          return json(res, 200, withServices(store.dashboard(uid)));
+        if (path === "/api/dashboard" && verb === "GET") {
+          const dashboard = withServices(store.dashboard(uid));
+          if (store.renewSession(token)) setSession(res, token, production);
+          return json(res, 200, dashboard);
+        }
         if (path === "/api/nutrition/products" && verb === "GET") {
           const query = new URL(req.url, "http://localhost").searchParams;
           const found = await products.search(
