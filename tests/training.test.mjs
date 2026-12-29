@@ -16,6 +16,7 @@ import {
   trainingProgress,
 } from "../web/training.mjs";
 import { drawing, figure, phaseAt } from "../web/figure.mjs";
+import { dateKind } from "../web/views.mjs";
 import { finishedEntries, parseWorkout } from "../web/trainer.mjs";
 import {
   enteredTraining,
@@ -182,7 +183,7 @@ test("weights, breaks and long runs change the goals", () => {
   const back = find(nextWorkout(plan(), paused, { now }), "squat");
   assert.deepEqual(back.sets, [8, 8, 8]);
   assert.match(back.why, /break/);
-  const run = [{ kind: "Run", date: "2026-03-10", minutes: 70 }];
+  const run = [{ kind: "Running", date: "2026-03-10", minutes: 70 }];
   const legs = nextWorkout(plan(), [], { now, activities: run }).items[0];
   assert.equal(legs.sets.length, 2);
   assert.match(legs.why, /long run/);
@@ -541,6 +542,24 @@ test("Plan and Activity show the next workout and its reasons", () => {
       avoid: ["knees"],
       place: "gym",
     },
+  );
+});
+
+test("a shared date starts the own workout of each person", () => {
+  const d = {
+    me: { id: "a" },
+    pair: { partner: { id: "b", name: "Sam" } },
+    workouts: [],
+    training: { plan: plan(), sessions: [] },
+  };
+  assert.equal(
+    dateKind(d, { title: "Training together" }),
+    "Strength training",
+  );
+  assert.match(trainingSection(d, now), /Train at the same time as Sam/);
+  assert.doesNotMatch(
+    trainingSection({ ...d, pair: null }, now),
+    /Train at the same time/,
   );
 });
 
