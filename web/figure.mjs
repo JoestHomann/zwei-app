@@ -120,6 +120,9 @@ export const thumbnail = (id) => {
   const x = drawn(id);
   return `<svg class="figure figure-small" viewBox="0 -26 240 196" aria-hidden="true">${drawing(x, stillPhase(x))}</svg>`;
 };
+// A pause stays until the person plays again, also on the next exercise.
+let paused = false;
+const pauseLabel = () => (paused ? "Play animation" : "Pause animation");
 // The moving picture. It can be paused, and shows start and end instead of motion for
 // people who have asked their device for less of it.
 export const figure = (id) => {
@@ -128,7 +131,7 @@ export const figure = (id) => {
   const frame = `0 ${top} 240 ${170 - top}`;
   const picture = (phase, cls, extra = "") =>
     `<svg class="figure ${cls}" viewBox="${frame}" aria-hidden="true"${extra}>${drawing(x, phase)}</svg>`;
-  return `<div class="stage"><div class="stage-moving">${picture(0, "", ` data-figure="${e(id)}"`)}<button type="button" class="stage-pause" data-figure-pause aria-label="Pause animation"></button></div><div class="stage-still" role="img" aria-label="${e(x.name)}: start and end position">${picture(0, "")}${picture(stillPhase(x), "")}</div></div>`;
+  return `<div class="stage"><div class="stage-moving">${picture(0, "", ` data-figure="${e(id)}"`)}<button type="button" class="stage-pause${paused ? " is-paused" : ""}" data-figure-pause aria-label="${pauseLabel()}"></button></div><div class="stage-still" role="img" aria-label="${e(x.name)}: start and end position">${picture(0, "")}${picture(stillPhase(x), "")}</div></div>`;
 };
 
 const ease = (t) => t * t * (3 - 2 * t);
@@ -155,25 +158,19 @@ export function phaseAt(x, ms) {
     ? smooth(time, 400, down)
     : 1 - smooth(time, 400 + down + stay, up);
 }
-// Moves every figure on the page. One clock keeps going across renders.
+// Moves every visible figure on the page. One clock keeps going across renders.
 export function animateFigures(root = document) {
   const less = matchMedia("(prefers-reduced-motion: reduce)");
-  let paused = false;
   let elapsed = 0;
   let last = 0;
   root.addEventListener("click", ({ target }) => {
-    const button = target.closest?.("[data-figure-pause]");
-    if (!button) return;
+    if (!target.closest?.("[data-figure-pause]")) return;
     paused = !paused;
-    show(button);
+    for (const button of root.querySelectorAll("[data-figure-pause]")) {
+      button.setAttribute("aria-label", pauseLabel());
+      button.classList.toggle("is-paused", paused);
+    }
   });
-  const show = (button) => {
-    button.setAttribute(
-      "aria-label",
-      paused ? "Play animation" : "Pause animation",
-    );
-    button.classList.toggle("is-paused", paused);
-  };
   function frame(now) {
     requestAnimationFrame(frame);
     const step = Math.min(100, now - last);
@@ -181,16 +178,10 @@ export function animateFigures(root = document) {
     if (paused || less.matches) return;
     elapsed += step;
     for (const svg of root.querySelectorAll("svg[data-figure]")) {
-      if (!svg.checkVisibility?.() && svg.checkVisibility) continue;
+      if (svg.checkVisibility && !svg.checkVisibility()) continue;
       const x = drawn(svg.dataset.figure);
       svg.innerHTML = drawing(x, phaseAt(x, elapsed));
     }
   }
   requestAnimationFrame(frame);
-  // A new page starts moving again.
-  return {
-    play() {
-      paused = false;
-    },
-  };
 }

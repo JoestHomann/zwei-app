@@ -14,6 +14,13 @@ import {
   trainingProgress,
 } from "../web/training.mjs";
 import { drawing, figure, phaseAt } from "../web/figure.mjs";
+import { finishedEntries, parseWorkout } from "../web/trainer.mjs";
+import {
+  enteredTraining,
+  trainingDetails,
+  trainingSection,
+  trainingStart,
+} from "../web/training-view.mjs";
 
 const plan = (changes = {}) => ({
   days: 3,
@@ -328,4 +335,82 @@ test("the plan and its workouts are saved for their owner only", (t) => {
   assert.equal(a.view().training.sessions.length, 1);
   a.send("/workouts/" + a.view().training.sessions[0].workoutId, {}, "DELETE");
   assert.deepEqual(a.view().training.sessions, []);
+});
+
+test("Plan and Activity show the next workout and its reasons", () => {
+  const d = {
+    me: { id: "a" },
+    workouts: [],
+    training: { plan: null, sessions: [] },
+  };
+  assert.match(trainingSection(d, now), /Create my plan/);
+  assert.equal(trainingStart(d, now), "");
+  d.training.plan = plan();
+  const html = trainingSection(d, now);
+  assert.match(html, /Week 2 of 6 · 0 of 3 workouts this week/);
+  assert.match(html, /class="primary full" data-action="training-start"/);
+  assert.match(html, /3 × 8 reps/);
+  assert.match(html, /First time\. Start light/);
+  // Activity keeps its own orange button for recording.
+  assert.doesNotMatch(trainingStart(d, now), /primary/);
+  d.training.sessions = ["09", "10", "11"].map((day, i) => ({
+    ...session("2026-03-" + day, "full-a", ["squat", [11, 10], "right"]),
+    workoutId: "w" + i,
+  }));
+  const complete = trainingSection(d, now);
+  assert.match(complete, /Your week is complete/);
+  assert.doesNotMatch(complete, /class="primary/);
+  assert.match(trainingDetails(d, "w1"), /11, 10 reps · Right/);
+  assert.equal(trainingDetails(d, "other"), "");
+  d.training.plan = plan({ started: "2026-01-05" });
+  assert.match(trainingSection(d, now), /training-continue/);
+  assert.deepEqual(
+    enteredTraining({
+      days: "2",
+      minutes: "20",
+      level: "new",
+      "equipment-band": "on",
+      "avoid-knees": "on",
+    }),
+    {
+      days: 2,
+      minutes: 20,
+      level: "new",
+      equipment: ["band"],
+      avoid: ["knees"],
+    },
+  );
+});
+
+test("an interrupted workout continues only for its owner", () => {
+  const workout = {
+    id: "c".repeat(32),
+    actorId: "a",
+    plan: plan(),
+    sessions: [],
+    startedAt: 1,
+    day: "full-a",
+    title: "Full body A",
+    index: 0,
+    items: [
+      { exercise: "squat", sets: [8, 8], done: [8], why: "" },
+      { exercise: "push-up", sets: [5, 5], done: [], why: "" },
+    ],
+  };
+  const read = (changes, actor = "a") =>
+    parseWorkout(JSON.stringify({ ...workout, ...changes }), actor);
+  assert.deepEqual(read({}), workout);
+  assert.equal(read({}, "b"), null);
+  assert.equal(read({ index: 3 }), null);
+  assert.equal(read({ day: "other" }), null);
+  assert.equal(read({ items: [] }), null);
+  assert.equal(
+    read({ items: [{ exercise: "unknown", sets: [1], done: [] }] }),
+    null,
+  );
+  assert.equal(parseWorkout("broken", "a"), null);
+  assert.equal(parseWorkout(null, "a"), null);
+  assert.deepEqual(finishedEntries(workout), [
+    { exercise: "squat", reps: [8], target: [8], feel: "right" },
+  ]);
 });

@@ -27,6 +27,10 @@ The collection behind See all holds every own activity, grouped by month, with a
 
 Recording comes first in Activity: choose a type, then Start. Manual entry is the fallback behind a row. While an activity runs, only its time, distance, map and controls are visible, with large targets for use on the move.
 
+The training plan lives in Plan, because it answers what comes next. Activity only offers to start that workout, below the orange Start for recordings. The plan shows a single next workout with its exercises and gives a reason for each goal. The number of workouts a week counts, not fixed days, and a missed one is never pointed out. During a workout one step is visible at a time: exercise, rest, or how it felt.
+
+Exercises are shown by a figure of thin lines with an open head and visible joints, seen from the side. Orange marks only what works, and the far arm and leg are grey. Every animation has a pause button. People who prefer reduced motion see the start and the end position side by side instead.
+
 Your week in Activity puts one day in the centre. Seven bars from Monday to Sunday show calories, minutes or distance, and a tap opens a day: its burned calories, active time, distance and every activity with its own share. The week follows with its total, the average per active day and the way to the weekly goal. The running week is compared with the last one up to the same weekday, so a Tuesday never looks bad only because it is Tuesday. Less than last week has no warning colour. Estimated calories always say "about" (a "~" above the bars), and a missing value is named instead of shown as zero. Older weeks say only whether the goal was reached, because the goal may have been a different one.
 
 Today opens with both people side by side, the partner first. Each tile shows the latest shared photo, activity, meal or goal, and the mood below it. A short message fills the tile only when there is nothing else. An empty tile offers a nudge to the partner, or sharing for oneself. A tap on a tile leads to its post.
@@ -54,9 +58,9 @@ An activity both did is one post with both names, one album and one column of fi
 | Tab       | Question                | Contains                                                                                                                  | Leaves out                                 |
 | --------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | Today     | What is new between us? | Latest moment and mood of both, share button, posts since yesterday evening, reactions, replies, countdown to the reunion | Recording, goal settings, dates            |
-| Activity  | What am I doing?        | Recording, adding a past activity, weight, week by day                                                                    | Anything from the partner, past activities |
+| Activity  | What am I doing?        | Recording, starting the planned workout, adding a past activity, weight, week by day                                      | Anything from the partner, past activities |
 | Nutrition | What am I eating?       | Diary of the day in four parts, recipes for me, saved products, product search                                            |                                            |
-| Plan      | What do we have ahead?  | Workout and cooking dates, connected days, team goal, reunion                                                             | Posts, recording                           |
+| Plan      | What do we have ahead?  | Training plan, workout and cooking dates, connected days, team goal, reunion                                              | Posts, recording                           |
 | Profile   | Who am I here?          | Four-week summary, bests, own activities, settings                                                                        |                                            |
 
 Links to the former Together tab open Plan.

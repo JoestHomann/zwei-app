@@ -104,6 +104,18 @@ Web apps receive no positions while the screen is locked. The app keeps the scre
 
 A route can reveal where someone lives. It is stored separately from the workout, returned only to its owner and included in their export. Sharing an activity shares its type, time and distance. Map images are requested by the server, so OpenStreetMap sees the map section but not the person's IP address or account. The server follows the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/), which suits a private app with two users. A larger audience needs a commercial or self-hosted map service.
 
+## Training plan
+
+The training plan (`web/training.mjs`) consists of rules without browser APIs or an AI service. The next workout follows only from the settings and the saved workouts, so the same history always gives the same result and nothing planned has to be stored. `web/exercises.mjs` lists the exercises; an id must never change, because saved workouts refer to it.
+
+- **Choice.** Two or three workouts a week alternate between two full-body days, four between upper body and legs. Each day is a list of movements, and each movement a ladder of versions from easy to hard. Exercises that need missing equipment or strain an area the person wants to spare are left out, and another movement takes the place.
+- **Progress.** An exercise grows from the lower to the upper end of its range. "Easy" adds a step to every set, "Right" to the weakest one, "Hard" repeats. At the top the next version follows, or more weight. Two hard workouts below the goal lead one version back, and the harder one returns only after "Easy". After more than 14 days the goal drops by about a fifth.
+- **Other sport.** A run or ride of at least 60 minutes or 10 km today or yesterday takes one set from the leg exercises.
+
+The animations are drawn by ZWEI itself. `web/exercise-poses.mjs` names a few joints per pose, seen from the side, and `web/figure.mjs` calculates elbows and knees from fixed bone lengths and moves between the poses. No images, videos or outside sources are involved, so they work offline and may be published with the source.
+
+The workout screen (`web/trainer.mjs`) works like the recording screen: it lies outside the regular views and keeps the workout on the device until it is saved or discarded. It is saved as an activity of the type Strength training through `POST /workouts`, so weekly goals, sharing and safe retries stay the same.
+
 ## Products and barcodes
 
 Products come from Open Food Facts. Its older search on `world.openfoodfacts.org` answers anonymous requests with an error page when it is busy, which broke the first version of the finder. ZWEI therefore searches through `search.openfoodfacts.org` and uses the older service only to look up a single barcode, with the search as fallback. Results are limited to products sold in Germany. Store information is free text entered by the community, so a store filter asks for all common spellings and the store's own brands.
