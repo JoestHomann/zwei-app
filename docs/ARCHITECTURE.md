@@ -44,6 +44,17 @@ Weight loss never lowers the limit below 1200 kcal for women and 1500 kcal for m
 
 `web/week.mjs` compares the last complete days with the goal, on the device only. A day counts when it has entries, all of them have an energy value and they add up to at least half of the goal. Days before the current limit are left out. A slower pace is proposed when at least ten of the last 14 days count and more than half of those are over, and only while the calculated limit is still the goal.
 
+### Weight check
+
+`web/weight-check.mjs` compares the weight with the planned pace over three weeks, or four if the person chooses so because their cycle affects the weight. It runs on the device and only while the calculated limit is still the goal and weight loss is planned. It never changes anything by itself. The thresholds are product decisions, not medical limits:
+
+- **Trend.** A straight line through all entries of the period, so no single entry decides. The smoothed line of the chart lags behind and would report a slower loss than there is. It needs at least five entries in three weeks (seven in four), with some in the first and last five days. Without an entry for more than four days, the diary asks for one.
+- **Difference.** A gain of at least 0.5 kg, less than half of the planned loss, or a loss of more than one and a half times the plan and at least 0.25 kg a week above it. The first week of a new limit mostly loses water, so a fast loss counts one week later.
+- **Diary first.** If less than two thirds of the days are fully logged, or the average including cheat days is more than 5 % over the goal, the limit is not the reason. ZWEI then offers two weeks of closer logging or a slower pace, never a lower limit.
+- **Limit kept.** The needs were estimated too high. The person chooses between 100 to 200 kcal less a day, two to four extra sessions of 30 minutes a week, half of both, or no change. The sessions raise the existing weekly activity goal, starting from what the person does now. After a fast loss ZWEI offers 100 to 200 kcal more, or points out that the limit was not used up.
+
+A lower limit is stored as a correction of the estimated needs (`calorie_checks`), so it survives a new weight or pace. Other answers about the body or the day start without it. The correction is at most 500 kcal, and the lowest limits above still apply. The server checks both again. Every answer starts a new comparison, except closer logging, which is looked at after two weeks. While this hint is visible, the slower pace after two weeks over the goal is not proposed as well.
+
 ## Own week in Activity
 
 The own week in Activity (`web/active-week.mjs`) is calculated on the device from the own activities in the dashboard, which holds the latest 500. When that list is full, weeks start after its oldest one, because that week could be incomplete. A comparison of calories needs a value for every activity on both sides, otherwise it is left out.

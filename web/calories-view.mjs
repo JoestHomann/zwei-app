@@ -1,6 +1,7 @@
 import {
   birthYears,
   calorieLimit,
+  correctionOf,
   days,
   exercise,
   heights,
@@ -32,6 +33,7 @@ export const enteredPlan = (values) => ({
   exercise: values.exercise,
   pace: values.pace === undefined ? null : Number(values.pace),
   kg: Number(values.kg),
+  weeks: values.fourWeeks ? 4 : 3,
 });
 const reasons = {
   underweight:
@@ -46,10 +48,11 @@ function explanation({ need, limit, pace, held }) {
   if (held) return reasons[held];
   return pace ? `About ${pace} kg a week.` : "This keeps your weight.";
 }
-export function limitPreview(plan, goalKg) {
+export function limitPreview(plan, goalKg, saved) {
   if (!isPlan(plan)) return "Fill in all fields to see your limit.";
-  const result = calorieLimit(plan, { goalKg });
-  return `<span class="big">${formatNumber(result.limit)} <small>kcal a day</small></span><span>You use about ${formatNumber(result.need)} kcal a day. ${explanation(result)}</span>`;
+  const correction = correctionOf(plan, saved);
+  const result = calorieLimit({ ...plan, correction }, { goalKg });
+  return `<span class="big">${formatNumber(result.limit)} <small>kcal a day</small></span><span>You use about ${formatNumber(result.need)} kcal a day. ${explanation(result)}${correction ? ` This includes ${formatNumber(Math.abs(correction))} kcal ${correction < 0 ? "less" : "more"} because of your weight trend.` : ""}</span>`;
 }
 export function calorieForm(d, name, submit) {
   const saved = d.caloriePlan;
@@ -63,5 +66,5 @@ export function calorieForm(d, name, submit) {
     )
     .join(
       "",
-    )}</fieldset><p class="limit-preview" data-limit-preview aria-live="polite">${limitPreview({ ...saved, kg }, d.me.weightGoalKg ?? null)}</p>${submit}<p class="note">An estimate for healthy adults, only visible to you. Update it when your weight changes. Exercise is already included. Please ask a doctor instead if you are pregnant, breastfeeding, ill or have had an eating disorder.</p></form>`;
+    )}</fieldset><label class="check"><input type="checkbox" name="fourWeeks"${saved?.weeks === 4 ? " checked" : ""}><span>Compare my weight over 4 weeks instead of 3<br><span class="field-hint">Better if your cycle affects your weight.</span></span></label><p class="limit-preview" data-limit-preview aria-live="polite">${limitPreview({ ...saved, kg }, d.me.weightGoalKg ?? null, saved)}</p>${submit}<p class="note">An estimate for healthy adults, only visible to you. Update it when your weight changes. Exercise is already included. Please ask a doctor instead if you are pregnant, breastfeeding, ill or have had an eating disorder.</p></form>`;
 }

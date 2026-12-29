@@ -33,6 +33,7 @@ import {
   weekReview,
   weightChange,
 } from "./week.mjs";
+import { weightCheck } from "./weight-check.mjs";
 import { macroFigures, mealDetails } from "./feed.mjs";
 import { album, photoPicker, photosOf } from "./photos.mjs";
 import { entryRow, icons, row, section } from "./layout.mjs";
@@ -161,7 +162,9 @@ function yourWeek(options) {
     trend && ["Weight trend", weightText(trend)],
   ].filter(Boolean);
   const recipe = title && fillingRecipe(options);
-  const slower = slowerPace(options, today);
+  // Two proposals at once would contradict each other.
+  const slower =
+    !weightCheck(options, today)?.kind && slowerPace(options, today);
   return `<section class="recent-days" data-section="Your week"><h2>Your last days</h2>${title ? `<p><strong>${title}</strong><br>${text}</p>` : ""}${
     facts.length
       ? `<dl>${facts.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("")}</dl>`
@@ -175,6 +178,79 @@ function yourWeek(options) {
       ? `<div class="slower-pace"><p><strong>Your goal may be too strict</strong><br>Most of the last two weeks were over it. That says more about the goal than about you. ${slower.pace ? `At ${slower.pace} kg a week` : "To keep your weight for now,"} you would have ${kcal(slower.limit)} kcal a day.</p><div class="actions">${button(`Use ${kcal(slower.limit)} kcal`, "nutrition-pace", "secondary", slower.pace)}${button("Keep my goal", "nutrition-pace", "secondary", "keep")}</div></div>`
       : ""
   }</section>`;
+}
+const choice = (id, text, hint = "", action = "nutrition-check") =>
+  button(
+    `<strong>${text}</strong>${hint ? `<span class="small">${hint}</span>` : ""}`,
+    action,
+    "secondary full",
+    id,
+  );
+const session = (count) => `${count} × 30 min`;
+// Whether the weight follows the plan, and what could be changed if it does not.
+function weightCard(options) {
+  const check = weightCheck(options);
+  if (!check) return "";
+  if (!check.kind)
+    return `<section class="weight-check" data-section="Weight check"><h2>Time to weigh yourself</h2><p>${check.last ? `Your last entry is ${check.last} days old. ` : ""}With about two entries a week, ZWEI can tell whether your calorie limit works.</p><form class="form" data-form="weight"><input type="hidden" name="date" value="${localDay()}"><label>Weight in kg<input name="kg" type="number" required min="20" max="500" step="0.1" inputmode="decimal"></label><button class="secondary full" type="submit">Save weight</button></form><p class="note">Only visible to you. Mornings before breakfast compare best.</p></section>`;
+  const { kind, change, planned, weeks, cause, eaten, logged, of } = check;
+  const { limit } = options.person.caloriePlan;
+  const title = {
+    gain: "Your weight is going up",
+    slow: "You are losing more slowly than planned",
+    fast: "You are losing faster than planned",
+  }[kind];
+  const amount = Math.abs(change);
+  const facts = `${amount ? `${change < 0 ? "Down" : "Up"} about ${kcal(amount)} kg` : "Steady"} over ${weeks} weeks. ${planned ? `Your plan was about ${kcal(planned)} kg down.` : "Your plan was to lose a little."}`;
+  const reason = {
+    gaps: `${logged} of ${of} days were fully logged, so the limit itself may be fine.`,
+    over: `You ate about ${kcal(eaten)} kcal a day${check.cheat ? ", cheat days included" : ""}. That is ${kcal(eaten - limit)} over your goal, so a lower one would not help.`,
+    under: `You ate about ${kcal(eaten)} kcal a day. Eating up to your goal of ${kcal(limit)} kcal is enough to slow down.`,
+    limit:
+      kind === "fast"
+        ? "You seem to use more than estimated, so you can eat more."
+        : "You kept to your limit. You seem to use less than estimated, which is no fault of yours.",
+  }[cause];
+  const text = {
+    log: () => choice("log", "Log more closely for two weeks"),
+    slower: ({ pace, limit }) =>
+      choice(
+        pace,
+        pace ? `Plan ${pace} kg a week` : "Keep my weight for now",
+        `${kcal(limit)} kcal a day`,
+        "nutrition-pace",
+      ),
+    less: (option) =>
+      choice(
+        "less",
+        `Eat ${kcal(limit - option.limit)} kcal less`,
+        `${kcal(option.limit)} kcal a day`,
+      ),
+    more: (option) =>
+      choice(
+        "more",
+        `Eat ${kcal(option.limit - limit)} kcal more`,
+        `${kcal(option.limit)} kcal a day`,
+      ),
+    move: ({ sessions, minutes }) =>
+      choice(
+        "move",
+        "Move more",
+        `${session(sessions)} extra a week, weekly goal ${kcal(minutes)}&nbsp;min`,
+      ),
+    both: (option) =>
+      choice(
+        "both",
+        "Half and half",
+        `${kcal(limit - option.limit)} kcal less and ${session(option.sessions)} extra, weekly goal ${kcal(option.minutes)}&nbsp;min`,
+      ),
+    keep: () => choice("keep", cause === "under" ? "Got it" : "Change nothing"),
+  };
+  const seen =
+    check.options.some((option) => option.sessions) &&
+    options.person.me.personalGoalShared &&
+    options.partner;
+  return `<section class="weight-check" data-section="Weight check"><h2>${title}</h2><p>${facts} ${reason}</p><div class="weight-choices">${check.options.map((option) => text[option.id](option)).join("")}</div><p class="note">Only visible to you.${seen ? ` You share your weekly activity goal, so ${e(options.partner.name)} would see its new value.` : ""} ZWEI compares again after ${weeks} weeks. If your weight keeps changing without a reason you know, ask your doctor.</p></section>`;
 }
 const weekday = (date) =>
   new Date(date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long" });
@@ -345,7 +421,7 @@ export function diaryTab(state, options) {
   const date = state.date ?? localDay();
   const oldest = firstDay(posts);
   const eaten = posts.filter((post) => post.date === date).reverse();
-  return `${summary(posts, date, goal, workouts, oldest, cheatDays)}${date === localDay() ? yourWeek(options) : ""}${cheatDay(cheatDays, date)}<div class="slots">${Object.keys(
+  return `${summary(posts, date, goal, workouts, oldest, cheatDays)}${date === localDay() ? weightCard(options) + yourWeek(options) : ""}${cheatDay(cheatDays, date)}<div class="slots">${Object.keys(
     slots,
   )
     .map((slot) =>

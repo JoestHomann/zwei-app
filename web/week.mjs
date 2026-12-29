@@ -7,7 +7,7 @@ import { suggestRecipes } from "./suggestions.mjs";
 // plan: there is no streak to lose and nothing to make up for the next day.
 
 // A plan counts only while its limit is still the daily goal.
-const activePlan = ({ goal, person }) =>
+export const activePlan = ({ goal, person }) =>
   person.caloriePlan?.limit === goal.energy ? person.caloriePlan : null;
 
 // The complete days before today, oldest first. A day without entries, with a meal of
@@ -85,15 +85,16 @@ export function slowerPace(options, today = localDay()) {
   );
   const over = judged.filter((day) => day.state === "over").length;
   if (judged.length < 10 || over * 2 <= judged.length) return null;
+  return nextPace(plan, kg, person.me.weightGoalKg);
+}
+// The next slower pace that allows more than the current limit, or null.
+export function nextPace(plan, kg, goalKg = null) {
   const slower = Object.keys(paces)
     .map(Number)
     .filter((pace) => pace < plan.pace)
     .sort((a, b) => b - a);
   for (const pace of slower) {
-    const { limit } = calorieLimit(
-      { ...plan, kg, pace },
-      { goalKg: person.me.weightGoalKg ?? null },
-    );
+    const { limit } = calorieLimit({ ...plan, kg, pace }, { goalKg });
     if (limit > plan.limit) return { pace, limit };
   }
   return null;

@@ -1902,6 +1902,31 @@ details.card {
 .recent-days p {
   margin: 12px 0;
 }
+.weight-check {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.weight-check h2 {
+  margin: 0;
+  font: 700 1.75rem/1.1 var(--display);
+}
+.weight-check p {
+  margin: 12px 0;
+}
+.weight-choices {
+  display: grid;
+  gap: 8px;
+}
+.weight-choices button {
+  display: grid;
+  gap: 2px;
+  justify-content: start;
+  text-align: left;
+}
+.weight-choices .small {
+  font-weight: 400;
+}
 .slower-pace {
   margin-top: 20px;
   padding: 4px 16px 16px;

@@ -107,6 +107,7 @@ export async function verifyDeployment(origin, { allowLoopback = false } = {}) {
     "/calories-view.mjs",
     "/week.mjs",
     "/active-week.mjs",
+    "/weight-check.mjs",
     "/diary-view.mjs",
     "/diary.mjs",
     "/feed.mjs",
