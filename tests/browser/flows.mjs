@@ -1092,8 +1092,13 @@ test("a training plan leads through a workout and learns from it", async (t) => 
   const tap = (name) => screen.getByRole("button", { name }).click();
   await tap("I'm warm");
   await screen.getByRole("heading", { name: "Bodyweight squat" }).waitFor();
-  await tap("More");
+  // ZWEI decides how much. The person only says how it feels.
+  assert.equal(await screen.locator("input").count(), 0);
+  await tap("Too easy");
+  await screen.getByText("More for you: 10 reps").waitFor();
   await tap("Set done");
+  await screen.getByText("Next: set 2 of 3, 10 reps").waitFor();
+  await tap("Too many reps");
   await screen.getByText("Next: set 2 of 3, 8 reps").waitFor();
   await tap("Skip rest");
 
@@ -1103,7 +1108,12 @@ test("a training plan leads through a workout and learns from it", async (t) => 
   await tap("Set done");
   await tap("Skip rest");
   await tap("Set done");
-  await tap(/^Easy/);
+  await screen.getByText("How was this exercise?").waitFor();
+  await tap("Too easy");
+  await tap("Skip rest");
+  const excluded = await screen.getByRole("heading").first().textContent();
+  await tap("Never plan this exercise");
+  await screen.getByText(`${excluded} will not be planned again.`).waitFor();
 
   // A held exercise counts down on its own, once for each side.
   const timer = screen.getByRole("button", { name: "Start timer" });
@@ -1124,7 +1134,11 @@ test("a training plan leads through a workout and learns from it", async (t) => 
   await first.clock.resume();
 
   await screen.getByRole("heading", { name: "Next time" }).waitFor();
-  await screen.getByText("10, 9, 9 reps").waitFor();
+  const squat = screen.getByRole("group", { name: /Bodyweight squat/ });
+  assert.ok(await squat.getByRole("radio", { name: "Too easy" }).isChecked());
+  await screen.getByText("11, 9, 9 reps").waitFor();
+  await squat.getByRole("radio", { name: "Too hard" }).check();
+  await screen.getByText("10, 8, 8 reps").nth(1).waitFor();
   await screen.getByLabel("Share with Sam").check();
   await tap("Save workout");
   await notice(first, "Activity saved!");
@@ -1132,6 +1146,24 @@ test("a training plan leads through a workout and learns from it", async (t) => 
   await openTab(first, "Plan");
   await plan.getByText("1 of 2 workouts this week").waitFor();
   await plan.getByRole("heading", { name: "Full body B" }).waitFor();
+  await plan.getByText("Exercises you left out").click();
+  await plan.getByRole("button", { name: `Plan ${excluded} again` }).click();
+  await notice(first, "ZWEI plans this exercise again.");
+
+  // The same plan works in the gym, with machines and weights.
+  await plan.getByRole("button", { name: "Gym", exact: true }).click();
+  await notice(first, "Your plan is now for the gym.");
+  await plan.getByRole("button", { name: "Start workout" }).click();
+  await tap("I'm warm");
+  await screen.getByRole("heading", { name: "Leg extension" }).waitFor();
+  await screen.getByText("Setting up:").waitFor();
+  await screen.getByText("reps · 25 kg").waitFor();
+  await tap("Too hard");
+  await screen.getByText("reps · 20 kg").waitFor();
+  await tap("Machine taken?");
+  await screen.getByRole("heading", { name: "Dumbbell lunge" }).waitFor();
+  await tap("End");
+  await tap("Discard");
 
   await openProfile(first);
   await first
@@ -1139,7 +1171,7 @@ test("a training plan leads through a workout and learns from it", async (t) => 
     .getByRole("link", { name: /Strength training/ })
     .first()
     .click();
-  await first.getByText("9, 8, 8 reps · Easy").waitFor();
+  await first.getByText("10, 8, 8 reps · Too hard").waitFor();
   // The partner sees the activity, but not what was trained.
   await signIn(second, sam);
   await post(second, "Strength training").first().waitFor();

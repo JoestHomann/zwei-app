@@ -2,8 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { openStore } from "../server/store.mjs";
 import { drawings } from "../web/exercise-poses.mjs";
-import { areas, equipment, exercises } from "../web/exercises.mjs";
+import { areas, equipment, exercises, places } from "../web/exercises.mjs";
 import {
+  adjust,
   dayChoices,
   isTrainingPlan,
   levels,
@@ -11,6 +12,7 @@ import {
   nextTime,
   nextWorkout,
   otherVersion,
+  replaceItem,
   trainingProgress,
 } from "../web/training.mjs";
 import { drawing, figure, phaseAt } from "../web/figure.mjs";
@@ -49,45 +51,48 @@ const subsets = (keys) =>
   keys.reduce((all, key) => [...all, ...all.map((x) => [...x, key])], [[]]);
 
 test("every setting gives a complete workout without excluded movements", () => {
-  for (const days of dayChoices)
-    for (const minutes of minuteChoices)
-      for (const level of Object.keys(levels))
-        for (const gear of subsets(Object.keys(equipment)))
-          for (const avoid of subsets(Object.keys(areas))) {
-            const settings = plan({
-              days,
-              minutes,
-              level,
-              equipment: gear,
-              avoid,
-            });
-            assert.ok(isTrainingPlan(settings));
-            const history = [];
-            for (let i = 0; i < days; i++) {
-              const workout = nextWorkout(settings, history, { now });
-              const ids = workout.items.map((x) => x.exercise);
-              const label = JSON.stringify({ settings, ids });
-              assert.ok(ids.length >= 4, label);
-              assert.equal(new Set(ids).size, ids.length, label);
-              assert.ok(workout.minutes <= minutes + 2, label);
-              for (const id of ids) {
-                const { needs, avoid: strains } = exercises[id];
-                assert.ok(!needs || gear.includes(needs), label);
-                assert.ok(!strains.some((x) => avoid.includes(x)), label);
+  for (const place of Object.keys(places))
+    for (const days of dayChoices)
+      for (const minutes of minuteChoices)
+        for (const level of Object.keys(levels))
+          for (const gear of subsets(Object.keys(equipment)))
+            for (const avoid of subsets(Object.keys(areas))) {
+              const settings = plan({
+                days,
+                minutes,
+                level,
+                equipment: gear,
+                avoid,
+                place,
+              });
+              assert.ok(isTrainingPlan(settings));
+              const history = [];
+              for (let i = 0; i < days; i++) {
+                const workout = nextWorkout(settings, history, { now });
+                const ids = workout.items.map((x) => x.exercise);
+                const label = JSON.stringify({ settings, ids });
+                assert.ok(ids.length >= 4, label);
+                assert.equal(new Set(ids).size, ids.length, label);
+                assert.ok(workout.minutes <= minutes + 2, label);
+                for (const id of ids) {
+                  const { needs, avoid: strains, gym } = exercises[id];
+                  assert.ok(!gym || place === "gym", label);
+                  assert.ok(!needs || gear.includes(needs), label);
+                  assert.ok(!strains.some((x) => avoid.includes(x)), label);
+                }
+                history.push(
+                  session(
+                    "2026-03-1" + i,
+                    workout.day,
+                    ...workout.items.map((x) => [x.exercise, x.sets, "right"]),
+                  ),
+                );
               }
-              history.push(
-                session(
-                  "2026-03-1" + i,
-                  workout.day,
-                  ...workout.items.map((x) => [x.exercise, x.sets, "right"]),
-                ),
+              assert.equal(
+                new Set(history.map((x) => x.day)).size,
+                Math.min(days, days === 3 ? 2 : days),
               );
             }
-            assert.equal(
-              new Set(history.map((x) => x.day)).size,
-              Math.min(days, days === 3 ? 2 : days),
-            );
-          }
 });
 
 test("the next workout builds on the last one", () => {
@@ -183,6 +188,135 @@ test("weights, breaks and long runs change the goals", () => {
   assert.match(legs.why, /long run/);
 });
 
+test("weights in the gym grow and shrink with the feedback", () => {
+  const gym = plan({ place: "gym" });
+  const press = (reps, feel, more) =>
+    nextTime(
+      gym,
+      [
+        {
+          exercise: "chest-press",
+          reps,
+          target: more?.target ?? reps,
+          feel,
+          kg: 50,
+        },
+      ],
+      more?.before ?? [],
+      now,
+    )[0];
+  const first = nextWorkout(gym, [], { now }).items[0];
+  assert.deepEqual(
+    [first.exercise, first.kg, first.first],
+    ["leg-press", 70, true],
+  );
+  const goal = ({ sets, kg }) => [sets, kg];
+  assert.deepEqual(goal(press([9, 9, 9], "right")), [[10, 9, 9], 50]);
+  assert.deepEqual(goal(press([12, 12, 12], "right")), [[8, 8, 8], 55]);
+  assert.deepEqual(goal(press([9, 9, 9], "hard")), [[9, 9, 9], 50]);
+  const target = [8, 8, 8];
+  const before = [
+    session("2026-03-08", "full-a", [
+      "chest-press",
+      [6, 6, 6],
+      "hard",
+      { kg: 50, target },
+    ]),
+  ];
+  assert.deepEqual(goal(press([6, 6, 6], "hard", { before, target })), [
+    [8, 8, 8],
+    45,
+  ]);
+  // More weight on an assisted machine is more help.
+  const [pull] = nextTime(
+    gym,
+    [
+      {
+        exercise: "assisted-pull-up",
+        reps: [12, 12],
+        target: [12, 12],
+        feel: "right",
+        kg: 30,
+      },
+    ],
+    [],
+    now,
+  );
+  assert.equal(pull.kg, 25);
+  // Experienced people get free weights first, and the place decides about machines.
+  assert.equal(
+    nextWorkout({ ...gym, level: "regular" }, [], { now }).items[0].exercise,
+    "barbell-squat",
+  );
+  assert.equal(nextWorkout(plan(), [], { now }).items[0].exercise, "squat");
+});
+
+test("feedback during an exercise changes the sets that are left", () => {
+  const item = (exercise, sets, done, kg) => ({ exercise, sets, done, kg });
+  const less = adjust(plan(), item("squat", [10, 10, 10], [10]), "reps");
+  assert.deepEqual(less.items[0].sets, [10, 8, 8]);
+  assert.match(less.message, /8 reps/);
+  assert.deepEqual(finishedEntries(less), [
+    { exercise: "squat", reps: [10], target: [10], feel: "hard" },
+  ]);
+  const more = adjust(plan(), item("squat", [10, 10, 10], [10]), "easy");
+  assert.deepEqual(more.items[0].sets, [10, 12, 12]);
+  // Too hard leads to an easier version, and the finished sets stay.
+  const [old, version] = adjust(
+    plan(),
+    item("push-up", [6, 6, 6], [6]),
+    "hard",
+  ).items;
+  assert.deepEqual([old.exercise, old.sets], ["push-up", [6]]);
+  assert.equal(version.exercise, "knee-push-up");
+  assert.equal(version.sets.length, 2);
+  const gym = plan({ place: "gym" });
+  const weight = (feel) =>
+    adjust(gym, item("leg-press", [8, 8], [], 80), feel).items[0];
+  assert.deepEqual([weight("hard").kg, weight("hard").sets], [70, [8, 8]]);
+  assert.equal(weight("easy").kg, 90);
+  // The higher weight is the answer, so next time does not add to it again.
+  assert.equal(weight("easy").feel, "right");
+  assert.equal(weight("reps").kg, 80);
+  // An empty bar cannot get lighter.
+  const bar = adjust(gym, item("bench-press", [8, 8], [], 20), "hard").items[0];
+  assert.deepEqual([bar.kg, bar.sets], [20, [6, 6]]);
+});
+
+test("exercises can be replaced for today or left out for good", () => {
+  const gym = plan({ place: "gym" });
+  const { items } = nextWorkout(gym, [], { now });
+  const names = [];
+  for (let i = 0; i < 4; i++) {
+    items[0] = replaceItem(gym, [], items, 0, now);
+    names.push(items[0].exercise);
+  }
+  assert.deepEqual(names, [
+    "barbell-squat",
+    "leg-extension",
+    "dumbbell-lunge",
+    "leg-press",
+  ]);
+  const without = plan({ level: "regular", excluded: ["push-up"] });
+  const workout = nextWorkout(plan({ level: "regular" }), [], { now }).items;
+  const index = workout.findIndex((x) => x.exercise === "push-up");
+  assert.equal(
+    replaceItem(without, [], workout, index, now).exercise,
+    "knee-push-up",
+  );
+  assert.ok(!find(nextWorkout(without, [], { now }), "push-up"));
+  const nothing = plan({ excluded: Object.keys(exercises) });
+  assert.deepEqual(nextWorkout(nothing, [], { now }).items, []);
+  assert.equal(replaceItem(nothing, [], workout, index, now), null);
+  const d = {
+    me: { id: "a" },
+    workouts: [],
+    training: { plan: nothing, sessions: [] },
+  };
+  assert.match(trainingSection(d, now), /You left out every exercise/);
+  assert.equal(trainingStart(d, now), "");
+});
+
 test("versions and progress", () => {
   assert.equal(otherVersion(plan(), "push-up", -1), "knee-push-up");
   assert.equal(otherVersion(plan(), "pause-push-up", 1), null);
@@ -267,6 +401,8 @@ test("the plan and its workouts are saved for their owner only", (t) => {
   assert.deepEqual(a.view().training.plan, {
     ...settings,
     started: "2026-03-11",
+    place: "home",
+    excluded: [],
   });
   assert.equal(b.view().training.plan, null);
 
@@ -317,12 +453,36 @@ test("the plan and its workouts are saved for their owner only", (t) => {
     { level: "toString" },
     { equipment: ["rope"] },
     { avoid: ["knees", "knees"] },
+    { place: "constructor" },
     { date: "2026-04-01" },
     { restart: "yes" },
   ])
     refused(() =>
       a.send("/training-plan", { ...settings, date: "2026-03-11", ...change }),
     );
+
+  // Excluded exercises stay out until they are allowed again, also in a new plan.
+  a.send("/workouts", {
+    ...workout,
+    id: "c".repeat(32),
+    training: { ...workout.training, excluded: ["push-up"] },
+  });
+  a.send("/training-exclusions", { exercises: ["squat"], excluded: true });
+  a.send("/training-exclusions", { exercises: ["squat"], excluded: true });
+  const left = () => a.view().training.plan.excluded;
+  assert.deepEqual(left(), ["push-up", "squat"]);
+  assert.deepEqual(a.exported().training.excluded, ["push-up", "squat"]);
+  a.send("/training-exclusions", { exercises: ["squat"], excluded: false });
+  for (const body of [
+    { exercises: ["toString"], excluded: true },
+    { exercises: "squat", excluded: true },
+    { exercises: ["squat"] },
+  ])
+    refused(() => a.send("/training-exclusions", body));
+  a.send("/workouts/" + "c".repeat(32), {}, "DELETE");
+  a.send("/training-plan", { ...settings, place: "gym", date: "2026-03-11" });
+  assert.equal(a.view().training.plan.place, "gym");
+  assert.deepEqual(left(), ["push-up"]);
 
   // Changed settings keep the start, a restart moves it, removing keeps the workouts.
   t.mock.timers.setTime(Date.parse("2026-03-13T12:00:00Z"));
@@ -350,7 +510,7 @@ test("Plan and Activity show the next workout and its reasons", () => {
   assert.match(html, /Week 2 of 6 · 0 of 3 workouts this week/);
   assert.match(html, /class="primary full" data-action="training-start"/);
   assert.match(html, /3 × 8 reps/);
-  assert.match(html, /First time\. Start light/);
+  assert.match(html, /First time\. ZWEI starts light/);
   // Activity keeps its own orange button for recording.
   assert.doesNotMatch(trainingStart(d, now), /primary/);
   d.training.sessions = ["09", "10", "11"].map((day, i) => ({
@@ -360,7 +520,7 @@ test("Plan and Activity show the next workout and its reasons", () => {
   const complete = trainingSection(d, now);
   assert.match(complete, /Your week is complete/);
   assert.doesNotMatch(complete, /class="primary/);
-  assert.match(trainingDetails(d, "w1"), /11, 10 reps · Right/);
+  assert.match(trainingDetails(d, "w1"), /11, 10 reps · Just right/);
   assert.equal(trainingDetails(d, "other"), "");
   d.training.plan = plan({ started: "2026-01-05" });
   assert.match(trainingSection(d, now), /training-continue/);
@@ -371,6 +531,7 @@ test("Plan and Activity show the next workout and its reasons", () => {
       level: "new",
       "equipment-band": "on",
       "avoid-knees": "on",
+      place: "gym",
     }),
     {
       days: 2,
@@ -378,6 +539,7 @@ test("Plan and Activity show the next workout and its reasons", () => {
       level: "new",
       equipment: ["band"],
       avoid: ["knees"],
+      place: "gym",
     },
   );
 });

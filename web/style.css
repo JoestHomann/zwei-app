@@ -1478,6 +1478,14 @@ details.card {
 .fg-gear {
   fill: var(--muted);
 }
+.fg-pad {
+  stroke: var(--control-border);
+  stroke-width: 7;
+}
+.fg-frame {
+  stroke: var(--data);
+  stroke-width: 4;
+}
 .fg-rail {
   stroke: var(--muted);
   stroke-width: 6;
@@ -1538,6 +1546,12 @@ details.card {
     display: grid;
   }
 }
+.training-place {
+  margin-top: 16px;
+}
+.training-done li > button {
+  margin-inline-start: auto;
+}
 .training-next {
   margin: 20px 0 12px;
 }
@@ -1596,35 +1610,30 @@ details.card {
 .trainer-label {
   font-weight: 650;
 }
-.trainer-count {
-  display: grid;
-  grid-template-columns: 64px 1fr 64px;
-  align-items: center;
-  text-align: center;
+.trainer-goal {
+  font-size: 1.25rem;
+  font-weight: 650;
 }
-.trainer-count button {
-  min-height: 64px;
-  font-size: 1.6rem;
-}
-.trainer-count .recorder-time {
+.trainer-goal .recorder-time {
   font-size: 4.5rem;
+}
+.trainer-feedback > div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+.trainer-feedback button {
+  padding: 8px 4px;
+}
+.trainer-feedback button[aria-pressed="true"] {
+  border-color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--text);
 }
 .trainer-weight {
   display: grid;
   gap: 6px;
   font-weight: 600;
-}
-.trainer-feels {
-  display: grid;
-  gap: 12px;
-}
-.trainer-feels button {
-  display: grid;
-  gap: 2px;
-  justify-content: start;
-  justify-items: start;
-  padding: 14px 16px;
-  text-align: start;
 }
 .trainer .recorder-controls.single {
   grid-template-columns: 1fr;

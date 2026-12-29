@@ -27,7 +27,7 @@ The collection behind See all holds every own activity, grouped by month, with a
 
 Recording comes first in Activity: choose a type, then Start. Manual entry is the fallback behind a row. While an activity runs, only its time, distance, map and controls are visible, with large targets for use on the move.
 
-The training plan lives in Plan, because it answers what comes next. Activity only offers to start that workout, below the orange Start for recordings. The plan shows a single next workout with its exercises and gives a reason for each goal. The number of workouts a week counts, not fixed days, and a missed one is never pointed out. During a workout one step is visible at a time: exercise, rest, or how it felt.
+The training plan lives in Plan, because it answers what comes next. Activity only offers to start that workout, below the orange Start for recordings. The plan shows a single next workout with its exercises and gives a reason for each goal. The number of workouts a week counts, not fixed days, and a missed one is never pointed out. Home and gym are two tabs of the same plan. During a workout one step is visible at a time: exercise, rest, or the summary. ZWEI decides about sets, reps and weights; the person only answers with "Too easy", "Too many reps", "Too hard" or "Never plan this exercise", and every answer shows at once what changes.
 
 Exercises are shown by a figure of thin lines with an open head and visible joints, seen from the side. Orange marks only what works, and the far arm and leg are grey. Every animation has a pause button. People who prefer reduced motion see the start and the end position side by side instead.
 

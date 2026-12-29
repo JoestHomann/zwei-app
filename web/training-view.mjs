@@ -1,5 +1,12 @@
 import { escape as e, own } from "./domain.mjs";
-import { areas, equipment, exercises, unitOf } from "./exercises.mjs";
+import {
+  areas,
+  equipment,
+  exercises,
+  places,
+  unitOf,
+  weightLabel,
+} from "./exercises.mjs";
 import { figure, thumbnail } from "./figure.mjs";
 import { entryRow, progressBar, row, section } from "./layout.mjs";
 import {
@@ -24,6 +31,7 @@ const starting = {
   level: "new",
   equipment: [],
   avoid: [],
+  place: "home",
 };
 const settingsForm = (plan) => {
   const p = plan ?? starting;
@@ -45,7 +53,7 @@ const settingsForm = (plan) => {
         ),
       )
       .join("");
-  return `<form class="form training-form" data-form="training-plan">${choices(
+  return `<form class="form training-form" data-form="training-plan">${choices("Where do you train?", radios("place", Object.entries(places)), "You can switch at any time.")}${choices(
     "Workouts per week",
     radios(
       "days",
@@ -58,7 +66,7 @@ const settingsForm = (plan) => {
       minuteChoices.map((n) => [n, `${n} min`]),
     ),
   )}${choices("Your experience", radios("level", Object.entries(levels)))}${choices(
-    "Do you have more than a mat?",
+    "Do you have more than a mat at home?",
     checks("equipment", equipment),
     "Leave this empty if you only have a mat. For your back, a resistance band helps the most.",
   )}${choices(
@@ -74,6 +82,7 @@ export const enteredTraining = (v) => ({
   level: v.level,
   equipment: Object.keys(equipment).filter((key) => v["equipment-" + key]),
   avoid: Object.keys(areas).filter((key) => v["avoid-" + key]),
+  place: v.place,
 });
 
 // "3 × 10 reps" or, with different sets, "11, 10, 10 reps".
@@ -87,14 +96,41 @@ export const plannedWorkout = (d, now = new Date()) =>
     activities: own(d, d.workouts),
   });
 
+export const setupText = ({ setup }) =>
+  setup ? `<p><strong>Setting up:</strong> ${e(setup)}</p>` : "";
+const placeTabs = (plan) =>
+  `<div class="tabs training-place" role="group" aria-label="Where you train">${Object.entries(
+    places,
+  )
+    .map(
+      ([place, label]) =>
+        `<button type="button" data-action="training-place" data-id="${place}" aria-pressed="${plan.place === place}">${label}</button>`,
+    )
+    .join("")}</div>`;
+const excludedRow = ({ excluded = [] }) =>
+  excluded.length
+    ? row(
+        "Exercises you left out",
+        String(excluded.length),
+        `<ul class="list training-done">${excluded
+          .map(
+            (id) =>
+              `<li>${thumbnail(id)}<div><strong>${e(exercises[id].name)}</strong></div><button type="button" class="secondary" data-action="training-include" data-id="${e(id)}" aria-label="Plan ${e(exercises[id].name)} again">Plan again</button></li>`,
+          )
+          .join("")}</ul>`,
+      )
+    : "";
+
 const exerciseRow = ({ exercise, sets, why, kg }) => {
   const x = exercises[exercise];
   return entryRow({
     title: e(x.name),
-    meta: e(setsLabel(exercise, sets) + (kg ? ` · ${kg} kg` : "")),
+    meta: e(
+      setsLabel(exercise, sets) + (kg ? ` · ${weightLabel(exercise, kg)}` : ""),
+    ),
     lead: thumbnail(exercise),
     attributes: `data-entry="exercise:${e(exercise)}"`,
-    body: `${figure(exercise)}<p>${e(x.how)}</p><p class="small">Works: ${e(x.muscles)}</p><p class="note">${e(why)}</p>`,
+    body: `${figure(exercise)}<p>${e(x.how)}</p>${setupText(x)}<p class="small">Works: ${e(x.muscles)}</p><p class="note">${e(why)}</p><div class="actions"><button type="button" class="secondary" data-action="training-exclude" data-id="${e(exercise)}">Never plan this exercise</button></div>`,
   });
 };
 
@@ -103,7 +139,7 @@ export function trainingSection(d, now = new Date()) {
   if (!plan)
     return section(
       "Your training",
-      `<p class="subtext">Tell ZWEI how often you want to train at home. It plans every workout, shows each exercise and builds on what you did last time. A mat is enough.</p>${figure("squat")}<div class="card rows">${row("Create my plan", "", settingsForm(null))}</div>`,
+      `<p class="subtext">Tell ZWEI how often you want to train, at home or in the gym. It plans every workout with sets, reps and weights, shows each exercise and learns from your feedback. At home a mat is enough.</p>${figure("squat")}<div class="card rows">${row("Create my plan", "", settingsForm(null))}</div>`,
       "training",
     );
   const { week, finished, done, goal } = trainingProgress(plan, sessions, now);
@@ -116,15 +152,18 @@ export function trainingSection(d, now = new Date()) {
       : "") +
       `<p class="subtext">${finished ? "" : `Week ${week} of ${planWeeks} · `}${done} of ${count(goal, "workout")} this week</p>` +
       progressBar(done, goal, "Workouts this week", "workouts") +
+      placeTabs(plan) +
       `<div class="training-next"><h3>${e(workout.title)}</h3><p class="small">${reached ? "Your week is complete. This one is optional." : "Your next workout"} · about ${workout.minutes} min</p></div>` +
-      `<button type="button" class="${reached ? "secondary" : "primary"} full" data-action="training-start">Start workout</button>` +
+      (workout.items.length
+        ? `<button type="button" class="${reached ? "secondary" : "primary"} full" data-action="training-start">Start workout</button>`
+        : "<p>You left out every exercise that fits. Plan some of them again below.</p>") +
       `<div class="training-exercises">${workout.items.map(exerciseRow).join("")}</div>` +
       `<div class="card rows">${row(
         "Plan settings",
         `${plan.days} × ${plan.minutes} min`,
         settingsForm(plan) +
           '<div class="actions"><button type="button" class="danger" data-action="training-delete">Delete plan</button></div>',
-      )}</div>`,
+      )}${excludedRow(plan)}</div>`,
     "training",
   );
 }
@@ -133,6 +172,7 @@ export function trainingSection(d, now = new Date()) {
 export function trainingStart(d, now = new Date()) {
   if (!d.training?.plan) return "";
   const { title, items, minutes } = plannedWorkout(d, now);
+  if (!items.length) return "";
   return `<section class="training-start" data-section="Next workout" tabindex="-1"><div><h2>${e(title)}</h2><p class="small">Your training plan · ${count(items.length, "exercise")}, about ${minutes} min</p></div><button type="button" class="secondary" data-action="training-start">Start workout</button></section>`;
 }
 
@@ -143,7 +183,7 @@ export function trainingDetails(d, workoutId) {
   return `<h2 class="person-title">${e(dayTitle(session.day))}</h2><ul class="list training-done">${session.entries
     .map(
       ({ exercise, reps, feel, kg }) =>
-        `<li>${thumbnail(exercise)}<div><strong>${e(exercises[exercise].name)}</strong><p class="small">${e(setsLabel(exercise, reps))}${kg ? ` · ${e(kg)} kg` : ""} · ${feels[feel]}</p></div></li>`,
+        `<li>${thumbnail(exercise)}<div><strong>${e(exercises[exercise].name)}</strong><p class="small">${e(setsLabel(exercise, reps))}${kg ? ` · ${e(weightLabel(exercise, kg))}` : ""} · ${feels[feel]}</p></div></li>`,
     )
     .join("")}</ul><p class="note">Only you can see your exercises.</p>`;
 }
