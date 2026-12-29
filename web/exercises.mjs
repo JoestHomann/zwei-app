@@ -1,0 +1,338 @@
+// The exercises of the training plan. How they are drawn is in web/exercise-poses.mjs.
+// An id must never change, because saved workouts refer to it.
+
+// Areas that can be left out, and the wording for them.
+export const areas = {
+  knees: "Knees",
+  wrists: "Wrists",
+  shoulders: "Shoulders",
+  back: "Lower back",
+};
+export const equipment = {
+  band: "Resistance band",
+  weights: "Dumbbells or kettlebell",
+  bar: "Pull-up bar",
+};
+
+// "reps" is the range to train in: seconds for exercises that are held, repetitions for
+// all others. "side" exercises count per side.
+const list = {
+  march: {
+    name: "March on the spot",
+    muscles: "Warm-up",
+    how: "Lift your knees one after the other and swing your arms. Breathe calmly.",
+  },
+  squat: {
+    name: "Bodyweight squat",
+    muscles: "Thighs, glutes",
+    how: "Sit back as if there were a chair behind you. Keep your heels down and your chest up.",
+    avoid: ["knees"],
+  },
+  "pause-squat": {
+    name: "Squat with a pause",
+    muscles: "Thighs, glutes",
+    how: "Lower yourself slowly and stay at the lowest point for two breaths. Then stand up.",
+    avoid: ["knees"],
+  },
+  "skater-squat": {
+    name: "Skater squat",
+    muscles: "Thighs, glutes",
+    how: "Stand on one leg and lower the other knee towards the mat behind you. Go only as deep as you can control.",
+    reps: [5, 12],
+    side: true,
+    avoid: ["knees"],
+  },
+  "split-squat": {
+    name: "Split squat",
+    muscles: "Thighs, glutes",
+    how: "Stand in a long step. Lower the back knee straight down, then push up through the front heel.",
+    side: true,
+    avoid: ["knees"],
+  },
+  "reverse-lunge": {
+    name: "Reverse lunge",
+    muscles: "Thighs, glutes",
+    how: "Step back and lower your back knee towards the mat. Push yourself up again through the front heel.",
+    side: true,
+    avoid: ["knees"],
+  },
+  "lunge-knee": {
+    name: "Lunge to knee drive",
+    muscles: "Thighs, glutes, balance",
+    how: "Come up from the reverse lunge and bring the back knee to the front without touching the floor.",
+    side: true,
+    avoid: ["knees"],
+  },
+  bridge: {
+    name: "Glute bridge",
+    muscles: "Glutes, back of thighs",
+    how: "Press through your heels and lift your hips until shoulders, hips and knees form a line.",
+    reps: [10, 15],
+  },
+  "march-bridge": {
+    name: "Marching bridge",
+    muscles: "Glutes, core",
+    how: "Hold the bridge and lift one foot after the other. Your hips stay at the same height.",
+    side: true,
+  },
+  "single-bridge": {
+    name: "Single-leg bridge",
+    muscles: "Glutes, back of thighs",
+    how: "Stretch one leg and lift your hips with the other. Keep both hips level.",
+    side: true,
+  },
+  "hip-hinge": {
+    name: "Hip hinge",
+    muscles: "Back of thighs, lower back",
+    how: "Hands on your waist. Push your hips back with a straight back until you feel the back of your thighs.",
+    reps: [10, 15],
+    avoid: ["back"],
+  },
+  "single-hinge": {
+    name: "Single-leg hinge",
+    muscles: "Back of thighs, balance",
+    how: "Lean forward on one leg while the other goes back. Head, back and lifted leg form a line.",
+    reps: [6, 12],
+    side: true,
+    avoid: ["back"],
+  },
+  "wall-push-up": {
+    name: "Wall push-up",
+    muscles: "Chest, triceps",
+    how: "Lean against a wall with straight arms. Bring your chest to the wall and push away again.",
+    avoid: ["wrists", "shoulders"],
+  },
+  "knee-push-up": {
+    name: "Knee push-up",
+    muscles: "Chest, triceps",
+    how: "Keep a straight line from head to knees. Lower your chest between your hands.",
+    reps: [6, 12],
+    avoid: ["wrists", "shoulders"],
+  },
+  "push-up": {
+    name: "Push-up",
+    muscles: "Chest, triceps",
+    how: "Keep your body in one line. Lower your chest between your hands, then push the floor away.",
+    reps: [5, 15],
+    avoid: ["wrists", "shoulders"],
+  },
+  "pause-push-up": {
+    name: "Push-up with a pause",
+    muscles: "Chest, triceps",
+    how: "Lower yourself slowly, stay just above the floor for one breath, then push up.",
+    reps: [5, 15],
+    avoid: ["wrists", "shoulders"],
+  },
+  "down-dog": {
+    name: "Downward dog",
+    muscles: "Shoulders, back of thighs",
+    how: "Push your hips up and back. Press your hands into the mat; your knees may stay slightly bent.",
+    hold: true,
+    avoid: ["wrists", "shoulders"],
+  },
+  "pike-push-up": {
+    name: "Pike push-up",
+    muscles: "Shoulders, triceps",
+    how: "Hips high, hands on the floor. Bend your elbows and bring your head towards the mat.",
+    reps: [5, 12],
+    avoid: ["wrists", "shoulders"],
+  },
+  "cobra-lift": {
+    name: "Cobra lift",
+    muscles: "Upper back",
+    how: "Arms beside your body. Lift chest and hands a little and pull your shoulder blades together.",
+  },
+  superman: {
+    name: "Superman",
+    muscles: "Back, glutes",
+    how: "Lift arms, chest and legs a little. Stay for a moment and look down at the mat.",
+    avoid: ["back"],
+  },
+  "superman-pull": {
+    name: "Superman pull",
+    muscles: "Upper back, shoulders",
+    how: "Stay in the Superman. Pull your elbows to your sides as if on a bar, then stretch your arms again.",
+    avoid: ["back"],
+  },
+  "table-top": {
+    name: "Reverse table",
+    muscles: "Back of shoulders, glutes",
+    how: "Hands behind you, feet flat. Lift your hips until your body looks like a table.",
+    hold: true,
+    avoid: ["wrists", "shoulders"],
+  },
+  "reverse-plank": {
+    name: "Reverse plank",
+    muscles: "Back of shoulders, glutes",
+    how: "Hands behind you, legs stretched. Lift your hips until your body forms a line.",
+    hold: true,
+    avoid: ["wrists", "shoulders"],
+  },
+  "heel-taps": {
+    name: "Heel taps",
+    muscles: "Core",
+    how: "Press your lower back into the mat. Tap the floor with one heel after the other.",
+    side: true,
+  },
+  "dead-bug": {
+    name: "Dead bug",
+    muscles: "Core",
+    how: "Press your lower back into the mat. Lower the opposite arm and leg slowly, then switch.",
+    reps: [6, 12],
+    side: true,
+  },
+  "leg-lowering": {
+    name: "Leg lowering",
+    muscles: "Core",
+    how: "Lower both legs only as far as your back stays on the mat. Then lift them again.",
+    reps: [6, 15],
+    avoid: ["back"],
+  },
+  "knee-plank": {
+    name: "Knee plank",
+    muscles: "Core",
+    how: "Forearms and knees on the mat. Keep a straight line from head to knees and keep breathing.",
+    hold: true,
+  },
+  plank: {
+    name: "Plank",
+    muscles: "Core",
+    how: "Forearms and toes on the mat. Tighten your stomach and glutes so that your hips do not sink.",
+    hold: true,
+  },
+  "plank-leg-lift": {
+    name: "Plank with leg lift",
+    muscles: "Core, glutes",
+    how: "Hold the plank and lift one straight leg after the other. Your hips stay still.",
+    side: true,
+  },
+  climbers: {
+    name: "Slow mountain climbers",
+    muscles: "Core, shoulders",
+    how: "From the push-up position, bring one knee towards your chest, then the other. Slow is harder.",
+    side: true,
+    avoid: ["wrists"],
+  },
+  "bird-dog": {
+    name: "Bird dog",
+    muscles: "Back, core",
+    how: "On hands and knees, stretch the opposite arm and leg. Your back stays flat like a table.",
+    side: true,
+    avoid: ["wrists"],
+  },
+  "knee-side-plank": {
+    name: "Knee side plank",
+    muscles: "Side of the core",
+    how: "On one forearm and your knees. Lift your hips and stretch the upper arm to the ceiling.",
+    hold: true,
+    side: true,
+  },
+  "side-plank": {
+    name: "Side plank",
+    muscles: "Side of the core",
+    how: "On one forearm with both legs stretched. Lift your hips until your body forms a line.",
+    hold: true,
+    side: true,
+  },
+  "calf-raise": {
+    name: "Calf raise",
+    muscles: "Calves",
+    how: "Rise onto your toes, stay for a moment and lower your heels slowly.",
+    reps: [12, 20],
+  },
+  "single-calf-raise": {
+    name: "Single-leg calf raise",
+    muscles: "Calves",
+    how: "The same on one leg. Touch a wall with one finger for balance.",
+    side: true,
+  },
+  "goblet-squat": {
+    name: "Goblet squat",
+    muscles: "Thighs, glutes",
+    how: "Hold the weight in front of your chest. Sit back and keep your heels down.",
+    needs: "weights",
+    avoid: ["knees"],
+  },
+  "band-squat": {
+    name: "Band squat",
+    muscles: "Thighs, glutes",
+    how: "Stand on the band and hold it at your shoulders. Sit back and stand up against the pull.",
+    needs: "band",
+    avoid: ["knees"],
+  },
+  row: {
+    name: "Bent-over row",
+    muscles: "Back, biceps",
+    how: "Lean forward with a straight back. Pull the weight to your waist and lower it slowly.",
+    needs: "weights",
+    avoid: ["back"],
+  },
+  "band-row": {
+    name: "Seated band row",
+    muscles: "Back, biceps",
+    how: "Sit tall with the band around your feet. Pull it to your waist and keep your back still.",
+    needs: "band",
+  },
+  press: {
+    name: "Kneeling press",
+    muscles: "Shoulders, triceps",
+    how: "Kneel tall and tighten your stomach. Press the weight above your head and lower it slowly.",
+    needs: "weights",
+    avoid: ["shoulders", "knees"],
+  },
+  "band-press": {
+    name: "Kneeling band press",
+    muscles: "Shoulders, triceps",
+    how: "Kneel on the band and hold it at your shoulders. Press up and lower your hands slowly.",
+    needs: "band",
+    avoid: ["shoulders", "knees"],
+  },
+  deadlift: {
+    name: "Romanian deadlift",
+    muscles: "Back of thighs, glutes",
+    how: "Push your hips back and let the weight slide down close to your legs. Your back stays straight.",
+    needs: "weights",
+    avoid: ["back"],
+  },
+  "band-deadlift": {
+    name: "Band deadlift",
+    muscles: "Back of thighs, glutes",
+    how: "Stand on the band. Push your hips back with a straight back, then stand up against the pull.",
+    needs: "band",
+    avoid: ["back"],
+  },
+  "bar-hang": {
+    name: "Active hang",
+    muscles: "Back, grip",
+    how: "Hang from the bar and pull your shoulders down, away from your ears.",
+    needs: "bar",
+    hold: true,
+    avoid: ["shoulders"],
+  },
+  "slow-pull-up": {
+    name: "Slow lowering",
+    muscles: "Back, biceps",
+    how: "Step or jump up until your chin is above the bar. Lower yourself as slowly as you can.",
+    needs: "bar",
+    reps: [3, 8],
+    avoid: ["shoulders"],
+  },
+  "pull-up": {
+    name: "Pull-up",
+    muscles: "Back, biceps",
+    how: "Pull your chest towards the bar without swinging. Lower yourself until your arms are straight.",
+    needs: "bar",
+    reps: [3, 10],
+    avoid: ["shoulders"],
+  },
+};
+export const exercises = Object.fromEntries(
+  Object.entries(list).map(([id, x]) => [
+    id,
+    { id, reps: x.hold ? [15, 45] : [8, 15], avoid: [], ...x },
+  ]),
+);
+export const isExercise = (id) =>
+  typeof id === "string" && Object.hasOwn(exercises, id);
+export const unitOf = ({ hold, side }) =>
+  `${hold ? "sec" : "reps"}${side ? " per side" : ""}`;

@@ -29,6 +29,7 @@ import { mealPostStore, migrateMealPosts } from "./meal-posts.mjs";
 import { migrateRecipes, recipeStore } from "./recipes.mjs";
 import { caloriePlanStore, migrateCaloriePlans } from "./calorie-plans.mjs";
 import { cheatDayStore, migrateCheatDays } from "./cheat-days.mjs";
+import { migrateTraining, parseTraining, trainingStore } from "./training.mjs";
 import { migrateTogether, togetherPath, togetherStore } from "./together.mjs";
 import {
   migratePhotos,
@@ -69,6 +70,7 @@ export function openStore(
   migrateImports(db);
   migrateRecipes(db);
   migrateCheatDays(db);
+  migrateTraining(db);
   migrateCaloriePlans(db);
   migrateTogether(db);
   const habitStore = habits({ query, one, run });
@@ -138,6 +140,7 @@ export function openStore(
   const recipes = recipeStore({ query, one, run });
   const caloriePlans = caloriePlanStore({ one, run });
   const cheatDays = cheatDayStore({ query, one, run });
+  const training = trainingStore({ query, one, run });
   const user = (value) => {
     const row = one(
       `SELECT u.id,u.name,u.email,u.email_verified_at AS emailVerifiedAt,
@@ -264,6 +267,7 @@ export function openStore(
       nutritionGoal: mealPosts.goal(uid),
       caloriePlan: caloriePlans.get(uid),
       cheatDays: cheatDays.list(uid),
+      training: training.of(uid),
       recipeTastes: recipes.tastes(uid),
       foodPreferences: recipes.preferences(uid),
       workoutImport: imports.status(uid),
@@ -575,6 +579,7 @@ export function openStore(
         );
         const track = parseTrack(b.track);
         const kcal = energy(b.kcal);
+        const trained = parseTraining(b.training);
         const workoutId = createOnce(
           "workouts",
           b.id,
@@ -599,6 +604,7 @@ export function openStore(
         if (workoutId && pairId && b.dateId !== undefined)
           dates.completeIfOpen(uid, pairId, b.dateId);
         if (workoutId && kcal !== null) goals.setEnergy(workoutId, kcal);
+        if (workoutId && trained) training.save(workoutId, trained);
         if (workoutId && track)
           run(
             "INSERT INTO workout_tracks(workout_id,seconds,meters,route) VALUES(?,?,?,?)",
@@ -825,6 +831,10 @@ export function openStore(
         caloriePlans.answered(uid, b.choice, date);
       } else if (path === "/api/cheat-day" && verb === "POST") {
         cheatDays.set(uid, b);
+      } else if (path === "/api/training-plan" && verb === "POST") {
+        training.set(uid, b);
+      } else if (path === "/api/training-plan" && verb === "DELETE") {
+        training.remove(uid);
       } else if (path === "/api/recipe-tastes" && verb === "POST") {
         recipes.rate(uid, b.id, b.liked);
       } else if (path === "/api/food-preferences" && verb === "POST") {
@@ -1052,6 +1062,7 @@ export function openStore(
       nutritionGoal: mealPosts.goal(uid),
       caloriePlan: caloriePlans.get(uid),
       cheatDays: cheatDays.list(uid),
+      training: training.all(uid),
       recipeTastes: recipes.tastes(uid),
       foodPreferences: recipes.preferences(uid),
       workoutImport: imports.status(uid),
