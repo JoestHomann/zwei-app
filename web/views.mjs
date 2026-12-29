@@ -26,6 +26,7 @@ import { shareSheet, youTwo } from "./moments.mjs";
 import { isJoined, togetherChoice, togetherQuestions } from "./together.mjs";
 import { entryRow, progressBar, row, rowGroup, section } from "./layout.mjs";
 import { canShareText } from "./share.mjs";
+import { trainingSection, trainingStart } from "./training-view.mjs";
 const heading = (title, description) =>
   `<div class="heading"><h1>${e(title)}</h1><p class="subtext">${e(description)}</p></div>`;
 const pill = (label, kind = "") =>
@@ -451,6 +452,7 @@ export function activity(d, { week, now } = {}) {
   return (
     `<div class="heading"><h1>Activity</h1></div>` +
     `<section class="record" data-section="Record activity" tabindex="-1">${kindPicker(usual)}${button("Start", "start-recording", "primary full start")}<p class="note">Walking, running and cycling also record your route. The map is only visible to you.</p></section>` +
+    trainingStart(d, now) +
     `<div class="card rows">${row("Add a past activity", "", workoutForm(d))}${row("Import from Strava", "", stravaImport())}${row(
       "Weight · only for you",
       weights.length ? e(kgLabel(weights[0].kg)) : "Not recorded",
@@ -687,10 +689,11 @@ function timeZoneHint(d) {
       : `<p class="note">${e(name)} has not shared a time zone yet, so only your time is shown.</p>`)
   );
 }
-export function plan(d) {
+export function plan(d, { now } = {}) {
   if (!d.pair)
     return (
-      heading("Plan", "Goals and dates for the two of you.") +
+      `<div class="heading"><h1>Plan</h1></div>` +
+      trainingSection(d, now) +
       card(
         "Connect your accounts",
         '<p class="subtext">Start planning together with an invitation code. You decide what to share.</p><div class="actions">' +
@@ -703,6 +706,7 @@ export function plan(d) {
     `<div class="heading"><h1>Plan</h1></div>` +
     reunion(d) +
     agenda(d) +
+    trainingSection(d, now) +
     `<div class="card rows">${row(
       "Suggest a workout date",
       "",

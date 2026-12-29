@@ -10,6 +10,9 @@ import {
 import { createPushDevice } from "./push.mjs";
 import { maxGpxSize, readGpx } from "./gpx.mjs";
 import { createRecorder, randomId } from "./recorder.mjs";
+import { animateFigures } from "./figure.mjs";
+import { createTrainer } from "./trainer.mjs";
+import { enteredTraining, plannedWorkout } from "./training-view.mjs";
 import { createScanner } from "./scanner.mjs";
 import { drawMap } from "./map.mjs";
 import { decodeRoute } from "./track.mjs";
@@ -169,6 +172,12 @@ const recorder = createRecorder({
   app: document.querySelector("#app"),
   save: saveRecording,
 });
+const trainer = createTrainer({
+  root: document.querySelector("#trainer"),
+  app: document.querySelector("#app"),
+  save: saveRecording,
+});
+animateFigures();
 const scanner = createScanner({
   root: document.querySelector("#scanner"),
   app: document.querySelector("#app"),
@@ -944,7 +953,8 @@ function render() {
       offline: navigator.onLine === false,
       draftKept:
         Boolean(suspended?.drafts.length) || hasShare(suspended?.history.share),
-      canRecord: Boolean(storedActor()) && !recorder.active(),
+      canRecord:
+        Boolean(storedActor()) && !recorder.active() && !trainer.active(),
     });
     return;
   }
@@ -1075,6 +1085,7 @@ function lock({ clearRemembered = true } = {}) {
   mode = "login";
   authToken = null;
   recorder.sync(null);
+  trainer.sync(null);
   render();
 }
 function openAccountLink() {
@@ -1092,6 +1103,7 @@ function openAccountLink() {
   recovery = false;
   sessionBinding.lock();
   recorder.sync(null);
+  trainer.sync(null);
   authToken = /^[0-9a-f]{64}$/.test(match[2]) ? match[2] : null;
   mode = authToken ? match[1] : match[1] === "verify" ? "login" : "recover";
   notice(
@@ -1109,6 +1121,10 @@ function normalize(d) {
     nutritionGoal: d.nutritionGoal ?? { energy: null, protein: null },
     caloriePlan: d.caloriePlan ?? null,
     cheatDays: Array.isArray(d.cheatDays) ? d.cheatDays : [],
+    training: {
+      plan: d.training?.plan ?? null,
+      sessions: d.training?.sessions ?? [],
+    },
     recipeTastes: Array.isArray(d.recipeTastes) ? d.recipeTastes : [],
     foodPreferences: { ...defaultPreferences, ...d.foodPreferences },
     workouts: Array.isArray(d.workouts) ? d.workouts : [],
@@ -1210,6 +1226,7 @@ async function load({
     new Set(next.workouts.map((w) => w.id)),
     next.pair?.partner.name,
   );
+  trainer.sync(next.me.id, new Set(next.workouts.map((w) => w.id)));
   clearTimeout(reconnectTimer);
   reconnectDelay = 0;
   const snapshot = JSON.stringify([localDay(), next, invite]);
@@ -1281,6 +1298,7 @@ async function mutate(
     if (path === "/import-token") importKey = result.token ?? null;
     if (path === "/account/delete") {
       recorder.forget();
+      trainer.forget();
       pushDevice.forget();
       lock();
       notice("Account deleted.");
@@ -1679,6 +1697,11 @@ main.addEventListener("submit", async (event) => {
         },
       );
     }
+    case "training-plan":
+      return mutate("/training-plan", {
+        body: { ...enteredTraining(v), date: localDay() },
+        success: "Your training plan is ready.",
+      });
     case "weight":
       return mutate("/weights", {
         body: { id: submissionId(el), kg: Number(v.kg), date: v.date },
@@ -2166,6 +2189,7 @@ main.addEventListener("click", async (event) => {
   }
   if (action === "logout") {
     recorder.forget();
+    trainer.forget();
     const binding = data;
     busy = true;
     pushDevice.forget();
@@ -2191,6 +2215,31 @@ main.addEventListener("click", async (event) => {
       partner: data?.pair?.partner.name ?? suspended?.partner ?? null,
     });
   if (!data) return;
+  if (action === "training-start") {
+    if (!data.training.plan || recorder.active()) return;
+    return trainer.start({
+      actorId: data.me.id,
+      partner: data.pair?.partner.name ?? null,
+      plan: data.training.plan,
+      sessions: data.training.sessions,
+      planned: plannedWorkout(data),
+    });
+  }
+  if (action === "training-continue") {
+    const { started, ...settings } = data.training.plan;
+    return mutate("/training-plan", {
+      body: { ...settings, restart: true, date: localDay() },
+      success: "Six new weeks. Have fun!",
+    });
+  }
+  if (
+    action === "training-delete" &&
+    confirm("Delete your training plan? Your finished workouts stay.")
+  )
+    return mutate("/training-plan", {
+      method: "DELETE",
+      success: "Training plan deleted.",
+    });
   if (action === "react") {
     const { left, top } = target.getBoundingClientRect();
     return reactions.open(id, { x: left, y: top });
@@ -2993,6 +3042,7 @@ if (openAccountLink()) {
 } else if (storedActor()) {
   // Continues an interrupted recording at once, even without a connection.
   recorder.sync(storedActor());
+  trainer.sync(storedActor());
   refresh();
 } else {
   render();

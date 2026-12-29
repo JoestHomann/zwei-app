@@ -1066,3 +1066,83 @@ test("double tap sends a heart, and holding a post offers every emoji", async (t
   assert.equal(await first.locator(".heart-burst").count(), 0);
   assert.deepEqual(problems, []);
 });
+
+test("a training plan leads through a workout and learns from it", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const [first, second] = [await phone(), await phone()];
+  first.on("dialog", (dialog) => dialog.accept());
+  await signIn(first, alex);
+  await openTab(first, "Plan");
+  const plan = first.locator('[data-section="Your training"]');
+  await plan.getByText("Create my plan").first().click();
+  await plan.getByRole("radio", { name: "2", exact: true }).check();
+  await plan.getByRole("radio", { name: "Some experience" }).check();
+  await plan.getByRole("checkbox", { name: "Wrists" }).check();
+  await plan.getByRole("button", { name: "Create my plan" }).click();
+  await notice(first, "Your training plan is ready.");
+  await plan.getByText("Week 1 of 6 · 0 of 2 workouts this week").waitFor();
+  assert.equal(await plan.getByText(/push-up/i).count(), 0);
+  await plan.getByText("Bodyweight squat").click();
+  await plan.getByText("Sit back as if").waitFor();
+
+  // Activity starts the same workout.
+  await openTab(first, "Activity");
+  await first.getByRole("button", { name: "Start workout" }).click();
+  const screen = first.locator("#trainer");
+  const tap = (name) => screen.getByRole("button", { name }).click();
+  await tap("I'm warm");
+  await screen.getByRole("heading", { name: "Bodyweight squat" }).waitFor();
+  await tap("More");
+  await tap("Set done");
+  await screen.getByText("Next: set 2 of 3, 8 reps").waitFor();
+  await tap("Skip rest");
+
+  // Closing the app in the middle of a workout loses nothing.
+  await first.reload();
+  await screen.getByText("Set 2 of 3").waitFor();
+  await tap("Set done");
+  await tap("Skip rest");
+  await tap("Set done");
+  await tap(/^Easy/);
+
+  // A held exercise counts down on its own, once for each side.
+  const timer = screen.getByRole("button", { name: "Start timer" });
+  for (let i = 0; i < 6 && !(await timer.count()); i++)
+    await tap("Skip exercise");
+  await first.clock.install();
+  await timer.click();
+  await screen.getByText("Get ready").waitFor();
+  await first.clock.runFor(5500);
+  await screen.getByText("Hold · first side").waitFor();
+  await first.clock.runFor(15500);
+  await screen.getByText("Switch sides").waitFor();
+  await first.clock.runFor(5500);
+  await screen.getByText("Hold · second side").waitFor();
+  await first.clock.runFor(15500);
+  await screen.getByText("Rest", { exact: true }).waitFor();
+  await tap("End");
+  await first.clock.resume();
+
+  await screen.getByRole("heading", { name: "Next time" }).waitFor();
+  await screen.getByText("10, 9, 9 reps").waitFor();
+  await screen.getByLabel("Share with Sam").check();
+  await tap("Save workout");
+  await notice(first, "Activity saved!");
+  await screen.waitFor({ state: "hidden" });
+  await openTab(first, "Plan");
+  await plan.getByText("1 of 2 workouts this week").waitFor();
+  await plan.getByRole("heading", { name: "Full body B" }).waitFor();
+
+  await openProfile(first);
+  await first
+    .locator('[data-section="Your activities"]')
+    .getByRole("link", { name: /Strength training/ })
+    .first()
+    .click();
+  await first.getByText("9, 8, 8 reps · Easy").waitFor();
+  // The partner sees the activity, but not what was trained.
+  await signIn(second, sam);
+  await post(second, "Strength training").first().waitFor();
+  assert.equal(await main(second).getByText("squat").count(), 0);
+  assert.deepEqual(problems, []);
+});

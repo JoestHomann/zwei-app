@@ -8,6 +8,7 @@ import {
 } from "./domain.mjs";
 import { postKey, postMenu, workoutActions } from "./feed.mjs";
 import { album } from "./photos.mjs";
+import { trainingDetails } from "./training-view.mjs";
 import { section } from "./layout.mjs";
 import {
   albumOf,
@@ -207,6 +208,7 @@ export function activityPage(d, routeId, { editingId = null, workoutForm }) {
           ? `<h2 class="person-title">${partner}</h2>${entryFigures(other)}`
           : "") +
         (w.note ? `<p class="activity-note">${e(w.note)}</p>` : "") +
+        trainingDetails(d, w.id) +
         (w.hasRoute
           ? `<div class="map" data-route-map="${e(w.id)}"></div>`
           : "") +

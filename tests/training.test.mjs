@@ -1,0 +1,416 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { openStore } from "../server/store.mjs";
+import { drawings } from "../web/exercise-poses.mjs";
+import { areas, equipment, exercises } from "../web/exercises.mjs";
+import {
+  dayChoices,
+  isTrainingPlan,
+  levels,
+  minuteChoices,
+  nextTime,
+  nextWorkout,
+  otherVersion,
+  trainingProgress,
+} from "../web/training.mjs";
+import { drawing, figure, phaseAt } from "../web/figure.mjs";
+import { finishedEntries, parseWorkout } from "../web/trainer.mjs";
+import {
+  enteredTraining,
+  trainingDetails,
+  trainingSection,
+  trainingStart,
+} from "../web/training-view.mjs";
+
+const plan = (changes = {}) => ({
+  days: 3,
+  minutes: 30,
+  level: "some",
+  equipment: [],
+  avoid: [],
+  started: "2026-03-02",
+  ...changes,
+});
+const now = new Date(2026, 2, 11, 12);
+const session = (date, day, ...entries) => ({
+  date,
+  day,
+  createdAt: date + "T10:00:00.000Z",
+  entries: entries.map(([exercise, reps, feel, more = {}]) => ({
+    exercise,
+    reps,
+    target: more.target ?? reps,
+    feel,
+    ...(more.kg ? { kg: more.kg } : {}),
+  })),
+});
+const find = (workout, id) => workout.items.find((x) => x.exercise === id);
+const subsets = (keys) =>
+  keys.reduce((all, key) => [...all, ...all.map((x) => [...x, key])], [[]]);
+
+test("every setting gives a complete workout without excluded movements", () => {
+  for (const days of dayChoices)
+    for (const minutes of minuteChoices)
+      for (const level of Object.keys(levels))
+        for (const gear of subsets(Object.keys(equipment)))
+          for (const avoid of subsets(Object.keys(areas))) {
+            const settings = plan({
+              days,
+              minutes,
+              level,
+              equipment: gear,
+              avoid,
+            });
+            assert.ok(isTrainingPlan(settings));
+            const history = [];
+            for (let i = 0; i < days; i++) {
+              const workout = nextWorkout(settings, history, { now });
+              const ids = workout.items.map((x) => x.exercise);
+              const label = JSON.stringify({ settings, ids });
+              assert.ok(ids.length >= 4, label);
+              assert.equal(new Set(ids).size, ids.length, label);
+              assert.ok(workout.minutes <= minutes + 2, label);
+              for (const id of ids) {
+                const { needs, avoid: strains } = exercises[id];
+                assert.ok(!needs || gear.includes(needs), label);
+                assert.ok(!strains.some((x) => avoid.includes(x)), label);
+              }
+              history.push(
+                session(
+                  "2026-03-1" + i,
+                  workout.day,
+                  ...workout.items.map((x) => [x.exercise, x.sets, "right"]),
+                ),
+              );
+            }
+            assert.equal(
+              new Set(history.map((x) => x.day)).size,
+              Math.min(days, days === 3 ? 2 : days),
+            );
+          }
+});
+
+test("the next workout builds on the last one", () => {
+  const after = (...entry) =>
+    nextWorkout(
+      plan(),
+      [
+        session("2026-03-09", "full-b", ["bird-dog", [8, 8, 8], "right"]),
+        session("2026-03-07", "full-a", entry),
+      ],
+      { now },
+    );
+  assert.deepEqual(
+    find(after("squat", [10, 10, 10], "easy"), "squat").sets,
+    [11, 11, 11],
+  );
+  assert.deepEqual(
+    find(after("squat", [10, 10, 9], "right"), "squat").sets,
+    [10, 10, 10],
+  );
+  assert.deepEqual(
+    find(after("squat", [10, 9, 8], "hard"), "squat").sets,
+    [10, 9, 8],
+  );
+  // The top of the range leads to the harder version, unless it was hard.
+  assert.deepEqual(
+    find(after("squat", [15, 15, 15], "right"), "pause-squat").sets,
+    [8, 8, 8],
+  );
+  assert.ok(find(after("squat", [15, 15, 15], "hard"), "squat"));
+  // A held exercise grows in steps of five seconds.
+  const [held] = nextTime(
+    plan(),
+    [
+      {
+        exercise: "plank",
+        reps: [20, 20, 20],
+        target: [20, 20, 20],
+        feel: "easy",
+      },
+    ],
+    [],
+    now,
+  );
+  assert.deepEqual(held.sets, [25, 25, 25]);
+});
+
+test("two hard workouts below the goal lead to an easier version", () => {
+  const hard = ["push-up", [4, 3, 3], "hard", { target: [6, 6, 6] }];
+  const history = [
+    session("2026-03-09", "full-b", ["bird-dog", [8], "right"]),
+    session("2026-03-07", "full-a", hard),
+    session("2026-03-03", "full-a", hard),
+  ];
+  assert.deepEqual(
+    find(nextWorkout(plan(), history, { now }), "knee-push-up").sets,
+    [9, 9, 9],
+  );
+  // The harder version waits until the easier one feels easy.
+  const top = {
+    exercise: "knee-push-up",
+    reps: [12, 12, 12],
+    target: [12, 12, 12],
+  };
+  const next = (feel) =>
+    nextTime(plan(), [{ ...top, feel }], history, now)[0].exercise;
+  assert.equal(next("right"), "knee-push-up");
+  assert.equal(next("easy"), "push-up");
+});
+
+test("weights, breaks and long runs change the goals", () => {
+  const settings = plan({ equipment: ["weights"] });
+  const row = (reps, date = "2026-03-07") => [
+    session(date, "full-a", ["row", reps, "right", { kg: 8 }]),
+    session(date, "full-b", ["bird-dog", [8], "right"]),
+  ];
+  const next = (history, options) =>
+    find(nextWorkout(settings, history, { now, ...options }), "row") ??
+    nextTime(settings, [history[0].entries[0]], [], now)[0];
+  assert.deepEqual(next(row([10, 10, 10])).kg, 8);
+  assert.match(next(row([15, 15, 15])).why, /more weight/);
+  assert.deepEqual(next(row([15, 15, 15])).sets, [8, 8, 8]);
+  const paused = [
+    session("2026-02-10", "full-b", ["bird-dog", [10, 10, 10], "easy"]),
+    session("2026-02-08", "full-a", ["squat", [10, 10, 10], "easy"]),
+  ];
+  const back = find(nextWorkout(plan(), paused, { now }), "squat");
+  assert.deepEqual(back.sets, [8, 8, 8]);
+  assert.match(back.why, /break/);
+  const run = [{ kind: "Run", date: "2026-03-10", minutes: 70 }];
+  const legs = nextWorkout(plan(), [], { now, activities: run }).items[0];
+  assert.equal(legs.sets.length, 2);
+  assert.match(legs.why, /long run/);
+});
+
+test("versions and progress", () => {
+  assert.equal(otherVersion(plan(), "push-up", -1), "knee-push-up");
+  assert.equal(otherVersion(plan(), "pause-push-up", 1), null);
+  assert.equal(otherVersion(plan(), "wall-push-up", -1), null);
+  const sessions = [
+    session("2026-03-09", "full-a", ["squat", [8], "right"]),
+    session("2026-03-05", "full-b", ["squat", [8], "right"]),
+  ];
+  assert.deepEqual(trainingProgress(plan(), sessions, now), {
+    week: 2,
+    finished: false,
+    done: 1,
+    goal: 3,
+  });
+  assert.ok(
+    trainingProgress(plan({ started: "2026-01-20" }), [], now).finished,
+  );
+});
+
+test("every exercise is drawn and stays inside the picture", () => {
+  assert.deepEqual(Object.keys(drawings), Object.keys(exercises));
+  for (const [id, { reps, hold, needs, avoid }] of Object.entries(exercises)) {
+    assert.ok(reps[0] < reps[1], id);
+    assert.ok(!needs || needs in equipment, id);
+    assert.ok(
+      avoid.every((area) => area in areas),
+      id,
+    );
+    const x = { ...exercises[id], ...drawings[id] };
+    for (let ms = 0; ms < 8000; ms += 250) {
+      const markup = drawing(x, phaseAt(x, ms));
+      assert.doesNotMatch(markup, /NaN|undefined/, id);
+      for (const [, path] of markup.matchAll(/d="M([^"HVZ]+)"/g)) {
+        const numbers = path.trim().split(/\s+/).map(Number);
+        numbers.forEach((n, i) =>
+          i % 2
+            ? assert.ok(n > -26 && n < 166, `${id} y ${n}`)
+            : assert.ok(n > 0 && n < 240, `${id} x ${n}`),
+        );
+      }
+    }
+    assert.match(figure(id), new RegExp(`data-figure="${id}"`));
+    assert.equal(typeof (hold ?? false), "boolean");
+  }
+});
+
+function person(store, name) {
+  const account = {
+    name,
+    email: `${name}@example.invalid`,
+    password: "test-password-123",
+  };
+  const { token } = store.register(account);
+  store.verifyEmail({ token, password: account.password });
+  const uid = store.authenticate(store.login(account).token);
+  const view = () => store.dashboard(uid);
+  const send = (path, body = {}, verb = "POST") =>
+    store.mutate(
+      uid,
+      uid,
+      view().pair?.id ?? "none",
+      "/api" + path,
+      verb,
+      body,
+    );
+  return { view, send, exported: () => store.exportOwn(uid) };
+}
+const refused = (work, status = 400) => assert.throws(work, { status });
+
+test("the plan and its workouts are saved for their owner only", (t) => {
+  t.mock.timers.enable({
+    now: Date.parse("2026-03-11T12:00:00Z"),
+    apis: ["Date"],
+  });
+  const store = openStore(":memory:");
+  t.after(() => store.close());
+  const [a, b] = [person(store, "a"), person(store, "b")];
+  const { started: _, ...settings } = plan({ equipment: ["band"] });
+  assert.deepEqual(a.view().training, { plan: null, sessions: [] });
+  a.send("/training-plan", { ...settings, date: "2026-03-11" });
+  b.send("/pair/join", { code: a.send("/pair/invite").code });
+  assert.deepEqual(a.view().training.plan, {
+    ...settings,
+    started: "2026-03-11",
+  });
+  assert.equal(b.view().training.plan, null);
+
+  const workout = {
+    id: "a".repeat(32),
+    kind: "Strength training",
+    minutes: 28,
+    date: "2026-03-11",
+    shared: true,
+    training: {
+      day: "full-a",
+      entries: [
+        { exercise: "squat", reps: [10, 9], target: [10, 10], feel: "right" },
+      ],
+    },
+  };
+  a.send("/workouts", workout);
+  a.send("/workouts", workout);
+  assert.equal(a.view().training.sessions.length, 1);
+  assert.deepEqual(
+    a.view().training.sessions[0].entries,
+    workout.training.entries,
+  );
+  assert.equal(a.exported().training.sessions.length, 1);
+  assert.equal(b.view().workouts.length, 1);
+  assert.doesNotMatch(JSON.stringify(b.view()), /squat|full-a/);
+
+  const broken = (training) =>
+    refused(() =>
+      a.send("/workouts", { ...workout, id: "b".repeat(32), training }),
+    );
+  const [entry] = workout.training.entries;
+  broken(null);
+  broken({ day: "constructor", entries: [entry] });
+  broken({ day: "full-a", entries: [] });
+  for (const change of [
+    { exercise: "toString" },
+    { reps: [10] },
+    { reps: [10, -1] },
+    { feel: "constructor" },
+    { kg: 0 },
+  ])
+    broken({ day: "full-a", entries: [{ ...entry, ...change }] });
+  assert.equal(a.view().workouts.length, 1);
+  for (const change of [
+    { days: 5 },
+    { minutes: 25 },
+    { level: "toString" },
+    { equipment: ["rope"] },
+    { avoid: ["knees", "knees"] },
+    { date: "2026-04-01" },
+    { restart: "yes" },
+  ])
+    refused(() =>
+      a.send("/training-plan", { ...settings, date: "2026-03-11", ...change }),
+    );
+
+  // Changed settings keep the start, a restart moves it, removing keeps the workouts.
+  t.mock.timers.setTime(Date.parse("2026-03-13T12:00:00Z"));
+  a.send("/training-plan", { ...settings, days: 2, date: "2026-03-13" });
+  assert.equal(a.view().training.plan.started, "2026-03-11");
+  a.send("/training-plan", { ...settings, restart: true, date: "2026-03-13" });
+  assert.equal(a.view().training.plan.started, "2026-03-13");
+  a.send("/training-plan", {}, "DELETE");
+  assert.equal(a.view().training.plan, null);
+  assert.equal(a.view().training.sessions.length, 1);
+  a.send("/workouts/" + a.view().training.sessions[0].workoutId, {}, "DELETE");
+  assert.deepEqual(a.view().training.sessions, []);
+});
+
+test("Plan and Activity show the next workout and its reasons", () => {
+  const d = {
+    me: { id: "a" },
+    workouts: [],
+    training: { plan: null, sessions: [] },
+  };
+  assert.match(trainingSection(d, now), /Create my plan/);
+  assert.equal(trainingStart(d, now), "");
+  d.training.plan = plan();
+  const html = trainingSection(d, now);
+  assert.match(html, /Week 2 of 6 · 0 of 3 workouts this week/);
+  assert.match(html, /class="primary full" data-action="training-start"/);
+  assert.match(html, /3 × 8 reps/);
+  assert.match(html, /First time\. Start light/);
+  // Activity keeps its own orange button for recording.
+  assert.doesNotMatch(trainingStart(d, now), /primary/);
+  d.training.sessions = ["09", "10", "11"].map((day, i) => ({
+    ...session("2026-03-" + day, "full-a", ["squat", [11, 10], "right"]),
+    workoutId: "w" + i,
+  }));
+  const complete = trainingSection(d, now);
+  assert.match(complete, /Your week is complete/);
+  assert.doesNotMatch(complete, /class="primary/);
+  assert.match(trainingDetails(d, "w1"), /11, 10 reps · Right/);
+  assert.equal(trainingDetails(d, "other"), "");
+  d.training.plan = plan({ started: "2026-01-05" });
+  assert.match(trainingSection(d, now), /training-continue/);
+  assert.deepEqual(
+    enteredTraining({
+      days: "2",
+      minutes: "20",
+      level: "new",
+      "equipment-band": "on",
+      "avoid-knees": "on",
+    }),
+    {
+      days: 2,
+      minutes: 20,
+      level: "new",
+      equipment: ["band"],
+      avoid: ["knees"],
+    },
+  );
+});
+
+test("an interrupted workout continues only for its owner", () => {
+  const workout = {
+    id: "c".repeat(32),
+    actorId: "a",
+    plan: plan(),
+    sessions: [],
+    startedAt: 1,
+    day: "full-a",
+    title: "Full body A",
+    index: 0,
+    items: [
+      { exercise: "squat", sets: [8, 8], done: [8], why: "" },
+      { exercise: "push-up", sets: [5, 5], done: [], why: "" },
+    ],
+  };
+  const read = (changes, actor = "a") =>
+    parseWorkout(JSON.stringify({ ...workout, ...changes }), actor);
+  assert.deepEqual(read({}), workout);
+  assert.equal(read({}, "b"), null);
+  assert.equal(read({ index: 3 }), null);
+  assert.equal(read({ day: "other" }), null);
+  assert.equal(read({ items: [] }), null);
+  assert.equal(
+    read({ items: [{ exercise: "unknown", sets: [1], done: [] }] }),
+    null,
+  );
+  assert.equal(parseWorkout("broken", "a"), null);
+  assert.equal(parseWorkout(null, "a"), null);
+  assert.deepEqual(finishedEntries(workout), [
+    { exercise: "squat", reps: [8], target: [8], feel: "right" },
+  ]);
+});

@@ -893,10 +893,12 @@ textarea {
   align-items: start;
   gap: 12px;
 }
-.calorie-form .kinds {
+.calorie-form .kinds,
+.training-form .kinds {
   margin: 0;
 }
-.calorie-form legend {
+.calorie-form legend,
+.training-form legend {
   margin-bottom: 6px;
   padding: 0;
   font-size: 0.9rem;
@@ -1388,6 +1390,7 @@ details.card {
   overflow: hidden;
 }
 #recorder,
+#trainer,
 #scanner {
   position: fixed;
   inset: 0;
@@ -1442,6 +1445,189 @@ details.card {
 .recorder-controls button {
   min-height: 64px;
   font-size: 1.15rem;
+}
+
+/* Training plan. The figure is drawn from lines; what works is orange. */
+.figure {
+  display: block;
+  width: 100%;
+  height: auto;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fg-body {
+  stroke: var(--text);
+}
+.fg-body-fill {
+  fill: var(--text);
+}
+.fg-hole {
+  fill: var(--sunken);
+}
+.fg-work {
+  stroke: var(--accent);
+}
+.fg-far {
+  stroke: var(--data);
+}
+.fg-floor {
+  stroke: var(--data);
+  stroke-width: 3;
+}
+.fg-gear {
+  fill: var(--muted);
+}
+.fg-rail {
+  stroke: var(--muted);
+  stroke-width: 6;
+}
+.fg-band {
+  stroke: var(--muted);
+  stroke-width: 3;
+}
+.figure-small {
+  flex: 0 0 76px;
+  width: 76px;
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+}
+.stage {
+  max-width: 480px;
+  margin: 12px 0;
+  border-radius: var(--radius);
+  background: var(--sunken);
+}
+.stage-moving {
+  position: relative;
+}
+.stage-moving .figure,
+.stage-still .figure {
+  max-height: 46vh;
+}
+.stage-pause {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 48px;
+  padding: 0;
+  background: none;
+  color: var(--text);
+}
+.stage-pause::before {
+  content: "";
+  width: 12px;
+  height: 14px;
+  border: solid currentColor;
+  border-width: 0 4px;
+}
+.stage-pause.is-paused::before {
+  width: 0;
+  border-width: 8px 0 8px 13px;
+  border-color: transparent currentColor;
+}
+.stage-still {
+  display: none;
+  grid-template-columns: 1fr 1fr;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-moving {
+    display: none;
+  }
+  .stage-still {
+    display: grid;
+  }
+}
+.training-next {
+  margin: 20px 0 12px;
+}
+.training-next h3,
+.training-start h2 {
+  margin: 0;
+  font: 700 1.75rem/1.1 var(--display);
+}
+.training-next p,
+.training-start p {
+  margin: 4px 0 0;
+}
+.training-exercises {
+  margin: 12px 0;
+}
+.training-review {
+  margin: 0 0 16px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--sunken);
+}
+.training-review p {
+  margin: 0 0 8px;
+}
+.training-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 28px 0;
+}
+.training-done li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.training-done p {
+  margin: 0;
+}
+.trainer {
+  gap: 14px;
+}
+.trainer > h2 {
+  margin: 8px 0 0;
+}
+.trainer .stage {
+  width: 100%;
+  margin: 0;
+}
+.trainer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.trainer-label {
+  font-weight: 650;
+}
+.trainer-count {
+  display: grid;
+  grid-template-columns: 64px 1fr 64px;
+  align-items: center;
+  text-align: center;
+}
+.trainer-count button {
+  min-height: 64px;
+  font-size: 1.6rem;
+}
+.trainer-count .recorder-time {
+  font-size: 4.5rem;
+}
+.trainer-weight {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.trainer-feels {
+  display: grid;
+  gap: 12px;
+}
+.trainer-feels button {
+  display: grid;
+  gap: 2px;
+  justify-content: start;
+  justify-items: start;
+  padding: 14px 16px;
+  text-align: start;
+}
+.trainer .recorder-controls.single {
+  grid-template-columns: 1fr;
 }
 
 /* Maps */
