@@ -459,7 +459,7 @@ const newestFirst = (sessions) =>
 const longOuting = (activities, today) =>
   activities.some(
     ({ kind, date, minutes, meters }) =>
-      ["Run", "Cycling"].includes(kind) &&
+      ["Running", "Cycling"].includes(kind) &&
       daysBetween(date, today) >= 0 &&
       daysBetween(date, today) <= 1 &&
       (minutes >= 60 || (meters ?? 0) >= 10000),

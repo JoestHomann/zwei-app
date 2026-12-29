@@ -157,6 +157,9 @@ export function trainingSection(d, now = new Date()) {
       (workout.items.length
         ? `<button type="button" class="${reached ? "secondary" : "primary"} full" data-action="training-start">Start workout</button>`
         : "<p>You left out every exercise that fits. Plan some of them again below.</p>") +
+      (d.pair && workout.items.length
+        ? `<button type="button" class="secondary full training-together" data-action="sport-template" data-id="training">Train at the same time as ${e(d.pair.partner.name)}</button>`
+        : "") +
       `<div class="training-exercises">${workout.items.map(exerciseRow).join("")}</div>` +
       `<div class="card rows">${row(
         "Plan settings",

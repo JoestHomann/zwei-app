@@ -26,7 +26,11 @@ import { shareSheet, youTwo } from "./moments.mjs";
 import { isJoined, togetherChoice, togetherQuestions } from "./together.mjs";
 import { entryRow, progressBar, row, rowGroup, section } from "./layout.mjs";
 import { canShareText } from "./share.mjs";
-import { trainingSection, trainingStart } from "./training-view.mjs";
+import {
+  plannedWorkout,
+  trainingSection,
+  trainingStart,
+} from "./training-view.mjs";
 const heading = (title, description) =>
   `<div class="heading"><h1>${e(title)}</h1><p class="subtext">${e(description)}</p></div>`;
 const pill = (label, kind = "") =>
@@ -234,7 +238,7 @@ const plannedKinds = [
   [/walk/i, "Walking"],
   [/run|jog/i, "Running"],
   [/cycl|bike|ride/i, "Cycling"],
-  [/strength|gym|weights/i, "Strength training"],
+  [/strength|gym|weights|training together/i, "Strength training"],
   [/yoga|mobility|stretch/i, "Yoga / Mobility"],
   [/swim/i, "Swimming"],
 ];
@@ -565,8 +569,12 @@ function agenda(d) {
       x.status === "accepted" &&
       !complete &&
       Date.parse(x.date) - 15 * 60000 <= Date.now();
+    // A date for training: everyone starts the next workout of their own plan.
+    const training = dateKind(d, x) === "Strength training";
+    const own =
+      training && d.training?.plan && plannedWorkout(d).items.length > 0;
     const log = started
-      ? `<div class="actions">${button("Start recording", "date-start", "primary", x.id)}</div><details><summary>Log it without recording</summary>${form("date-workout", `<input type="hidden" name="id" value="${e(x.id)}"><label>What did you do?<select name="kind" required>${kindOptions(workoutKinds, dateKind(d, x))}</select></label>${field("Duration in minutes", "minutes", "number", `required min="1" max="1440" inputmode="numeric" value="${x.minutes}"`)}<button type="submit" class="solid full" value="share">Share with ${e(d.pair.partner.name)}</button><button type="submit" class="secondary full" value="private">Save only for me</button>`)}</details>`
+      ? `<div class="actions">${own ? button("Start my workout", "training-start", "primary", x.id) : ""}${button("Start recording", "date-start", own ? "secondary" : "primary", x.id)}</div><details><summary>Log it without recording</summary>${form("date-workout", `<input type="hidden" name="id" value="${e(x.id)}"><label>What did you do?<select name="kind" required>${kindOptions(workoutKinds, dateKind(d, x))}</select></label>${field("Duration in minutes", "minutes", "number", `required min="1" max="1440" inputmode="numeric" value="${x.minutes}"`)}<button type="submit" class="solid full" value="share">Share with ${e(d.pair.partner.name)}</button><button type="submit" class="secondary full" value="private">Save only for me</button>`)}</details>`
       : "";
     const canShift =
       ["proposed", "accepted"].includes(x.status) &&
@@ -587,7 +595,7 @@ function agenda(d) {
         title: e(x.title),
         meta: `${e(asTime(x.date))} · ${e(x.minutes)} min`,
         value: pill(status, expired ? "" : statusKind(x.status)),
-        body: `<div class="date-times">${dateTimeLabels(d, x.date)}</div><p class="small">Suggested by ${mine ? "you" : e(d.pair.partner.name)}${later.length ? ` · Weekly, ${later.length} more until ${e(asDay(localDay(new Date(later.at(-1).date))))}` : ""}</p>${complete || partnerComplete ? `<p class="note">${complete ? "You: done" : "You: pending"} · ${e(d.pair.partner.name)}: ${partnerComplete ? "done" : "pending"}</p>` : ""}${log}<div class="actions">${actions}</div>${shift}${later.length ? `<details><summary>Later weeks (${later.length})</summary><div class="entries">${later.map((next) => sport(next, [], true)).join("")}</div></details>` : ""}`,
+        body: `<div class="date-times">${dateTimeLabels(d, x.date)}</div><p class="small">Suggested by ${mine ? "you" : e(d.pair.partner.name)}${later.length ? ` · Weekly, ${later.length} more until ${e(asDay(localDay(new Date(later.at(-1).date))))}` : ""}</p>${complete || partnerComplete ? `<p class="note">${complete ? "You: done" : "You: pending"} · ${e(d.pair.partner.name)}: ${partnerComplete ? "done" : "pending"}</p>` : ""}${training && !complete && !expired ? `<p class="note">Same time, two plans: each of you does your own workout. Exercises and weights stay private.</p>` : ""}${log}<div class="actions">${actions}</div>${shift}${later.length ? `<details><summary>Later weeks (${later.length})</summary><div class="entries">${later.map((next) => sport(next, [], true)).join("")}</div></details>` : ""}`,
       }) +
       (answerable(d, x) && !nested
         ? `<div class="actions entry-answer">${answerButtons(x, 1 + later.length)}</div>`
@@ -710,7 +718,7 @@ export function plan(d, { now } = {}) {
     `<div class="card rows">${row(
       "Suggest a workout date",
       "",
-      `<p class="subtext">Take a walk on the phone, do mobility exercises together, or work out independently at the same time.</p><div class="actions">${button("Phone walk", "sport-template", "secondary", "walk")}${button("Mobility", "sport-template", "secondary", "mobility")}${button("Parallel workout", "sport-template", "secondary", "parallel")}${button("Dancing", "sport-template", "secondary", "dance")}</div>` +
+      `<p class="subtext">Take a walk on the phone, do mobility exercises together, or work out independently at the same time.</p><div class="actions">${button("Phone walk", "sport-template", "secondary", "walk")}${button("Training together", "sport-template", "secondary", "training")}${button("Mobility", "sport-template", "secondary", "mobility")}${button("Parallel workout", "sport-template", "secondary", "parallel")}${button("Dancing", "sport-template", "secondary", "dance")}</div>` +
         form(
           "sport-date",
           field(

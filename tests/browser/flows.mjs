@@ -462,6 +462,75 @@ test("a proposed workout date is accepted by the partner", async (t) => {
   assert.deepEqual(problems, []);
 });
 
+test("a shared date starts the own workout of both", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const [first, second] = [await phone(), await phone()];
+  first.on("dialog", (dialog) => dialog.accept());
+  await signIn(first, alex);
+  await signIn(second, sam);
+  await openTab(first, "Plan");
+  const plan = first.locator('[data-section="Your training"]');
+  await plan.getByText("Create my plan").first().click();
+  await plan.getByRole("button", { name: "Create my plan" }).click();
+  await notice(first, "Your training plan is ready.");
+  await plan
+    .getByRole("button", { name: "Train at the same time as Sam" })
+    .click();
+  const form = first.locator('[data-form="sport-date"]');
+  assert.equal(
+    await form.getByLabel("What's your plan?").inputValue(),
+    "Training together",
+  );
+  // Close enough to start right away.
+  const soon = await first.evaluate(() => {
+    const at = new Date(Date.now() + 5 * 60000);
+    return new Date(at - at.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16);
+  });
+  await form.getByLabel("Date and time").fill(soon);
+  await form.getByRole("button", { name: "Propose date" }).click();
+  await notice(first, "Workout date proposed.");
+
+  await second.reload();
+  await openTab(second, "Plan");
+  await second.getByRole("button", { name: "Accept" }).click();
+  await notice(second, "Saved.");
+  const date = (page) =>
+    page
+      .locator("details[data-entry]")
+      .filter({ hasText: "Training together" })
+      .first();
+  // Without an own plan only recording is offered.
+  if (!(await date(second).evaluate((el) => el.open)))
+    await date(second).locator("summary").first().click();
+  await date(second).getByRole("button", { name: "Start recording" }).waitFor();
+  assert.equal(
+    await date(second)
+      .getByRole("button", { name: "Start my workout" })
+      .count(),
+    0,
+  );
+
+  await first.reload();
+  await openTab(first, "Plan");
+  await date(first).locator("summary").first().click();
+  await date(first).getByRole("button", { name: "Start my workout" }).click();
+  const screen = first.locator("#trainer");
+  const tap = (name) => screen.getByRole("button", { name }).click();
+  await tap("I'm warm");
+  await tap("Set done");
+  await tap("End");
+  assert.ok(await screen.getByLabel("Share with Sam").isChecked());
+  await tap("Save workout");
+  await screen.waitFor({ state: "hidden" });
+  await openTab(first, "Plan");
+  await first.getByText("You: done · Sam: pending").waitFor({
+    state: "attached",
+  });
+  assert.deepEqual(problems, []);
+});
+
 test("a meal survives a lost connection and is saved once", async (t) => {
   const { phone, problems } = await startCouple(t);
   const [first, second] = [await phone(), await phone()];

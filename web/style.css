@@ -1546,6 +1546,9 @@ details.card {
     display: grid;
   }
 }
+.training-together {
+  margin-top: 12px;
+}
 .training-place {
   margin-top: 16px;
 }

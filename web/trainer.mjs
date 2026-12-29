@@ -408,6 +408,7 @@ export function createTrainer({ root, app, save, exclude }) {
       shared,
       note: current.note,
       startedAt: current.startedAt,
+      dateId: current.dateId,
       training: {
         day: current.day,
         entries: finishedEntries(current),
@@ -429,12 +430,14 @@ export function createTrainer({ root, app, save, exclude }) {
 
   return {
     active: () => Boolean(workout),
-    start({ actorId, partner = null, plan, sessions, planned }) {
+    start({ actorId, partner = null, plan, sessions, planned, dateId }) {
       if (workout) return;
       workout = {
         id: randomId(),
         actorId,
         partner,
+        // A date with the partner is completed by the workout, and usually shared.
+        ...(dateId ? { dateId, shared: true } : {}),
         plan: { ...plan },
         // Enough to tell what comes next time.
         sessions: sessions.slice(0, 12),

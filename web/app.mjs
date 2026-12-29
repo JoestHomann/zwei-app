@@ -2231,6 +2231,8 @@ main.addEventListener("click", async (event) => {
       plan: data.training.plan,
       sessions: data.training.sessions,
       planned: plannedWorkout(data),
+      // Set when the workout belongs to a date with the partner.
+      dateId: id,
     });
   }
   if (action === "training-exclude" || action === "training-include")
@@ -2677,11 +2679,13 @@ main.addEventListener("click", async (event) => {
     const template = {
       walk: ["Phone walk", 20],
       mobility: ["Mobility together", 10],
+      training: ["Training together", data.training.plan?.minutes ?? 30],
       parallel: ["Parallel workout", 30],
       dance: ["Dancing", 10],
     }[id];
     const form = main.querySelector('form[data-form="sport-date"]');
     if (template && form) {
+      form.closest("details").open = true;
       form.elements.title.value = template[0];
       form.elements.minutes.value = template[1];
       form.elements.date.focus();
