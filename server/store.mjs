@@ -789,6 +789,40 @@ export function openStore(
           setWeight(uid, grams, date);
       } else if (path === "/api/calorie-plan/keep" && verb === "POST") {
         caloriePlans.keep(uid, activityDay(b.date));
+      } else if (path === "/api/calorie-plan/check" && verb === "POST") {
+        const date = activityDay(b.date);
+        validate(["adjust", "log", "keep"].includes(b.choice));
+        const plan = caloriePlans.get(uid);
+        if (!plan) fail(404, "There is no calculated calorie limit.");
+        if (b.choice === "adjust") {
+          const own = habitStore.personalGoals(uid);
+          if (
+            b.expected?.limit !== plan.limit ||
+            b.expected.limit !== mealPosts.goal(uid).energy ||
+            b.expected.minutes !== own.personalGoalMinutes
+          )
+            fail(
+              409,
+              "Your goals were changed elsewhere. Check the latest values and try again.",
+            );
+          number(b.limit, 1, 20000);
+          if (b.limit !== plan.limit) {
+            const kg = weightRows(uid)[0]?.kg;
+            validate(kg);
+            const goalKg = own.weightGoalKg;
+            caloriePlans.correct(uid, b.limit, { kg, goalKg, date });
+            mealPosts.setEnergyGoal(uid, b.limit);
+          }
+          if (b.minutes !== own.personalGoalMinutes) {
+            habitStore.setPersonalGoal(
+              uid,
+              number(b.minutes, 1, 10080),
+              own.personalGoalShared ? requirePair(pairId) : null,
+            );
+            tellGoal(goals.sync(uid, date, { goalChanged: true }));
+          }
+        }
+        caloriePlans.answered(uid, b.choice, date);
       } else if (path === "/api/cheat-day" && verb === "POST") {
         cheatDays.set(uid, b);
       } else if (path === "/api/recipe-tastes" && verb === "POST") {

@@ -85,6 +85,7 @@ import {
   weekSection,
 } from "./views.mjs";
 import { enteredPlan, limitPreview } from "./calories-view.mjs";
+import { weightCheck } from "./weight-check.mjs";
 import { firstOpenStep, setup, setupSteps } from "./setup.mjs";
 
 const main = document.querySelector("#main"),
@@ -1929,6 +1930,34 @@ main.addEventListener("click", async (event) => {
         success: keep ? "Your goal stays as it is." : "Your new goal is set.",
       });
     }
+    if (action === "nutrition-check") {
+      // Worked out again from the same data as the card that shows the choice.
+      const option = weightCheck(diaryOptions())?.options?.find(
+        (option) => option.id === id,
+      );
+      if (!option) return;
+      const { limit, minutes } = option;
+      const adjust = limit !== undefined;
+      return mutate("/calorie-plan/check", {
+        body: {
+          date: localDay(),
+          choice: adjust ? "adjust" : id,
+          ...(adjust && {
+            limit,
+            minutes,
+            expected: {
+              limit: data.caloriePlan.limit,
+              minutes: data.me.personalGoalMinutes ?? null,
+            },
+          }),
+        },
+        success: adjust
+          ? "Your new goal is set."
+          : id === "log"
+            ? "ZWEI looks at it again in two weeks."
+            : "Your goal stays as it is.",
+      });
+    }
     if (action === "nutrition-day") {
       setDay(id);
       nutrition.open = null;
@@ -2725,6 +2754,7 @@ function showLimit(form) {
     preview.innerHTML = limitPreview(
       enteredPlan(fields(form)),
       data.me.weightGoalKg ?? null,
+      data.caloriePlan,
     );
 }
 main.addEventListener("input", (event) => {

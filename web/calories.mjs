@@ -30,7 +30,7 @@ export const paces = {
   0.5: "0.5 kg",
   0.75: "0.75 kg",
 };
-const kcalPerKg = 7700;
+export const kcalPerKg = 7700;
 const healthyBmi = 18.5;
 
 // The formula was developed with adults from the age of 19.
@@ -55,22 +55,43 @@ export const isPlan = (plan, year) =>
   within(plan.heightCm, heights) &&
   within(plan.kg, weightRange);
 
-const toTen = (value) => Math.round(value / 10) * 10;
+export const toTen = (value) => Math.round(value / 10) * 10;
 
-// `held` says why the limit is higher than the chosen pace would make it.
-export function calorieLimit(
-  { sex, birthYear, heightCm, day, exercise: active, pace, kg },
-  { goalKg = null, year = new Date().getFullYear() } = {},
+// What the weight trend taught about the needs belongs to the answers it was measured
+// with. Other answers start again without it.
+const measured = ["sex", "birthYear", "heightCm", "day", "exercise"];
+export const correctionOf = (plan, saved) =>
+  saved && measured.every((key) => plan[key] === saved[key])
+    ? (saved.correction ?? 0)
+    : 0;
+export const maxCorrection = 500;
+// The correction with which the plan results in this limit.
+export const correctionFor = (plan, limit) =>
+  limit - toTen((-plan.pace * kcalPerKg) / 7) - estimatedNeed(plan);
+export const lowestLimit = ({ sex }) => lowest[sex];
+
+function estimatedNeed(
+  { sex, birthYear, heightCm, day, exercise: active, kg },
+  year = new Date().getFullYear(),
 ) {
   const resting =
     10 * kg + 6.25 * heightCm - 5 * (year - birthYear) + sexOffset[sex];
-  const need = toTen(resting * (days[day].factor + exercise[active].factor));
+  return toTen(resting * (days[day].factor + exercise[active].factor));
+}
+
+// `held` says why the limit is higher than the chosen pace would make it.
+export function calorieLimit(
+  { correction = 0, ...plan },
+  { goalKg = null, year } = {},
+) {
+  const { sex, heightCm, pace, kg } = plan;
+  const need = estimatedNeed(plan, year) + correction;
   const leanest = Math.min(kg, goalKg ?? kg) / (heightCm / 100) ** 2;
   const keep = (held) => ({ need, limit: need, pace: 0, held });
   if (!pace) return keep(null);
   if (leanest < healthyBmi) return keep("underweight");
   if (goalKg !== null && kg <= goalKg) return keep("reached");
-  const wanted = toTen(need - (pace * kcalPerKg) / 7);
+  const wanted = need + toTen((-pace * kcalPerKg) / 7);
   // Someone who needs less than the lowest limit is never told to eat more than that.
   const limit = Math.min(need, Math.max(lowest[sex], wanted));
   return {

@@ -803,6 +803,67 @@ test("a calorie limit is calculated in setup and answers a day over it", async (
   assert.deepEqual(problems, []);
 });
 
+test("a weight that does not follow the plan leads to a chosen change", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const page = await phone();
+  await signIn(page, alex);
+  const ago = (days) => {
+    const day = new Date();
+    day.setDate(day.getDate() - days);
+    return day.toLocaleDateString("sv-SE");
+  };
+  const plan = {
+    sex: "male",
+    birthYear: new Date().getFullYear() - 30,
+    heightCm: 180,
+    day: "sitting",
+    exercise: "rarely",
+    pace: 0.5,
+    kg: 72,
+    date: ago(30),
+  };
+  await page.evaluate(
+    async (entries) => {
+      const { me, pair } = await (await fetch("/api/dashboard")).json();
+      for (const [path, body] of entries) {
+        const response = await fetch("/api" + path, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-zwei-actor": me.id,
+            "x-zwei-pair": pair.id,
+          },
+          body: JSON.stringify(body),
+        });
+        if (!response.ok) throw new Error(`${path}: ${response.status}`);
+      }
+    },
+    [
+      ["/calorie-plan", plan],
+      ...[20, 17, 11, 9, 4, 2].map((days) => [
+        "/weights",
+        { kg: 72, date: ago(days) },
+      ]),
+      ...Array.from({ length: 21 }, (_, i) => [
+        "/meal-posts",
+        { title: "Food", date: ago(i + 1), energy: 1800, shared: false },
+      ]),
+    ],
+  );
+  await page.reload();
+  await openTab(page, "Nutrition");
+  const card = main(page).locator(".weight-check");
+  await card.getByText("You are losing more slowly than planned").waitFor();
+  await card.getByRole("button", { name: "Eat 200 kcal less" }).waitFor();
+  await card.getByRole("button", { name: "Half and half" }).click();
+  await notice(page, "Your new goal is set.");
+  await page.getByText("goal 1,730").waitFor();
+  assert.equal(await card.count(), 0);
+  await openProfile(page);
+  await main(page).getByText("100 min", { exact: true }).waitFor();
+  assert.deepEqual(problems, []);
+});
+
 test("several photos are shared at once, removed and swiped through", async (t) => {
   const { phone, problems } = await startCouple(t);
   const [first, second] = [await phone(), await phone()];
