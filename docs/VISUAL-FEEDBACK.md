@@ -27,7 +27,7 @@ A green dot on the settings icon means the annotations are also being sent to th
 
 ## Request the implementation
 
-**Through MCP.** Keep `npm run dev` running and open Claude Code in this repository on the same computer. Approve the `agentation` server from `.mcp.json` once, then ask:
+**Through MCP.** Keep `npm run dev` running and open a coding agent that reads `.mcp.json` in this repository on the same computer. Approve the `agentation` server from `.mcp.json` once, then ask:
 
 > Implement my pending Agentation annotations.
 
