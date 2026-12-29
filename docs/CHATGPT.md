@@ -2,7 +2,7 @@
 
 ZWEI can estimate the ingredients, weight, calories and nutrients of a dish from a photo. It uses the ChatGPT Plus or Pro plan of the person who connected it, so there is no API key and no extra charge. Usage counts towards the limits of that plan.
 
-OpenAI offers this for [open-source apps that people host themselves](https://developers.openai.com/siwc/token-sharing-open-source). The sign-in must return to the computer that runs the browser, so it cannot be started in the app on a phone. Anthropic does not allow other apps to use Claude subscriptions.
+OpenAI offers this for [open-source apps that people host themselves](https://developers.openai.com/siwc/token-sharing-open-source). The sign-in must return to the computer that runs the browser, so it cannot be started in the app on a phone.
 
 ## Local preview
 
