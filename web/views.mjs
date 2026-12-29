@@ -9,7 +9,6 @@ import {
   weeklyMinutes,
   activityTrend,
   own,
-  goalPercentage,
   percent,
   connectedWeek,
   daysUntil,
@@ -17,16 +16,15 @@ import {
   deviceTimeZone,
   scheduleTimes,
   smoothedWeights,
-  inWeek,
   routeHash,
-  formatNumber,
   dateState,
 } from "./domain.mjs";
+import { activeWeekView } from "./active-week.mjs";
 import { latestActivities } from "./activities.mjs";
 import { avatar, feed, reunionLine, weekReview } from "./feed.mjs";
 import { shareSheet, youTwo } from "./moments.mjs";
 import { isJoined, togetherChoice, togetherQuestions } from "./together.mjs";
-import { entryRow, row, rowGroup, section } from "./layout.mjs";
+import { entryRow, progressBar, row, rowGroup, section } from "./layout.mjs";
 import { canShareText } from "./share.mjs";
 const heading = (title, description) =>
   `<div class="heading"><h1>${e(title)}</h1><p class="subtext">${e(description)}</p></div>`;
@@ -307,10 +305,6 @@ function trend(workouts, options) {
     max = Math.max(1, ...values.map((v) => v.value));
   return `<div class="chart-summary"><strong>Last eight weeks</strong><div class="small">Best week: ${Math.max(...values.map((v) => v.value))} min</div></div><div class="chart" role="img" aria-label="${e(values.map((v) => v.label + ": " + v.value + " minutes").join(", "))}">${values.map((v, i) => `<div class="chart-col${i === 7 ? " current" : ""}" style="height:${Math.max(2, Math.round((v.value / max) * 100))}%"></div>`).join("")}</div><div class="chart-labels" aria-hidden="true">${values.map((v, i) => `<span>${i % 2 === 1 ? e(v.label) : ""}</span>`).join("")}</div><details><summary>Show weekly totals</summary>${list(values, (v) => `<div class="row"><span>${e(v.label)}</span><strong>${v.value} min</strong></div>`, "")}</details>`;
 }
-function progressBar(total, target, label, unit = "min") {
-  const fill = percent(total, target);
-  return `<div class="progress" role="progressbar" aria-label="${e(label)}" aria-valuenow="${fill}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="${e(`${total} of ${target} ${unit} (${goalPercentage(total, target)} %)`)}"><span style="width:${fill}%"></span></div>`;
-}
 // Two lanes, one per partner. Each one runs towards the person's own goal, so a runner
 // and a beginner contribute equally. The partner's minutes stay private.
 function teamGoal(d) {
@@ -387,20 +381,13 @@ function scheduleField(label, extra = "") {
 const shareChoice = (checked, label, hint, name = "shared") =>
   `<label class="check"><input type="checkbox" name="${name}"${checked ? " checked" : ""}><span>${label}<br><span class="field-hint">${hint}</span></span></label>`;
 const kgLabel = (kg) => Number(kg).toLocaleString("en-GB") + " kg";
-// The person's own week, including private activities.
-function weekSection(d) {
-  const totals = d.activityTotals ?? d.workouts;
-  const my = weeklyMinutes(totals, { ownerId: d.me.id });
-  const goal = d.me.personalGoalMinutes;
-  const burned = own(d, d.workouts)
-    .filter((w) => inWeek(w.date))
-    .reduce((sum, w) => sum + (w.kcal ?? 0), 0);
-  return section(
+// The own week can be explored without rendering the forms above it again.
+export const weekSection = (d, state, now) =>
+  section(
     "Your week",
-    `<div class="big">${my} <small>${goal ? `of ${e(goal)} min` : "min"}</small></div>${goal ? `${progressBar(my, goal, "Your weekly goal")}<div class="goal-line"><span>${goalPercentage(my, goal)} %</span></div>` : ""}${burned ? `<p class="small">About ${formatNumber(burned)} active kcal, only visible to you</p>` : ""}<div class="week-history">${trend(totals, { ownerId: d.me.id })}</div><a class="btn secondary full" href="${routeHash()}">See your activities</a>`,
+    `${activeWeekView(d, state, now)}<div class="week-history">${trend(d.activityTotals ?? d.workouts, { ownerId: d.me.id })}</div><a class="btn secondary full" href="${routeHash()}">See your activities</a>`,
     "week",
   );
-}
 const routineLabels = {
   movement: "Move a little",
   food: "Eat mindfully",
@@ -458,7 +445,7 @@ function weightTrend(weights) {
 const stravaImport = () =>
   `<ol class="install-steps"><li>Open your activity on strava.com in the browser. The Strava app cannot export it.</li><li>Open the menu with the three dots and choose Export GPX.</li><li>Choose the downloaded file here. You can check everything before it is saved.</li></ol><label class="btn solid full file-button">Choose GPX file<input type="file" data-gpx-file></label><p class="note">GPX files from other apps work too. Runs can also arrive on their own through Apple Health: <a href="https://github.com/JoestHomann/zwei-app/blob/main/docs/STRAVA.md" target="_blank" rel="noopener noreferrer">How to set it up</a></p>`;
 // Activity only records: start one or add one by hand. Past ones are in Profile.
-export function activity(d) {
+export function activity(d, { week, now } = {}) {
   const weights = [...d.weights].sort((a, b) => b.date.localeCompare(a.date));
   const usual = usualKind(d) ?? workoutKinds[0];
   return (
@@ -490,7 +477,7 @@ export function activity(d) {
         ) +
         '<p class="note">Your partner cannot see these values.</p>',
     )}</div>` +
-    weekSection(d)
+    weekSection(d, week, now)
   );
 }
 const answerable = (d, x) =>

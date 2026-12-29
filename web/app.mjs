@@ -60,6 +60,7 @@ import {
   likableFoods,
   recipeById,
 } from "./recipes.mjs";
+import { dayInWeek } from "./active-week.mjs";
 import { activityCollection, activityPage } from "./activities.mjs";
 import { hasShare, newShare } from "./moments.mjs";
 import { createPhotoViewer, maxPhotos } from "./photos.mjs";
@@ -81,6 +82,7 @@ import {
   versionSummary,
   displaySummary,
   dateKind,
+  weekSection,
 } from "./views.mjs";
 import { enteredPlan, limitPreview } from "./calories-view.mjs";
 import { firstOpenStep, setup, setupSteps } from "./setup.mjs";
@@ -146,6 +148,8 @@ const inviteKeeper = createInviteKeeper(() => localStorage);
 const historyOptions = {
   // Chosen in the collection of activities.
   filter: "all",
+  // The day and the measurement chosen in the own week. No day means today.
+  week: { day: null, metric: null },
   editingId: null,
   openEntries: new Set(),
   share: newShare(),
@@ -772,6 +776,7 @@ const clearView = () => {
   invite = null;
   importKey = null;
   historyOptions.filter = "all";
+  historyOptions.week = { day: null, metric: null };
   historyOptions.editingId = null;
   historyOptions.openEntries = new Set();
   historyOptions.share = newShare();
@@ -2370,6 +2375,33 @@ main.addEventListener("click", async (event) => {
     main
       .querySelector(`[data-post="${CSS.escape(post)}"] .post-menu > summary`)
       ?.focus();
+    return;
+  }
+  if (["week-day", "week-step", "week-metric"].includes(action) && data) {
+    const { week } = historyOptions;
+    historyOptions.week =
+      action === "week-metric"
+        ? { ...week, metric: id }
+        : {
+            ...week,
+            day:
+              action === "week-step"
+                ? dayInWeek(data, week, Number(id))
+                : id === localDay()
+                  ? null
+                  : id,
+          };
+    // Only this section changes, so an unfinished entry above it stays untouched.
+    main.querySelector(".week").outerHTML = weekSection(
+      data,
+      historyOptions.week,
+    );
+    showPhotos();
+    const buttons = [...main.querySelectorAll(`[data-action="${action}"]`)];
+    (
+      buttons.find((el) => el.dataset.id === id && !el.disabled) ??
+      buttons.find((el) => !el.disabled)
+    )?.focus({ preventScroll: true });
     return;
   }
   if (action === "filter-activities") {

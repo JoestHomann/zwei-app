@@ -68,9 +68,10 @@ const symbols = [
 const symbol = (kind) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${symbols.find(([words]) => words.test(kind))?.[1] ?? '<path d="M3 12h4l3-7 4 14 3-7h4"/>'}</svg>`;
 
-const activityRow = (d, w) => {
+// Below one day, the date is known and other facts lead.
+export const activityRow = (d, w, { facts, value } = {}) => {
   const photoId = w.photoId ?? albumOf(d, w)[0]?.id;
-  return `<li><a class="activity" href="${routeHash(w.id)}"><span class="activity-thumb" aria-hidden="true">${symbol(w.kind)}${photoId ? `<img data-photo="${e(photoId)}" alt="">` : ""}</span><span class="entry-text"><strong>${e(w.kind)}</strong><span class="small">${[written(w.date, { weekday: "short", day: "numeric", month: "short" }), w.meters && `${formatKm(w.meters)} km`, otherEntry(d, w) && `with ${e(d.pair.partner.name)}`].filter(Boolean).join(" · ")}</span></span><span class="metric">${e(w.minutes)} <small>min</small></span></a></li>`;
+  return `<li><a class="activity" href="${routeHash(w.id)}"><span class="activity-thumb" aria-hidden="true">${symbol(w.kind)}${photoId ? `<img data-photo="${e(photoId)}" alt="">` : ""}</span><span class="entry-text"><strong>${e(w.kind)}</strong><span class="small">${[...(facts ?? [written(w.date, { weekday: "short", day: "numeric", month: "short" }), w.meters && `${formatKm(w.meters)} km`]), otherEntry(d, w) && `with ${e(d.pair.partner.name)}`].filter(Boolean).join(" · ")}</span></span>${value ?? `<span class="metric">${e(w.minutes)} <small>min</small></span>`}</a></li>`;
 };
 const rows = (d, items) =>
   `<ul class="activities">${items.map((w) => activityRow(d, w)).join("")}</ul>`;

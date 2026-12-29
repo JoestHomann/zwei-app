@@ -339,6 +339,37 @@ test("an old activity is found in the collection, corrected and deleted", async 
   assert.deepEqual(problems, []);
 });
 
+test("the own week is explored by day without losing an unfinished entry", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const page = await phone();
+  await signIn(page, alex);
+  await openTab(page, "Activity");
+  const week = page.locator(".week");
+  await week.getByRole("heading", { name: "Today" }).waitFor();
+  await week.getByText("burned in one activity").waitFor();
+  await week.locator(".activity", { hasText: "Running" }).waitFor();
+
+  await page.getByText("Add a past activity").click();
+  await page.getByLabel("Duration in minutes").fill("37");
+  await week.getByRole("button", { name: "Minutes" }).click();
+  const today = week.locator('.day-week [aria-pressed="true"]');
+  assert.match(await today.getAttribute("aria-label"), /, 42 min$/);
+  await week.getByRole("button", { name: "Previous week" }).click();
+  await week.getByText("Last week", { exact: true }).waitFor();
+  await week.getByRole("heading", { name: "Whole week" }).waitFor();
+  await week.getByRole("button", { name: "Next week" }).click();
+  await week.getByText("This week", { exact: true }).waitFor();
+  // Next week is not available, so the focus moves to the button that is.
+  const focused = await page.evaluate(() =>
+    document.activeElement.getAttribute("aria-label"),
+  );
+  assert.equal(focused, "Previous week");
+  assert.equal(await page.getByLabel("Duration in minutes").inputValue(), "37");
+
+  await week.locator(".activity", { hasText: "Running" }).click();
+  await page.getByRole("heading", { name: "Running", level: 1 }).waitFor();
+  assert.deepEqual(problems, []);
+});
 test("a Strava run is imported from its file and shared without the map", async (t) => {
   const { phone, problems } = await startCouple(t);
   const [first, second] = [await phone(), await phone()];
