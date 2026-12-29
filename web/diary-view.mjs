@@ -35,7 +35,7 @@ import {
 } from "./week.mjs";
 import { macroFigures, mealDetails } from "./feed.mjs";
 import { album, photoPicker, photosOf } from "./photos.mjs";
-import { entryRow, row, section } from "./layout.mjs";
+import { entryRow, icons, row, section } from "./layout.mjs";
 
 const round = (value) => kcal(Math.round(value));
 const energy = (value) =>
@@ -48,16 +48,6 @@ export const link = (url, text) =>
   `<a href="${e(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
 export const amount = (label, name, value, max = 100, required = false) =>
   `<label>${label}<input name="${name}" type="number" min="0" max="${max}" step="any" inputmode="decimal" value="${e(value ?? "")}"${required ? " required" : ""}></label>`;
-const icon = (path) =>
-  `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
-const icons = {
-  plus: icon('<path d="M12 5v14M5 12h14"/>'),
-  back: icon('<path d="m15 5-7 7 7 7"/>'),
-  forward: icon('<path d="m9 5 7 7-7 7"/>'),
-  scan: icon(
-    '<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 9v6M12 9v6M16 9v6"/>',
-  ),
-};
 const macroNames = { protein: "Protein", carbs: "Carbs", fat: "Fat" };
 const foodCount = (items) =>
   `${items.length} ${items.length === 1 ? "food" : "foods"}`;

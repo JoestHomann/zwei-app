@@ -44,6 +44,10 @@ Weight loss never lowers the limit below 1200 kcal for women and 1500 kcal for m
 
 `web/week.mjs` compares the last complete days with the goal, on the device only. A day counts when it has entries, all of them have an energy value and they add up to at least half of the goal. Days before the current limit are left out. A slower pace is proposed when at least ten of the last 14 days count and more than half of those are over, and only while the calculated limit is still the goal.
 
+## Own week in Activity
+
+The own week in Activity (`web/active-week.mjs`) is calculated on the device from the own activities in the dashboard, which holds the latest 500. When that list is full, weeks start after its oldest one, because that week could be incomplete. A comparison of calories needs a value for every activity on both sides, otherwise it is left out.
+
 ## Activities done together
 
 An activity both did is shown as one, but stored as one entry per person (`server/together.mjs`). A link joins them. Duration, distance, calories, route and photos stay with the person, so goals, totals, export and privacy work without exceptions. Type, date and note are written to both entries. A link with a single entry is an open question, so nobody gets an entry without confirming it. Deleting an entry, an account or the pairing ends the link in the database itself and leaves the other entry in place.
