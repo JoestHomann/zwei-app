@@ -1,20 +1,20 @@
 import { escape as e } from "./domain.mjs";
-import { exercises, isExercise, unitOf } from "./exercises.mjs";
+import { exercises, isExercise, unitOf, weightLabel } from "./exercises.mjs";
 import { figure } from "./figure.mjs";
 import { randomId } from "./recorder.mjs";
 import { formatDuration } from "./track.mjs";
 import {
+  adjust,
   feels,
-  firstSets,
   isTrainingDay,
   isTrainingPlan,
   nextTime,
-  otherVersion,
+  replaceItem,
+  restSeconds,
 } from "./training.mjs";
-import { setsLabel } from "./training-view.mjs";
+import { setsLabel, setupText } from "./training-view.mjs";
 
 export const trainerKey = "zwei-training-v1";
-const restSeconds = 60;
 const readySeconds = 5;
 
 const wholeNumbers = (list) =>
@@ -51,21 +51,20 @@ export function parseWorkout(text, actorId) {
 export const finishedEntries = ({ items }) =>
   items
     .filter(({ done }) => done.length)
-    .map(({ exercise, sets, done, feel, kg }) => ({
+    .map(({ exercise, sets, goal = sets, done, feel, kg }) => ({
       exercise,
       reps: done,
-      target: sets.slice(0, done.length),
+      target: goal.slice(0, done.length),
       feel: feel ?? "right",
       ...(kg ? { kg } : {}),
     }));
 
 // The workout screen covers the app like the recording screen. The workout is kept on
 // this device until it is saved or discarded, so a call or a lost connection is no loss.
-export function createTrainer({ root, app, save }) {
+export function createTrainer({ root, app, save, exclude }) {
   let workout = null,
     // Runs a rest, or the parts of a held set. Not kept, so it ends with the app.
     timer = null,
-    value = null,
     wakeLock = null,
     sound = null,
     message = "",
@@ -117,19 +116,27 @@ export function createTrainer({ root, app, save }) {
     (timer = { phase, side, seconds, until: Date.now() + seconds * 1000 });
   const left = () => Math.max(0, Math.ceil((timer.until - Date.now()) / 1000));
 
+  const complete = () => item().done.length >= item().sets.length;
   function finishSet(reps) {
     const x = item();
+    if (reps < target()) x.feel = "hard";
     x.done.push(reps);
-    value = null;
     timer = null;
-    if (x.done.length < x.sets.length) run("rest", restSeconds);
+    // After the last exercise there is nothing left to rest for.
+    if (complete() && workout.index === workout.items.length - 1)
+      goTo(workout.index + 1);
+    else run("rest", restSeconds(x.exercise));
+  }
+  function endRest() {
+    timer = null;
+    if (complete()) goTo(workout.index + 1);
   }
   function tick() {
     if (!workout || root.hidden || finished()) return;
     if (timer && left() === 0) {
       const { phase, side } = timer;
       const x = exercises[item().exercise];
-      if (phase === "rest") timer = null;
+      if (phase === "rest") endRest();
       else if (phase === "ready") run("hold", target(), side);
       else if (x.side && side === 1) run("ready", readySeconds, 2);
       else finishSet(target());
@@ -140,42 +147,54 @@ export function createTrainer({ root, app, save }) {
     const node = root.querySelector("[data-live=time]");
     if (node && timer) node.textContent = formatDuration(left()).slice(-5);
   }
-  const target = () => value ?? item().sets[item().done.length];
+  const target = () => item().sets[item().done.length];
 
   const button = (label, action, cls = "secondary", extra = "") =>
     `<button type="button" class="${cls}" data-trainer="${action}"${extra}>${label}</button>`;
   const countdown = (label) =>
     `<p class="trainer-label" role="status">${label}</p><div class="recorder-time" data-live="time" aria-hidden="true">${formatDuration(left()).slice(-5)}</div>`;
+  // What is planned is up to ZWEI. The only input is how it feels.
+  const feedback = (question, options) =>
+    `<div class="trainer-feedback"><p>${question}</p><div>${options
+      .map(([value, label]) =>
+        button(
+          label,
+          "feedback",
+          "secondary",
+          ` data-value="${value}" aria-pressed="${value === item().feel}"`,
+        ),
+      )
+      .join("")}</div></div>`;
+  const load = ({ exercise, kg }) =>
+    kg ? ` · ${weightLabel(exercise, kg)}` : "";
   function warmUp() {
+    if (workout.plan.place === "gym")
+      return `<h1 tabindex="-1">Warm up</h1>${figure("march")}<p>Take five minutes on a bike, rower or treadmill. Before your first exercise with weights, do one easy set with half the weight.</p><div class="recorder-controls single">${button("I'm warm", "next", "primary")}</div>`;
     return `<h1 tabindex="-1">Warm up</h1>${figure("march")}<p>March for about two minutes. Then circle your arms and shoulders a few times.</p><div class="recorder-controls single">${button("I'm warm", "next", "primary")}</div>`;
   }
   function doing() {
-    const { exercise, sets, done, why, kg } = item();
+    const { exercise, sets, done, why, first } = item();
     const x = exercises[exercise];
-    const { plan } = workout;
-    const number = done.length + 1;
+    const { items, index, plan } = workout;
     const unit = unitOf(x);
     const title = `<h1 tabindex="-1">${e(x.name)}</h1>`;
-    if (done.length === sets.length)
-      return `${title}<p>${e(setsLabel(exercise, done))}</p><h2>How did it feel?</h2><p class="subtext">ZWEI plans your next workout with it.</p><div class="trainer-feels">${Object.entries(
-        {
-          easy: "I could have done several more",
-          right: "Two or three more would have worked",
-          hard: "Nothing more was possible",
-        },
-      )
-        .map(([feel, hint]) =>
-          button(
-            `<strong>${feels[feel]}</strong><span class="small">${hint}</span>`,
-            "feel",
-            "secondary",
-            ` data-value="${feel}"`,
-          ),
-        )
-        .join("")}</div>`;
-    if (timer?.phase === "rest")
-      return `${title}${countdown("Rest")}<p>Next: set ${number} of ${sets.length}, ${target()} ${unit}</p><div class="recorder-controls">${button("15 s more", "longer")}${button("Skip rest", "skip-rest", "primary")}</div>`;
-    const label = `Set ${number} of ${sets.length}`;
+    const tooMany = x.hold ? "Too long" : "Too many reps";
+    if (timer?.phase === "rest") {
+      const following = complete() ? items[index + 1] : null;
+      return `${title}${countdown("Rest")}<p>Next: ${
+        following
+          ? `${e(exercises[following.exercise].name)}, ${e(setsLabel(following.exercise, following.sets) + load(following))}`
+          : `set ${done.length + 1} of ${sets.length}, ${target()} ${unit}${e(load(item()))}`
+      }</p>${
+        following
+          ? feedback("How was this exercise?", Object.entries(feels))
+          : feedback("How was that set?", [
+              ["easy", feels.easy],
+              ["reps", tooMany],
+              ["hard", feels.hard],
+            ])
+      }<div class="recorder-controls">${button("15 s more", "longer")}${button("Skip rest", "skip-rest", "primary")}</div>`;
+    }
     const picture = figure(exercise);
     if (timer)
       return `${title}${picture}${countdown(
@@ -185,31 +204,51 @@ export function createTrainer({ root, app, save }) {
             : "Get ready"
           : `Hold${x.side ? (timer.side === 2 ? " · second side" : " · first side") : ""}`,
       )}<div class="recorder-controls single">${button("Stop", "stop-hold")}</div>`;
-    const versions = [
-      [-1, "Easier version"],
-      [1, "Harder version"],
-    ]
-      .filter(([way]) => otherVersion(plan, exercise, way))
-      .map(([way, text]) =>
-        button(text, "version", "secondary", ` data-value="${way}"`),
-      );
-    return `${title}${picture}<p>${e(x.how)}</p>${
-      x.needs === "weights"
-        ? `<label class="trainer-weight">Weight in kg (optional)<input type="number" data-weight min="0.5" max="500" step="0.5" inputmode="decimal" value="${e(kg ?? "")}"></label>`
+    return `${title}${picture}<p>${e(x.how)}</p>${first && !done.length ? setupText(x) : ""}<p class="trainer-label">Set ${done.length + 1} of ${sets.length}</p><p class="trainer-goal"><span class="recorder-time">${target()}</span> <span>${unit}${e(load(item()))}</span></p><div class="recorder-controls single">${x.hold ? button("Start timer", "hold", "primary") : button("Set done", "done", "primary")}</div>${feedback(
+      "Does it not fit? ZWEI changes the sets that are left.",
+      [
+        ["easy", feels.easy],
+        ["reps", tooMany],
+        ["hard", feels.hard],
+      ],
+    )}${
+      x.gym && x.plus
+        ? `<label class="trainer-weight">Used another weight? Enter it in kg<input type="number" data-weight min="0.5" max="500" step="0.5" inputmode="decimal" value="${e(item().kg ?? "")}"></label>`
         : ""
-    }<p class="trainer-label">${label}</p><div class="trainer-count">${button("−", "less", "secondary", ' aria-label="Less"')}<div role="status"><span class="recorder-time">${target()}</span> <span class="small">${unit}</span></div>${button("+", "more", "secondary", ' aria-label="More"')}</div><div class="recorder-controls single">${x.hold ? button("Start timer", "hold", "primary") : button("Set done", "done", "primary")}</div>${done.length ? "" : `<p class="note">${e(why)}</p><div class="actions">${versions.join("")}${button("Skip exercise", "next")}</div>`}`;
+    }${done.length ? "" : `<p class="note">${e(why)}</p>`}<div class="actions">${done.length || plan.place !== "gym" ? "" : button(x.gym ? "Machine taken?" : "Other exercise", "taken")}${button("Skip exercise", "next")}${button("Never plan this exercise", "exclude")}</div>`;
   }
+  const nextList = () =>
+    nextTime(workout.plan, finishedEntries(workout), workout.sessions)
+      .map(
+        (x) =>
+          `<li><strong>${e(exercises[x.exercise].name)}</strong> · ${e(setsLabel(x.exercise, x.sets) + load(x))}<p class="small">${e(x.why)}</p></li>`,
+      )
+      .join("");
+  const ratings = () =>
+    workout.items
+      .map(({ exercise, done, feel = "right" }, i) =>
+        done.length
+          ? `<fieldset class="kinds"><legend>${e(exercises[exercise].name)} <span class="small">${e(setsLabel(exercise, done))}</span></legend>${Object.entries(
+              feels,
+            )
+              .map(
+                ([value, label]) =>
+                  `<label class="kind"><input type="radio" name="feel-${i}" data-feel="${i}" value="${value}"${value === feel ? " checked" : ""}><span>${label}</span></label>`,
+              )
+              .join("")}</fieldset>`
+          : "",
+      )
+      .join("");
   function summary() {
     const entries = finishedEntries(workout);
     const sets = entries.reduce((sum, { reps }) => sum + reps.length, 0);
-    const next = nextTime(workout.plan, entries, workout.sessions);
     return `<h1 tabindex="-1">${entries.length ? "Well done!" : "Workout ended"}</h1><p class="recorder-status" role="status" data-live="status">${e(message)}</p>${
       entries.length
-        ? `<p>${entries.length} exercise${entries.length === 1 ? "" : "s"}, ${sets} set${sets === 1 ? "" : "s"}.</p><form class="form" data-trainer-form><label>Duration in minutes<input name="minutes" type="number" required min="1" max="1440" inputmode="numeric" value="${e(workout.minutes)}"></label>${
+        ? `<p>${entries.length} exercise${entries.length === 1 ? "" : "s"}, ${sets} set${sets === 1 ? "" : "s"}.</p><form class="form" data-trainer-form><h2>How was it?</h2><p class="field-hint">ZWEI plans your next workout with it.</p>${ratings()}<label>Duration in minutes<input name="minutes" type="number" required min="1" max="1440" inputmode="numeric" value="${e(workout.minutes)}"></label>${
             workout.partner
               ? `<label class="check"><input type="checkbox" name="shared"${workout.shared ? " checked" : ""}><span>Share with ${e(workout.partner)}<br><span class="field-hint">Shares type, time and note. Your exercises stay private.</span></span></label>`
               : ""
-          }<label>Note (optional)<textarea name="note" maxlength="280">${e(workout.note ?? "")}</textarea></label><button class="primary full" type="submit">Save workout</button></form><h2>Next time</h2><ul class="list">${next.map(({ exercise, sets: goal, why }) => `<li><strong>${e(exercises[exercise].name)}</strong> · ${e(setsLabel(exercise, goal))}<p class="small">${e(why)}</p></li>`).join("")}</ul>`
+          }<label>Note (optional)<textarea name="note" maxlength="280">${e(workout.note ?? "")}</textarea></label><button class="primary full" type="submit">Save workout</button></form><h2>Next time</h2><ul class="list" data-live="next">${nextList()}</ul>`
         : "<p>No set was finished, so there is nothing to save.</p>"
     }<div class="actions">${button("Discard", "discard", "danger")}</div>`;
   }
@@ -236,14 +275,14 @@ export function createTrainer({ root, app, save }) {
   }
   function clear() {
     release();
-    workout = timer = value = null;
+    workout = timer = null;
     message = "";
     store();
     render();
   }
   function goTo(index) {
     workout.index = index;
-    timer = value = null;
+    timer = null;
     if (!finished()) return;
     release();
     workout.minutes = Math.max(
@@ -263,32 +302,38 @@ export function createTrainer({ root, app, save }) {
       if (side === 1 && held === 0) timer = null;
       else finishSet(held);
     },
-    "skip-rest": () => (timer = null),
+    "skip-rest": endRest,
     longer: () => (timer.until += 15000),
-    less: () => step(-1),
-    more: () => step(1),
-    version(way) {
-      const id = otherVersion(workout.plan, item().exercise, Number(way));
-      Object.assign(item(), {
-        exercise: id,
-        sets: firstSets(id, item().sets.length),
-        why: "You chose this version. ZWEI continues with it next time.",
-      });
-      delete item().kg;
-      value = null;
+    feedback(value) {
+      const { plan, items, index } = workout;
+      if (complete()) return (item().feel = value);
+      const changed = adjust(plan, item(), value);
+      items.splice(index, 1, ...changed.items);
+      message = changed.message;
+      // A new version starts after the finished sets of the old one.
+      if (complete()) workout.index = index + 1;
     },
-    feel(feel) {
-      item().feel = feel;
-      goTo(workout.index + 1);
+    taken: () => replace("There is no other exercise for this. Skip it."),
+    exclude() {
+      const { plan, index } = workout;
+      const { exercise, done } = item();
+      const { name } = exercises[exercise];
+      plan.excluded = [...(plan.excluded ?? []), exercise];
+      workout.excluded = [...(workout.excluded ?? []), exercise];
+      if (done.length) {
+        item().goal ??= item().sets;
+        item().sets = item().sets.slice(0, done.length);
+        goTo(index + 1);
+      } else if (!replace()) goTo(index + 1);
+      message = `${name} will not be planned again.`;
     },
   };
-  function step(way) {
-    const x = exercises[item().exercise];
-    const size = x.hold ? 5 : 1;
-    value = Math.min(
-      x.hold ? 600 : 200,
-      Math.max(x.hold ? 5 : 0, target() + way * size),
-    );
+  function replace(otherwise = "") {
+    const { plan, sessions, items, index } = workout;
+    const other = replaceItem(plan, sessions, items, index);
+    if (other) items[index] = { ...other, done: [] };
+    else message = otherwise;
+    return other;
   }
 
   root.addEventListener("click", (event) => {
@@ -300,8 +345,11 @@ export function createTrainer({ root, app, save }) {
       if (
         !finishedEntries(workout).length ||
         confirm("Discard this workout? It cannot be restored.")
-      )
+      ) {
+        const { excluded } = workout;
         clear();
+        if (excluded) exclude(excluded);
+      }
       return;
     }
     if (action === "end" && !confirm("End this workout now?")) return;
@@ -314,7 +362,7 @@ export function createTrainer({ root, app, save }) {
         // Without sound the countdown is still visible.
       }
     }
-    const small = ["less", "more", "longer"].includes(action);
+    const small = action === "longer";
     actions[action](control.dataset.value);
     store();
     render(!small);
@@ -329,6 +377,12 @@ export function createTrainer({ root, app, save }) {
     if (kg >= 0.5 && kg <= 500) item().kg = kg;
     else delete item().kg;
     store();
+  });
+  root.addEventListener("change", ({ target: input }) => {
+    if (!workout || saving || !input.matches("[data-feel]")) return;
+    workout.items[input.dataset.feel].feel = input.value;
+    store();
+    root.querySelector("[data-live=next]").innerHTML = nextList();
   });
   root.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -354,7 +408,11 @@ export function createTrainer({ root, app, save }) {
       shared,
       note: current.note,
       startedAt: current.startedAt,
-      training: { day: current.day, entries: finishedEntries(current) },
+      training: {
+        day: current.day,
+        entries: finishedEntries(current),
+        excluded: current.excluded ?? [],
+      },
     });
     saving = false;
     if (!workout) return;
@@ -377,7 +435,7 @@ export function createTrainer({ root, app, save }) {
         id: randomId(),
         actorId,
         partner,
-        plan,
+        plan: { ...plan },
         // Enough to tell what comes next time.
         sessions: sessions.slice(0, 12),
         startedAt: Date.now(),
@@ -411,6 +469,9 @@ export function createTrainer({ root, app, save }) {
           // Without storage there is nothing to continue.
         }
         workout = parseWorkout(stored, actorId);
+        // The rest after the last set ended with the app.
+        if (workout?.index >= 0 && !finished() && complete())
+          goTo(workout.index + 1);
         // A workout of another account must not stay on a shared device.
         if (!workout && stored) store();
       }

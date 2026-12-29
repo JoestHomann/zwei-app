@@ -82,6 +82,7 @@ export function drawing(x, phase) {
   const [near, limb] = [arm(q.a, 0), leg(q.f, q.t, 0)];
   return (
     `<path class="fg-floor" d="M8 163.5H232"/>` +
+    (x.scene?.(q) ?? "") +
     line("fg-far", 4, ...arm(q.b, 4)) +
     line("fg-far", 4, ...leg(q.g, q.u, 4)) +
     line(colour("torso"), 6, q.s, q.h) +

@@ -13,7 +13,13 @@ CREATE TABLE IF NOT EXISTS training_plans (
   level TEXT NOT NULL,
   equipment TEXT NOT NULL,
   avoid TEXT NOT NULL,
-  started TEXT NOT NULL
+  started TEXT NOT NULL,
+  place TEXT NOT NULL DEFAULT 'home'
+) STRICT;
+CREATE TABLE IF NOT EXISTS training_exclusions (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  exercise TEXT NOT NULL,
+  PRIMARY KEY (user_id, exercise)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS training_sessions (
   workout_id TEXT PRIMARY KEY REFERENCES workouts(id) ON DELETE CASCADE,
@@ -21,6 +27,16 @@ CREATE TABLE IF NOT EXISTS training_sessions (
   entries TEXT NOT NULL
 ) STRICT;
 `);
+  // Plans from before the gym was added.
+  if (
+    !db
+      .prepare("PRAGMA table_info(training_plans)")
+      .all()
+      .some(({ name }) => name === "place")
+  )
+    db.exec(
+      "ALTER TABLE training_plans ADD COLUMN place TEXT NOT NULL DEFAULT 'home'",
+    );
 }
 
 const parseEntry = (entry) => {
@@ -38,21 +54,42 @@ const parseEntry = (entry) => {
     ...(kg === undefined ? {} : { kg: number(kg, 0.5, 500, false) }),
   };
 };
+const parseExercises = (list) => {
+  validate(
+    Array.isArray(list) &&
+      list.length <= Object.keys(exercises).length &&
+      list.every(isExercise),
+  );
+  return list;
+};
 // What was done in a workout of the plan, or null for any other activity.
 export function parseTraining(training) {
   if (training === undefined) return null;
   validate(training && isTrainingDay(training.day));
-  const { day, entries } = training;
+  const { day, entries, excluded = [] } = training;
   validate(
-    Array.isArray(entries) && entries.length >= 1 && entries.length <= 12,
+    Array.isArray(entries) && entries.length >= 1 && entries.length <= 20,
   );
-  return { day, entries: entries.map(parseEntry) };
+  return {
+    day,
+    entries: entries.map(parseEntry),
+    excluded: parseExercises(excluded),
+  };
 }
 
 export function trainingStore({ query, one, run }) {
+  const excluded = (uid) =>
+    query(
+      "SELECT exercise FROM training_exclusions WHERE user_id=? ORDER BY exercise",
+      uid,
+    ).map(({ exercise }) => exercise);
+  const exclude = (uid, list) => {
+    for (const id of list)
+      run("INSERT OR IGNORE INTO training_exclusions VALUES(?,?)", uid, id);
+  };
   const plan = (uid) => {
     const row = one(
-      "SELECT days,minutes,level,equipment,avoid,started FROM training_plans WHERE user_id=?",
+      "SELECT days,minutes,level,equipment,avoid,started,place FROM training_plans WHERE user_id=?",
       uid,
     );
     return row
@@ -60,6 +97,7 @@ export function trainingStore({ query, one, run }) {
           ...row,
           equipment: JSON.parse(row.equipment),
           avoid: JSON.parse(row.avoid),
+          excluded: excluded(uid),
         }
       : null;
   };
@@ -74,14 +112,25 @@ export function trainingStore({ query, one, run }) {
   return {
     // Enough history for the rules, which look at the last times of each exercise.
     of: (uid) => ({ plan: plan(uid), sessions: sessions(uid, 100) }),
-    all: (uid) => ({ plan: plan(uid), sessions: sessions(uid, -1) }),
+    all: (uid) => ({
+      plan: plan(uid),
+      sessions: sessions(uid, -1),
+      excluded: excluded(uid),
+    }),
     // Changed settings keep the running six weeks, "restart" begins them again.
     set(uid, { restart = false, date, ...settings }) {
       validate(isTrainingPlan(settings) && typeof restart === "boolean");
       const today = activityDay(date);
-      const { days, minutes, level, equipment, avoid } = settings;
+      const {
+        days,
+        minutes,
+        level,
+        equipment,
+        avoid,
+        place = "home",
+      } = settings;
       run(
-        "INSERT OR REPLACE INTO training_plans VALUES(?,?,?,?,?,?,?)",
+        "INSERT OR REPLACE INTO training_plans(user_id,days,minutes,level,equipment,avoid,started,place) VALUES(?,?,?,?,?,?,?,?)",
         uid,
         days,
         minutes,
@@ -89,16 +138,31 @@ export function trainingStore({ query, one, run }) {
         JSON.stringify(equipment),
         JSON.stringify(avoid),
         (!restart && plan(uid)?.started) || today,
+        place,
       );
     },
     // Finished workouts stay, so a new plan can build on them.
     remove: (uid) => run("DELETE FROM training_plans WHERE user_id=?", uid),
-    save: (workoutId, { day, entries }) =>
+    // Exercises this person never wants to see, kept when the plan changes.
+    setExcluded(uid, { exercises: list, excluded: out }) {
+      validate(typeof out === "boolean");
+      parseExercises(list);
+      if (out) return exclude(uid, list);
+      for (const id of list)
+        run(
+          "DELETE FROM training_exclusions WHERE user_id=? AND exercise=?",
+          uid,
+          id,
+        );
+    },
+    save(uid, workoutId, { day, entries, excluded: list }) {
       run(
         "INSERT INTO training_sessions VALUES(?,?,?)",
         workoutId,
         day,
         JSON.stringify(entries),
-      ),
+      );
+      exclude(uid, list);
+    },
   };
 }

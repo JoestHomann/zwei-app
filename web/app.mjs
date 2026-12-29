@@ -176,6 +176,7 @@ const trainer = createTrainer({
   root: document.querySelector("#trainer"),
   app: document.querySelector("#app"),
   save: saveRecording,
+  exclude: (exercises) => excludeExercises(exercises, true),
 });
 animateFigures();
 const scanner = createScanner({
@@ -196,6 +197,13 @@ const reactions = createReactions({
   read: () => data,
   react,
 });
+const excludeExercises = (exercises, excluded) =>
+  mutate("/training-exclusions", {
+    body: { exercises, excluded },
+    success: excluded
+      ? "ZWEI will not plan it again. You find it in your plan under Exercises you left out."
+      : "ZWEI plans this exercise again.",
+  });
 // Shows the emoji at once and takes it back if the server refuses it.
 async function react(key, emoji) {
   if (!data || busy) return;
@@ -2223,6 +2231,16 @@ main.addEventListener("click", async (event) => {
       plan: data.training.plan,
       sessions: data.training.sessions,
       planned: plannedWorkout(data),
+    });
+  }
+  if (action === "training-exclude" || action === "training-include")
+    return excludeExercises([id], action === "training-exclude");
+  if (action === "training-place") {
+    const { started, ...settings } = data.training.plan;
+    if (settings.place === id) return;
+    return mutate("/training-plan", {
+      body: { ...settings, place: id, date: localDay() },
+      success: `Your plan is now for ${id === "gym" ? "the gym" : "home"}.`,
     });
   }
   if (action === "training-continue") {

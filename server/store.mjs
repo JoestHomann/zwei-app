@@ -604,7 +604,7 @@ export function openStore(
         if (workoutId && pairId && b.dateId !== undefined)
           dates.completeIfOpen(uid, pairId, b.dateId);
         if (workoutId && kcal !== null) goals.setEnergy(workoutId, kcal);
-        if (workoutId && trained) training.save(workoutId, trained);
+        if (workoutId && trained) training.save(uid, workoutId, trained);
         if (workoutId && track)
           run(
             "INSERT INTO workout_tracks(workout_id,seconds,meters,route) VALUES(?,?,?,?)",
@@ -835,6 +835,8 @@ export function openStore(
         training.set(uid, b);
       } else if (path === "/api/training-plan" && verb === "DELETE") {
         training.remove(uid);
+      } else if (path === "/api/training-exclusions" && verb === "POST") {
+        training.setExcluded(uid, b);
       } else if (path === "/api/recipe-tastes" && verb === "POST") {
         recipes.rate(uid, b.id, b.liked);
       } else if (path === "/api/food-preferences" && verb === "POST") {
