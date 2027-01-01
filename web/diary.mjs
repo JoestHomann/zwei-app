@@ -12,6 +12,8 @@ export const slots = {
 export const nutrients = ["protein", "carbs", "fat"];
 // Own meals in the dashboard. Days before the oldest of them cannot be opened.
 export const diaryLimit = 200;
+// How far ahead meals can be planned.
+export const planDays = 28;
 
 export function ingredientCalories(grams, per100) {
   if (
@@ -66,6 +68,7 @@ export function shiftDay(date, days) {
 export function dayName(date, today = localDay()) {
   if (date === today) return "Today";
   if (date === shiftDay(today, -1)) return "Yesterday";
+  if (date === shiftDay(today, 1)) return "Tomorrow";
   const weekday = new Date(date + "T12:00:00").toLocaleDateString("en-GB", {
     weekday: "short",
   });
@@ -231,18 +234,4 @@ export function searchKnown(query, known) {
     .filter(({ rank }) => rank)
     .sort((a, b) => b.rank - a.rank || (b.food.uses ?? 0) - (a.food.uses ?? 0))
     .map(({ food }) => food);
-}
-
-// The last time this part of the day was recorded, to repeat it with one tap.
-export function previousMeal(posts, slot, date) {
-  const earlier = posts.filter(
-    (post) =>
-      post.date < date && slotOf(post) === slot && hasValues(post.items),
-  );
-  if (!earlier.length) return null;
-  const last = earlier.reduce((a, b) => (a.date >= b.date ? a : b)).date;
-  const items = earlier
-    .filter((post) => post.date === last)
-    .flatMap((post) => post.items);
-  return { date: last, items, energy: mealCalories(items) };
 }

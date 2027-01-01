@@ -622,13 +622,102 @@ test("foods are added to a part of the day, corrected, shared and repeated", asy
   await first.getByRole("button", { name: "Done" }).click();
   await first.getByRole("button", { name: "Next day" }).click();
   await add("food to breakfast").click();
-  await first.getByText("Same as yesterday").waitFor();
-  await add("the same breakfast").click();
+  const last = first.locator(".meal-list", { hasText: "Last breakfasts" });
+  await last.getByText("Yesterday · 1 food").waitFor();
+  await last.getByRole("button", { name: "Add Banana" }).click();
   await notice(first, "The same foods added to breakfast.");
   await first.getByRole("button", { name: "Done" }).click();
   // What is added after sharing stays private.
   await breakfast.getByText("Only you").waitFor();
   await breakfast.getByText("Shared with Sam").waitFor();
+  assert.deepEqual(problems, []);
+});
+
+test("a breakfast is saved by name, planned for tomorrow and ticked off today", async (t) => {
+  const { phone, problems } = await startCouple(t);
+  const [first, second] = [await phone(), await phone()];
+  await signIn(first, alex);
+  await openTab(first, "Nutrition");
+  const slot = (name) => first.locator(`[data-section="${name}"]`);
+  const press = (name) => first.getByRole("button", { name, exact: true });
+  await first.getByText("Daily goal · only for you").click();
+  await first.getByLabel("Energy (kcal)").fill("1300");
+  await first.getByLabel("Protein (g)").fill("60");
+  await press("Save daily goal").click();
+  await notice(first, "Daily goal saved.");
+
+  await press("Add food to breakfast").click();
+  await press("Basics").click();
+  await first.getByRole("button", { name: /^Add .*Oats, dry$/ }).click();
+  await first.getByRole("button", { name: /^Add .*Banana$/ }).click();
+  await notice(first, "Banana added to breakfast.");
+  await press("Done").click();
+  await slot("Breakfast").getByRole("button", { name: "Save as meal" }).click();
+  await first.getByLabel("Name of this meal").fill("Oat bowl");
+  await press("Save meal").click();
+  await slot("Breakfast").getByText("Saved as “Oat bowl”").waitFor();
+
+  // The saved meal leads the list, and its amounts can be changed for good.
+  await press("Next day").click();
+  await press("Add food to breakfast").click();
+  await first.getByRole("heading", { name: "Plan food" }).waitFor();
+  await first.getByRole("button", { name: /^Oat bowl/ }).click();
+  await press("Edit").click();
+  await first.getByLabel("Oats, dry, grams").fill("50");
+  await press("Save changes").click();
+  await notice(first, "Meal updated.");
+  await press("Plan Oat bowl").click();
+  await notice(first, "Planned for breakfast tomorrow.");
+  await press("Done").click();
+  await slot("Breakfast").getByText("Planned · 2 foods").waitFor();
+  // Nothing can be eaten ahead of its day.
+  assert.equal(await first.locator(".plan-tick").count(), 0);
+
+  await press("Previous day").click();
+  await press("Add food to dinner").click();
+  await press("Planned").click();
+  await first.getByLabel("Search foods").fill("shakshuka");
+  await first.getByRole("button", { name: /^Plan Shakshuka/ }).click();
+  await notice(first, "Planned for dinner.");
+  // A meal of which only the calories are known can be planned as well.
+  await first.getByLabel("Search foods").fill("");
+  await first.getByText("Enter a whole meal or only calories").click();
+  await first.getByLabel("What will you eat?").fill("Café cake");
+  await first.getByLabel("Energy (kcal)").fill("60");
+  await press("Plan meal").click();
+  await first.getByText("Dinner").first().waitFor();
+  await notice(first, "Planned for dinner.");
+  await press("Done").click();
+  await slot("Dinner").getByText("Café cake").click();
+  await press("Remove Café cake from the plan").click();
+  await notice(first, "Removed from your plan.");
+  const day = slot("Day");
+  await day.getByText("After your plan:").waitFor();
+  const left = async () =>
+    Number(
+      (await day.locator(".plan-left strong").first().innerText()).replace(
+        /\D/g,
+        "",
+      ),
+    );
+  const before = await left();
+  await first.locator(".snack-ideas .food-add").first().click();
+  await notice(first, "Planned for snacks.");
+  assert.ok((await left()) < before);
+  await slot("Snacks").locator(".food-open").click();
+  await first.getByRole("button", { name: /^Remove .* from the plan/ }).click();
+  await notice(first, "Removed from your plan.");
+  const big = await day.locator(".big").innerText();
+  await slot("Dinner").locator(".plan-tick").click();
+  await notice(first, "Eaten and added to your day.");
+  assert.notEqual(await day.locator(".big").innerText(), big);
+  assert.equal(await first.locator(".plan-tick").count(), 0);
+  await slot("Dinner").getByText("Shakshuka").first().waitFor();
+
+  await signIn(second, sam);
+  await openTab(second, "Nutrition");
+  await second.getByRole("button", { name: "Next day" }).click();
+  assert.equal(await second.getByText("Oat bowl").count(), 0);
   assert.deepEqual(problems, []);
 });
 

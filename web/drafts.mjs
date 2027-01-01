@@ -74,6 +74,8 @@ export function reconcileDrafts(drafts, data) {
       "dates",
       "meals",
       "mealPosts",
+      "savedMeals",
+      "mealPlan",
       "encouragements",
       "reactions",
     ].flatMap((collection) =>

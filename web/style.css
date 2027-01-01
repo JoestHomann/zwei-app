@@ -2027,7 +2027,8 @@ details.card {
 }
 .day-bar {
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
+  justify-content: flex-end;
   width: 10px;
   height: 40px;
   border-radius: 2px;
@@ -2246,15 +2247,125 @@ details.card {
   color: var(--success);
   font-weight: 600;
 }
-.food-repeat {
-  margin-top: 12px;
-  border-bottom: 1px solid var(--border);
+.meal-list,
+.list-title {
+  margin-top: 20px;
 }
-.food-repeat .small {
+.meal-list h2,
+.list-title {
+  margin-bottom: 0;
+  font: 700 1.35rem/1.1 var(--display);
+}
+.meal-list h2 {
+  margin-top: 0;
+}
+.meal strong {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+.meal-details,
+.name-meal,
+.meal-content {
+  grid-column: 1 / -1;
+  padding: 4px 0 20px;
+}
+.meal-details .recipe-items {
+  margin-top: 0;
+}
+.meal-amounts {
+  display: grid;
+  gap: 8px;
+}
+.meal-amounts label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 12px;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.add-mode {
+  margin-bottom: 12px;
+}
+.add-mode button {
+  flex: 1;
+}
+/* A plan is lighter than what was eaten, with the contrast of secondary text. */
+.planned-food {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+.planned-food > .food-open:first-child,
+.planned-food > form {
+  grid-column: 1 / -1;
+}
+.planned-food .food-open,
+.planned-food .food-open strong,
+.planned-total {
+  color: var(--muted);
+  font-weight: 500;
+}
+.slot-foods + .planned-foods,
+.entries + .planned-foods {
+  border-top: 1px solid var(--border);
+}
+.plan-tick {
+  display: grid;
+  place-items: center;
+  justify-content: start;
+  width: 40px;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.plan-tick span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--control-border);
+  border-radius: 50%;
+  color: transparent;
+}
+.plan-tick:active span {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+  color: var(--on-accent-strong);
+}
+.plan-tick svg {
+  width: 18px;
+  height: 18px;
+}
+.tick-all {
+  margin-block: 4px 8px;
+}
+.plan-track {
+  display: flex;
+}
+.plan-track .planned,
+.day-week .day-bar .planned {
+  background: var(--data);
+}
+.plan-left {
+  margin: 8px 0 0;
+}
+.snack-ideas {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.snack-ideas h2 {
+  margin: 0;
+  font: 700 1.75rem/1.1 var(--display);
+}
+.snack-ideas .subtext {
+  margin: 4px 0 8px;
+}
+.plan-recipe {
+  margin-top: 16px;
 }
 .food-amount {
   grid-column: 1 / -1;
@@ -2347,7 +2458,8 @@ details.card {
 [data-add-results] .foods {
   margin-top: 8px;
 }
-.add-more + .file-button {
+.add-more + .file-button,
+.add-more + .full {
   margin-top: 16px;
 }
 

@@ -11,7 +11,6 @@ import {
   dishes,
   firstDay,
   knownFoods,
-  previousMeal,
   searchKnown,
   shiftDay,
   slotAt,
@@ -293,16 +292,12 @@ test("search finds beginnings of words and German names of basics", () => {
   assert.equal(known.find((x) => x.name === "Banana").grams, 120);
 });
 
-test("the previous meal and named dishes can be repeated", () => {
+test("named dishes can be repeated", () => {
   const posts = [
     post(1, { title: "Pizza", slot: "dinner", items: [] }),
     post(2, { date: shiftDay(day, -2) }),
     post(3, { date: shiftDay(day, -5) }),
   ];
-  const previous = previousMeal(posts, "breakfast", day);
-  assert.equal(previous.date, shiftDay(day, -2));
-  assert.equal(previous.energy, 120);
-  assert.equal(previousMeal(posts, "lunch", day), null);
   assert.deepEqual(
     dishes(posts, [{ id: "shakshuka", liked: true }]).map((x) => x.title),
     ["Pizza", "Shakshuka with feta and chickpeas"],

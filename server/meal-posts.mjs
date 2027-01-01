@@ -108,7 +108,7 @@ function parseItems(value = []) {
   validate(new Set(items.map((item) => item.id)).size === items.length);
   return items;
 }
-const parseSlot = (value) => {
+export const parseSlot = (value) => {
   validate(typeof value === "string" && Object.hasOwn(slots, value));
   return value;
 };
@@ -120,6 +120,24 @@ function fromItems(items) {
     protein: total(values.protein, 10000),
     carbs: total(values.carbs, 10000),
     fat: total(values.fat, 10000),
+    items: JSON.stringify(items),
+  };
+}
+
+// The stored columns of any meal. Its values follow from the foods when all are known.
+export function mealContent(body) {
+  const items = parseItems(body.items);
+  if (hasValues(items)) return fromItems(items);
+  const energy = total(body.energy, 50000);
+  validate(
+    items.length || energy !== null,
+    "Add a food or the energy of the meal.",
+  );
+  return {
+    energy,
+    protein: total(body.protein, 10000),
+    carbs: total(body.carbs, 10000),
+    fat: total(body.fat, 10000),
     items: JSON.stringify(items),
   };
 }
