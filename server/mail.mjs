@@ -16,6 +16,15 @@ export function trustedMailOrigin(value, production = false) {
   return url.origin;
 }
 
+const mailTime = (time, zone) => {
+  const format = (timeZone) =>
+    `${new Date(time).toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short", timeZone })} (${timeZone})`;
+  try {
+    return format(zone || "UTC");
+  } catch {
+    return format("UTC");
+  }
+};
 export function accountMessage(origin, delivery) {
   const { purpose, to, token } = delivery;
   if (purpose === "password-changed")
@@ -23,6 +32,12 @@ export function accountMessage(origin, delivery) {
       to,
       subject: "ZWEI · Your password has changed",
       text: "Your ZWEI account password has been changed. All previous sessions have ended. If you did not make this change, request a new recovery link from the ZWEI sign-in page.",
+    };
+  if (purpose === "new-device")
+    return {
+      to,
+      subject: "ZWEI · New sign-in to your account",
+      text: `Your ZWEI account was signed in to on a device that it has not used before.\n\nDevice: ${delivery.name ?? "Unknown device"}\nTime: ${mailTime(delivery.time, delivery.timeZone)}\n\nIf this was you, you can ignore this email. Safari and the ZWEI app on your Home Screen count as two devices, and so does a browser after its website data was deleted.\n\nIf this was not you, somebody knows your password:\n1. Choose Signed-in devices in your profile and sign out the device: ${origin}/#profile\n2. Choose "Email me a link" there to set a new password. This signs out every device.`,
     };
   const verify = purpose === "verify";
   const link = `${origin}/#${verify ? "verify" : "reset"}=${token}`;

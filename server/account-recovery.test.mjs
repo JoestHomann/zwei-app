@@ -118,6 +118,8 @@ test("HTTP verification and recovery hide account existence, preserve data and r
   );
   const firstLogin = await post("login", account);
   const secondLogin = await post("login", account);
+  // Without its key, the second sign-in comes from a device that is not known yet.
+  assert.equal(messages.pop().subject, "ZWEI · New sign-in to your account");
   const cookies = [firstLogin, secondLogin].map((r) => r.cookie.split(";")[0]);
   const initialDashboard = await (await dashboard(cookies[0])).json();
   assert.ok(initialDashboard.me.emailVerifiedAt);

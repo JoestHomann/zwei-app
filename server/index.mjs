@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { isIP } from "node:net";
 import { openStore, HttpError } from "./store.mjs";
 import { sessionDays } from "./accounts.mjs";
+import { deviceDays } from "./sign-ins.mjs";
 import { versionedFiles, versionPlaceholder, webVersion } from "./release.mjs";
 import { createProductSource } from "./nutrition.mjs";
 import { createTileSource } from "./tiles.mjs";
@@ -23,6 +24,7 @@ import {
 } from "./mail.mjs";
 
 const cookieName = "zwei_session";
+const deviceCookieName = "zwei_device";
 const webDefault = fileURLToPath(new URL("../web/", import.meta.url));
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -91,12 +93,24 @@ function requestPath(req) {
     fail(400, "Invalid address");
   }
 }
-function sessionToken(req) {
+function readCookie(req, name) {
   return (req.headers.cookie ?? "")
     .split(";")
     .map((x) => x.trim())
-    .find((x) => x.startsWith(cookieName + "="))
-    ?.slice(cookieName.length + 1);
+    .find((x) => x.startsWith(name + "="))
+    ?.slice(name.length + 1);
+}
+const sessionToken = (req) => readCookie(req, cookieName);
+const clientOf = (req) => ({
+  device: readCookie(req, deviceCookieName),
+  userAgent: req.headers["user-agent"],
+});
+// Recognizes the device at the next sign-in. It gives no access and survives signing out.
+function setDevice(res, key, production) {
+  res.appendHeader(
+    "Set-Cookie",
+    `${deviceCookieName}=${key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${deviceDays * 86400}${production ? "; Secure" : ""}`,
+  );
 }
 function setSession(res, token, production) {
   res.setHeader(
@@ -290,13 +304,15 @@ export function createApp({
           const startedAt = performance.now();
           let delivery = null;
           let token = null;
+          let device = null;
           const response = { ok: true };
           if (path === "/api/register") {
             delivery = store.register(body);
             response.verificationRequired = true;
           } else if (path === "/api/login") {
-            const result = store.login(body);
+            const result = store.login(body, clientOf(req));
             token = result.token ?? null;
+            device = result.device ?? null;
             delivery = result.delivery;
             if (result.verificationRequired)
               response.verificationRequired = true;
@@ -314,6 +330,7 @@ export function createApp({
             const previousToken = sessionToken(req);
             if (previousToken) store.logout(previousToken);
             setSession(res, token, production);
+            if (device) setDevice(res, device, production);
           }
           json(res, 200, response);
           deliver(delivery);
@@ -343,8 +360,16 @@ export function createApp({
         if (req.headers["x-zwei-actor"] && req.headers["x-zwei-actor"] !== uid)
           fail(409, "Account changed. Please sign in again.");
         if (path === "/api/dashboard" && verb === "GET") {
-          const dashboard = withServices(store.dashboard(uid));
-          if (store.renewSession(token)) setSession(res, token, production);
+          const client = clientOf(req);
+          const adopted = store.signIns.touch(uid, token, client);
+          const dashboard = {
+            ...withServices(store.dashboard(uid)),
+            signIns: store.signIns.list(uid, token),
+          };
+          const renewed = store.renewSession(token);
+          if (renewed) setSession(res, token, production);
+          const device = adopted ?? (renewed ? client.device : null);
+          if (/^[0-9a-f]{64}$/.test(device)) setDevice(res, device, production);
           return json(res, 200, dashboard);
         }
         if (path === "/api/nutrition/products" && verb === "GET") {
@@ -412,6 +437,16 @@ export function createApp({
           if (req.headers["x-zwei-actor"] !== me.id)
             fail(409, "Account changed. Please sign in again.");
           return json(res, 200, await chatgpt.disconnect(me.email));
+        }
+        if (path === "/api/sign-ins/end" && verb === "POST") {
+          const b = await readJson(req);
+          const currentUid = store.authenticate(token);
+          store.ensureContext(
+            currentUid,
+            req.headers["x-zwei-actor"],
+            req.headers["x-zwei-pair"],
+          );
+          return json(res, 200, store.signIns.end(currentUid, token, b));
         }
         const device = /^\/api\/push\/(subscribe|unsubscribe)$/.exec(path)?.[1];
         if (push && device && verb === "POST") {

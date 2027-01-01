@@ -6,7 +6,7 @@ All endpoints are same-origin under `/api`. POST requests use JSON (`Content-Typ
 
 - `GET /health`: operational and registration status without account data, including `emailVerificationRequired=true`. `version` identifies the served app; open apps compare it with their own to detect an update.
 - `POST /register`: `{name,email,password,code?}`. Passwords have 12–128 characters. The private registration access code is separate from the partner invitation code. Returns `{ok:true,verificationRequired:true}` without a valid session cookie. A verification email is initiated for a new address. Previously registered addresses receive the same response.
-- `POST /login`: `{email,password}`. A correct password and verified email create a new session and revoke the previous cookie. A correct password for an unverified account returns `{ok:true,verificationRequired:true}` without a valid session cookie and initiates another verification email within the sending limits.
+- `POST /login`: `{email,password}`. A correct password and verified email create a new session and revoke the previous cookie. A device the account has not used before is reported by email. A correct password for an unverified account returns `{ok:true,verificationRequired:true}` without a valid session cookie and initiates another verification email within the sending limits.
 - `POST /verify-email`: `{token,password}`. The single-use verification link (24 hours) and existing account password confirm the address together. Success returns `{ok:true}` and revokes existing sessions and account links. Sign in normally afterwards.
 - `POST /recover`: `{email}` → `{ok:true}` for known and unknown valid addresses. Only verified accounts receive a recovery link. The session and account stay unchanged.
 - `POST /reset-password`: `{token,password,passwordConfirmation}`. Single-use recovery link (30 minutes), new password of 12–128 characters, and matching confirmation. Success returns `{ok:true}` and atomically revokes all old sessions and account links. A separate email announces the change. Sign in normally afterwards.
@@ -17,7 +17,9 @@ Verification and recovery tokens use 256 bits of randomness and SQLite stores on
 
 - `GET /dashboard`: optional `X-Zwei-Actor` header prevents account switching in a stale view. Contains `me` including `emailVerifiedAt`, `pair` (or `null`), `workouts`, `mealPosts`, `goalResults`, `activityTotals`, `weights`, `routines`, `dates`, `meals`, `checkins`, and `encouragements`.
 - Every authenticated write, **including logout**, and `GET /export` binds the account via `X-Zwei-Actor: <me.id>` and the pair via `X-Zwei-Pair: <pair.id>` or `none`. A mismatch returns 409 without a mutation.
+- `GET /dashboard` also contains `signIns`: the active sessions of the own account as `{id,name,createdAt,usedAt,current}`, the current one first. `name` is `null` for an unknown device and `createdAt` is `null` for sessions from before this list existed. `usedAt` is updated at most every five minutes.
 - `POST /logout`: `{}`; revokes the session.
+- `POST /sign-ins/end`: `{id}` ends one other session, `{others:true}` ends all except the current one. Returns `{ok:true,ended}` with the number of ended sessions, which is 0 if the session had already ended. The current session returns 400, use `/logout` for it. The devices count as new at their next sign-in.
 - `POST /account/delete`: `{password}`; confirmed deletion of the current account, with up to 20 attempts per minute. Disconnects the pair. The partner retains their own data.
 - `GET /export`: own personal data as JSON. Entries contain `photoIds` instead of the images. Partner weight and partner content are excluded. The export is never forwarded automatically.
 

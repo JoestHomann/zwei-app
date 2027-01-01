@@ -88,6 +88,35 @@ test("a phone stays signed in after ZWEI was closed, until signing out", async (
   assert.deepEqual(problems, []);
 });
 
+test("a lost phone can be signed out from another device", async (t) => {
+  const { phone, takeMail, problems } = await startCouple(t);
+  const [first, second] = [await phone(), await phone()];
+  await signIn(first, alex);
+  await signIn(second, alex);
+  assert.match((await takeMail(alex.email)).subject, /New sign-in/);
+  // The test account was also created with a sign-in of its own.
+  await openProfile(first);
+  await first.getByText("Signed-in devices").click();
+  const devices = first.locator('[data-entry="sign-ins"]');
+  await devices.getByText("This device", { exact: true }).waitFor();
+  assert.equal(await devices.locator("li").count(), 3);
+  first.on("dialog", (dialog) => dialog.accept());
+  await devices
+    .getByRole("button", { name: /^Sign out / })
+    .first()
+    .click();
+  await notice(first, "Device signed out.");
+  // The list stays open and shows the change.
+  await devices.getByText("This device", { exact: true }).waitFor();
+  assert.equal(await devices.locator("li").count(), 2);
+
+  await second.reload();
+  await signInForm(second);
+  await devices.getByRole("button", { name: "Email me a link" }).click();
+  await notice(first, "Check your inbox");
+  assert.deepEqual(problems, []);
+});
+
 test("a shared device asks for the password again after ZWEI was closed", async (t) => {
   const { phone, problems } = await startCouple(t);
   const page = await phone();

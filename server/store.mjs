@@ -24,6 +24,7 @@ import { goalStore, migrateGoals } from "./goals.mjs";
 import { dateStore } from "./dates.mjs";
 import { migrateReactions, reactionStore } from "./reactions.mjs";
 import { migratePush, pushStore } from "./push.mjs";
+import { migrateSignIns, signInStore } from "./sign-ins.mjs";
 import { importStore, migrateImports } from "./imports.mjs";
 import { mealPostStore, migrateMealPosts } from "./meal-posts.mjs";
 import { migrateRecipes, recipeStore } from "./recipes.mjs";
@@ -72,6 +73,7 @@ export function openStore(
   migrateMealPosts(db);
   migrateReactions(db);
   migratePush(db);
+  migrateSignIns(db);
   migrateImports(db);
   migrateRecipes(db);
   migrateCheatDays(db);
@@ -142,6 +144,7 @@ export function openStore(
   const together = togetherStore({ query, one, run, createOnce });
   const dates = dateStore({ query, one, run, createOnce });
   const push = pushStore({ query, one, run });
+  const signIns = signInStore({ query, one, run });
   const imports = importStore({ one, run });
   const recipes = recipeStore({ query, one, run });
   const caloriePlans = caloriePlanStore({ one, run });
@@ -179,6 +182,7 @@ export function openStore(
     transaction,
     registrationCode,
     production,
+    signIns,
   });
   // An invite's plaintext is returned at creation only; no recoverable secret is stored.
   const workoutRows = (uid, pairId) => {
@@ -1094,6 +1098,7 @@ export function openStore(
       recipeTastes: recipes.tastes(uid),
       foodPreferences: recipes.preferences(uid),
       workoutImport: imports.status(uid),
+      signIns: signIns.own(uid),
       workouts: query(
         "SELECT id,kind,minutes,date,pair_id IS NOT NULL AS shared,seconds,meters,route,kcal,note FROM workouts LEFT JOIN workout_tracks ON workout_tracks.workout_id=id LEFT JOIN workout_energy ON workout_energy.workout_id=id WHERE user_id=?",
         uid,
@@ -1149,6 +1154,11 @@ export function openStore(
     exportOwn,
     workoutRoute,
     push,
+    signIns: {
+      touch: (...args) => transaction(() => signIns.touch(...args)),
+      end: (...args) => transaction(() => signIns.end(...args)),
+      list: signIns.list,
+    },
     importWorkout,
     checkImport: imports.authenticate,
     photo: (uid, photoId) => photos.read(uid, getPair(uid), photoId),

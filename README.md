@@ -45,6 +45,7 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 - Import of Strava activities from a GPX file with distance, time and private route map, or automatically through Apple Health. See [Activities from Strava](docs/STRAVA.md).
 - Two independent accounts, pairing with a time-limited single-use invitation code, and the ability to disconnect.
 - Email verification before sign-in, time-limited password recovery via email, and revocation of previous sessions after a password change.
+- List of signed-in devices in Profile, where others can be signed out, and an email when a new device signs in.
 - Connected days, a team goal that is won when both partners reach their own weekly goal, a weekly review, and an optional reunion date.
 - Individual or bulk privacy controls for daily routines shared earlier. A personal weekly goal can be shared explicitly while private activity minutes remain private.
 - Optional, exclusively private weight goal and editable profile name and picture.
