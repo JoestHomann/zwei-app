@@ -28,6 +28,11 @@ import { importStore, migrateImports } from "./imports.mjs";
 import { mealPostStore, migrateMealPosts } from "./meal-posts.mjs";
 import { migrateRecipes, recipeStore } from "./recipes.mjs";
 import { caloriePlanStore, migrateCaloriePlans } from "./calorie-plans.mjs";
+import {
+  mealPlanStore,
+  migrateMealPlans,
+  savedMealStore,
+} from "./meal-plans.mjs";
 import { cheatDayStore, migrateCheatDays } from "./cheat-days.mjs";
 import { migrateTraining, parseTraining, trainingStore } from "./training.mjs";
 import { migrateTogether, togetherPath, togetherStore } from "./together.mjs";
@@ -70,6 +75,7 @@ export function openStore(
   migrateImports(db);
   migrateRecipes(db);
   migrateCheatDays(db);
+  migrateMealPlans(db);
   migrateTraining(db);
   migrateCaloriePlans(db);
   migrateTogether(db);
@@ -140,6 +146,8 @@ export function openStore(
   const recipes = recipeStore({ query, one, run });
   const caloriePlans = caloriePlanStore({ one, run });
   const cheatDays = cheatDayStore({ query, one, run });
+  const savedMeals = savedMealStore({ query, one, run, createOnce });
+  const mealPlans = mealPlanStore({ query, one, run, createOnce, mealPosts });
   const training = trainingStore({ query, one, run });
   const user = (value) => {
     const row = one(
@@ -267,6 +275,8 @@ export function openStore(
       nutritionGoal: mealPosts.goal(uid),
       caloriePlan: caloriePlans.get(uid),
       cheatDays: cheatDays.list(uid),
+      savedMeals: savedMeals.list(uid),
+      mealPlan: mealPlans.list(uid),
       training: training.of(uid),
       recipeTastes: recipes.tastes(uid),
       foodPreferences: recipes.preferences(uid),
@@ -829,6 +839,20 @@ export function openStore(
           }
         }
         caloriePlans.answered(uid, b.choice, date);
+      } else if (path === "/api/saved-meals" && verb === "POST") {
+        savedMeals.add(uid, b);
+      } else if (path.startsWith("/api/saved-meals/") && verb === "POST") {
+        savedMeals.edit(uid, path.split("/").at(-1), b);
+      } else if (path.startsWith("/api/saved-meals/") && verb === "DELETE") {
+        savedMeals.remove(uid, path.split("/").at(-1));
+      } else if (path === "/api/meal-plan" && verb === "POST") {
+        mealPlans.add(uid, b);
+      } else if (path === "/api/meal-plan/eaten" && verb === "POST") {
+        mealPlans.eat(uid, b);
+      } else if (path.startsWith("/api/meal-plan/") && verb === "POST") {
+        mealPlans.edit(uid, path.split("/").at(-1), b);
+      } else if (path.startsWith("/api/meal-plan/") && verb === "DELETE") {
+        mealPlans.remove(uid, path.split("/").at(-1));
       } else if (path === "/api/cheat-day" && verb === "POST") {
         cheatDays.set(uid, b);
       } else if (path === "/api/training-plan" && verb === "POST") {
@@ -1064,6 +1088,8 @@ export function openStore(
       nutritionGoal: mealPosts.goal(uid),
       caloriePlan: caloriePlans.get(uid),
       cheatDays: cheatDays.list(uid),
+      savedMeals: savedMeals.list(uid),
+      mealPlan: mealPlans.all(uid),
       training: training.all(uid),
       recipeTastes: recipes.tastes(uid),
       foodPreferences: recipes.preferences(uid),

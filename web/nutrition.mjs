@@ -7,14 +7,17 @@ import {
   link,
 } from "./diary-view.mjs";
 import {
+  dayName,
   dayTotal,
   hasValues,
   ingredientCalories,
   mealCalories,
   mealNutrition,
   slotOf,
+  slots,
 } from "./diary.mjs";
 import { escape as e, formatNumber as kcal } from "./domain.mjs";
+import { nextDays } from "./meal-planner.mjs";
 import { newSubmissionId } from "./drafts.mjs";
 import { macroFigures } from "./feed.mjs";
 import { entryRow, row, section } from "./layout.mjs";
@@ -117,6 +120,13 @@ export const newNutritionState = () => ({
   open: null,
   // A scanned or chosen product, shown first.
   picked: null,
+  // Whether food added today is planned instead of eaten.
+  planning: false,
+  // The meal that is getting a name, and the saved meal that is being changed.
+  naming: null,
+  editing: null,
+  // Whether more than the last three meals are shown.
+  moreMeals: false,
   list: "usual",
   search: "",
   // Products found elsewhere, and the text they were found for.
@@ -279,9 +289,21 @@ const recipePhoto = ({ id, title }) => {
   const photo = recipePhotos[id];
   return `<figure class="recipe-photo"><img src="/recipe-photos/${e(id)}.webp" alt="${e(title)}, a similar dish" width="800" height="600" loading="lazy" decoding="async"><figcaption>Similar dish. Photo: ${link(photo.source, e(photo.title))} by ${e(photo.by)}, ${link(photoLicense.url, photoLicense.name)}, cropped</figcaption></figure>`;
 };
+// Plans a recipe for a day without leaving the list.
+function planForm(recipe, date) {
+  const slot = recipe.kind === "main" ? "dinner" : recipe.kind;
+  const days = nextDays();
+  return `<form class="form plan-recipe" data-form="nutrition-plan-recipe"><input type="hidden" name="id" value="${e(recipe.id)}"><div class="split"><label>Day<select name="date">${[...new Set([...days, ...(date > days[0] ? [date] : [])])].map((day) => option(day, dayName(day), date ?? days[0])).join("")}</select></label><label>Meal<select name="slot">${Object.entries(
+    slots,
+  )
+    .map(([id, label]) => option(id, label, slot))
+    .join(
+      "",
+    )}</select></label></div><button class="secondary full" type="submit">Plan this recipe</button></form>`;
+}
 function recipeRow(
   recipe,
-  { reason = "", missing = [], liked, list = "idea" },
+  { reason = "", missing = [], liked, list = "idea", date = null },
 ) {
   const nutrition = mealNutrition(recipe.items);
   return entryRow({
@@ -290,7 +312,7 @@ function recipeRow(
     meta: [`${recipe.minutes} min`, e(reason)].filter(Boolean).join(" · "),
     value: `<span class="metric">${kcal(Math.round(nutrition.energy))} <small>kcal</small></span>`,
     attributes: `data-entry="${list}:${e(recipe.id)}"`,
-    body: `${recipePhoto(recipe)}<p>${e(recipe.about)}</p>${macroFigures(rounded(nutrition))}<p class="small">${Math.round(recipe.fiber)} g fiber · ${kcal(recipe.produce)} g vegetables and fruit</p>${missing.length ? `<p class="small">Not in your meals or choices yet: ${e(missing.join(", "))}</p>` : ""}<ul class="recipe-items">${recipe.items.map((item) => `<li><span>${e(item.name)}</span><span>${kcal(item.grams)} g</span></li>`).join("")}</ul>${recipe.extras ? `<p class="small">Also: ${e(recipe.extras)}</p>` : ""}<ol class="recipe-steps">${recipe.steps.map((step) => `<li>${e(step)}</li>`).join("")}</ol>${button("I ate this", "nutrition-cooked", "primary full", recipe.id)}<div class="actions"><button type="button" class="${liked ? "selected" : "secondary"}" data-action="nutrition-like" data-id="${e(recipe.id)}" aria-pressed="${Boolean(liked)}">${liked ? "✓ I like this" : "I like this"}</button>${button("Not for me", "nutrition-hide", "secondary", recipe.id)}</div>`,
+    body: `${recipePhoto(recipe)}<p>${e(recipe.about)}</p>${macroFigures(rounded(nutrition))}<p class="small">${Math.round(recipe.fiber)} g fiber · ${kcal(recipe.produce)} g vegetables and fruit</p>${missing.length ? `<p class="small">Not in your meals or choices yet: ${e(missing.join(", "))}</p>` : ""}<ul class="recipe-items">${recipe.items.map((item) => `<li><span>${e(item.name)}</span><span>${kcal(item.grams)} g</span></li>`).join("")}</ul>${recipe.extras ? `<p class="small">Also: ${e(recipe.extras)}</p>` : ""}<ol class="recipe-steps">${recipe.steps.map((step) => `<li>${e(step)}</li>`).join("")}</ol>${button("I ate this", "nutrition-cooked", "primary full", recipe.id)}${planForm(recipe, date)}<div class="actions"><button type="button" class="${liked ? "selected" : "secondary"}" data-action="nutrition-like" data-id="${e(recipe.id)}" aria-pressed="${Boolean(liked)}">${liked ? "✓ I like this" : "I like this"}</button>${button("Not for me", "nutrition-hide", "secondary", recipe.id)}</div>`,
   });
 }
 function recipesTab(state, foods, { posts, tastes, preferences }) {
@@ -313,7 +335,7 @@ function recipesTab(state, foods, { posts, tastes, preferences }) {
     .filter((id) => recipeById.has(id))
     .map((id) => recipeById.get(id));
   const entries = (list, options) =>
-    `<div class="entries">${list.map((recipe) => recipeRow(recipe, { liked: liked.has(recipe.id), ...options(recipe) })).join("")}</div>`;
+    `<div class="entries">${list.map((recipe) => recipeRow(recipe, { liked: liked.has(recipe.id), date: state.date, ...options(recipe) })).join("")}</div>`;
   const personal = profile.size > 0;
   return `${preferencesRow(preferences)}
   ${section(
@@ -361,6 +383,8 @@ export function nutritionView(
     chatgpt = null,
     partner = null,
     posts = [],
+    plans = [],
+    savedMeals = [],
     goal = {},
     cheatDays = [],
     workouts = [],
@@ -374,6 +398,8 @@ export function nutritionView(
     chatgpt,
     partner,
     posts,
+    plans,
+    savedMeals,
     goal,
     cheatDays,
     workouts,

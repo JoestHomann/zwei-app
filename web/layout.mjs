@@ -26,6 +26,7 @@ const icon = (path) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
 export const icons = {
   plus: icon('<path d="M12 5v14M5 12h14"/>'),
+  check: icon('<path d="m6 12.5 4 4 8-9"/>'),
   back: icon('<path d="m15 5-7 7 7 7"/>'),
   forward: icon('<path d="m9 5 7 7-7 7"/>'),
   scan: icon(

@@ -21,6 +21,7 @@ const ASSETS = [
   "/weight-check.mjs",
   "/diary-view.mjs",
   "/diary.mjs",
+  "/meal-planner.mjs",
   "/feed.mjs",
   "/reactions.mjs",
   "/activities.mjs",

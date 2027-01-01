@@ -49,9 +49,19 @@ import {
   mealNutrition,
   kcal,
 } from "./nutrition.mjs";
-import { hasValues, identity, previousMeal, slotAt, slots } from "./diary.mjs";
+import {
+  dayName,
+  hasValues,
+  identity,
+  knownFoods,
+  slotAt,
+  slotOf,
+  slots,
+} from "./diary.mjs";
+import { mealBody, snackIdeas } from "./meal-planner.mjs";
 import {
   addResults,
+  isPlanning,
   amountPreview,
   lastValuesShared,
   offered,
@@ -304,6 +314,8 @@ const diaryOptions = () => ({
   chatgpt: data.chatgpt,
   partner: data.pair?.partner,
   posts: ownMeals(),
+  plans: data.mealPlan ?? [],
+  savedMeals: data.savedMeals ?? [],
   goal: data.nutritionGoal,
   cheatDays: data.cheatDays,
   workouts: own(data, data.workouts),
@@ -323,7 +335,7 @@ const suggestedRecipes = () =>
 const openDay = () => nutrition.date ?? localDay();
 // Null keeps following the current day.
 const setDay = (date) =>
-  (nutrition.date = !date || date >= localDay() ? null : date);
+  (nutrition.date = !date || date === localDay() ? null : date);
 function resetMeal() {
   nutrition.post = newMealPost();
 }
@@ -334,6 +346,10 @@ function showAdding(slot) {
     open: null,
     picked: null,
     list: "usual",
+    planning: false,
+    naming: null,
+    editing: null,
+    moreMeals: false,
     search: "",
     found: [],
     foundFor: "",
@@ -352,7 +368,10 @@ function useFood(id) {
   const same = ({ name, energy }) => identity({ name, per100: energy });
   // Products with the same name and energy are listed once.
   const listed = data.foods.find((food) => same(food) === same(chosen));
+  const { planning } = nutrition;
   showAdding(nutrition.adding ?? slotAt());
+  // A product scanned for the plan stays one for the plan.
+  nutrition.planning = planning;
   nutrition.open = nutrition.picked = `food:${listed.id}`;
   render();
   window.scrollTo(0, 0);
@@ -361,6 +380,31 @@ function useFood(id) {
 // The identifiers of one tap stay the same until the server has confirmed it.
 const pendingIds = (key, count) =>
   (nutrition.pending[key] ??= Array.from({ length: count }, newSubmissionId));
+// The part of the day and the day something is planned for, in words.
+function planTime(slot, date) {
+  const part = slot === "snack" ? "snacks" : slot;
+  const day = dayName(date);
+  if (day === "Today") return part;
+  return day === "Tomorrow" ? `${part} tomorrow` : `${part} on ${day}`;
+}
+// Plans a food or a whole meal. It counts only once it is ticked off. Returns whether
+// the server has it.
+async function planMeal(key, meal, { date = openDay(), slot } = {}) {
+  const state = nutrition;
+  const pendingKey = ["plan", date, slot, key].join("|");
+  const [id] = pendingIds(pendingKey, 1);
+  let saved = false;
+  await mutate("/meal-plan", {
+    body: { id, date, slot, title: meal.title ?? null, ...mealBody(meal) },
+    success: `Planned for ${planTime(slot, date)}.`,
+    onSuccess: () => {
+      delete state.pending[pendingKey];
+      state.open = state.picked = null;
+      saved = true;
+    },
+  });
+  return saved;
+}
 // Adds foods to the open day. Returns whether the server has them.
 async function logFoods(key, items, name) {
   const state = nutrition;
@@ -416,33 +460,61 @@ async function logDish({ key, ...dish }, slot) {
   });
   return saved && id;
 }
-// Adds an offered food with an amount, or a dish or an earlier meal as a whole.
+// Adds an offered food with an amount, or a whole meal, to what was eaten or planned.
 async function addOffered(key, grams) {
   const state = nutrition;
-  if (key === "previous") {
-    const before = previousMeal(ownMeals(), state.adding, openDay());
-    if (before) await logFoods(key, before.items, "The same foods");
+  const chosen = offered(state, diaryOptions(), key);
+  if (!chosen) return;
+  const planning = isPlanning(state);
+  const slot = state.adding;
+  if (chosen.items) {
+    if (planning) await planMeal(key, chosen, { slot });
+    else if (chosen.title) await logDish(chosen, slot);
+    else await logFoods(key, chosen.items, "The same foods");
   } else {
-    const food = offered(state, diaryOptions(), key);
-    if (!food) return;
-    if (food.title) await logDish(food, state.adding);
-    else {
-      // A product found elsewhere is kept, so it is recognized the next time.
-      const product =
-        key.startsWith("result:") && state.found[Number(key.slice(7))];
-      if (product && !(await saveFood(product, ""))) return;
-      const amount = grams ?? food.grams;
-      await logFoods(
-        `${key}|${amount}`,
-        [{ ...food, grams: amount }],
-        food.name,
-      );
-    }
+    // A product found elsewhere is kept, so it is recognized the next time.
+    const product =
+      key.startsWith("result:") && state.found[Number(key.slice(7))];
+    if (product && !(await saveFood(product, ""))) return;
+    const food = { ...chosen, grams: grams ?? chosen.grams };
+    const entry = `${key}|${food.grams}`;
+    if (planning) await planMeal(entry, { items: [food] }, { slot });
+    else await logFoods(entry, [food], food.name);
   }
   if (!data || nutrition !== state) return;
   Array.from(main.querySelectorAll(".food-add"))
     .find((el) => el.dataset.id === key)
     ?.focus({ preventScroll: true });
+}
+// The meal that is getting a name: one from the diary or one on offer.
+function namedMeal(key) {
+  if (!key.startsWith("post:")) return offered(nutrition, diaryOptions(), key);
+  const post = ownMeals().find((meal) => meal.id === key.slice(5));
+  return post && { ...post, slot: slotOf(post) };
+}
+// The foods of a saved or planned meal with the amounts of its form.
+function changedContent(meal, v) {
+  if (!hasValues(meal.items)) {
+    const optional = (value) => (value ? Number(value) : null);
+    return mealBody({
+      items: meal.items,
+      energy: optional(v.energy),
+      protein: optional(v.protein),
+      carbs: optional(v.carbs),
+      fat: optional(v.fat),
+    });
+  }
+  const items = meal.items
+    .map((item, i) => ({ ...item, grams: Number(v[`grams-${i}`]) }))
+    .filter((item) => item.grams);
+  const extra =
+    v.extra &&
+    knownFoods({ ...diaryOptions(), slot: meal.slot }).find(
+      (food) => food.key === v.extra,
+    );
+  if (extra)
+    items.push({ ...extra, grams: Number(v["extra-grams"]) || extra.grams });
+  return items.length ? mealBody({ items }) : null;
 }
 // Shows a meal that was just added in the diary, ready to be corrected or shared.
 function showDish(id) {
@@ -1405,6 +1477,41 @@ main.addEventListener("submit", async (event) => {
       success: "Amount saved.",
       onSuccess: () => (nutrition.open = null),
     });
+  if (type === "nutrition-save-meal" && data) {
+    const meal = namedMeal(v.id);
+    if (!meal) return;
+    return mutate("/saved-meals", {
+      body: {
+        id: submissionId(el),
+        title: v.title,
+        slot: meal.slot ?? nutrition.adding,
+        ...mealBody(meal),
+      },
+      success: `${v.title.trim()} saved. You find it behind every plus.`,
+      onSuccess: () => (nutrition.naming = nutrition.open = null),
+    });
+  }
+  if (
+    ["nutrition-saved-meal", "nutrition-planned-meal"].includes(type) &&
+    data
+  ) {
+    const saved = type === "nutrition-saved-meal";
+    const { savedMeals, plans } = diaryOptions();
+    const meal = (saved ? savedMeals : plans).find((x) => x.id === v.id);
+    if (!meal) return;
+    const content = changedContent(meal, v);
+    if (!content)
+      return notice("Keep at least one food, or delete the whole meal.", true);
+    return mutate(`/${saved ? "saved-meals" : "meal-plan"}/${meal.id}`, {
+      body: { ...content, ...(saved && { title: v.title }) },
+      success: saved ? "Meal updated." : "Plan updated.",
+      onSuccess: () => (nutrition.editing = nutrition.open = null),
+    });
+  }
+  if (type === "nutrition-plan-recipe" && data) {
+    const recipe = recipeById.get(v.id);
+    return recipe && planMeal(`recipe:${v.id}`, recipe, v);
+  }
   if (type === "nutrition-estimate" && data) {
     try {
       const rows = reviewedIngredients(v, nutrition.estimate);
@@ -1434,6 +1541,26 @@ main.addEventListener("submit", async (event) => {
     const optional = (value) => (value ? Number(value) : null);
     const shared = submitter?.value === "share";
     const { editing } = post;
+    if (!editing && isPlanning(nutrition)) {
+      const values = ["energy", "protein", "carbs", "fat"].map((key) => [
+        key,
+        optional(v[key]),
+      ]);
+      if (!post.items.length && v.energy === "")
+        return notice("Enter the energy to plan this meal.", true);
+      const meal = {
+        ...Object.fromEntries(values),
+        title: v.title,
+        items: post.items,
+      };
+      const key = `meal:${post.id}`;
+      const planned = await planMeal(key, meal, { slot: nutrition.adding });
+      if (planned && data) {
+        resetMeal();
+        render();
+      }
+      return;
+    }
     const date = editing ? v.date : openDay();
     let saved = false;
     await mutate("/meal-posts" + (editing ? "/" + editing : ""), {
@@ -2022,6 +2149,68 @@ main.addEventListener("click", async (event) => {
       main.querySelector("h1")?.focus({ preventScroll: true });
       return;
     }
+    if (action === "nutrition-mode") {
+      nutrition.planning = id === "planned";
+      nutrition.open = null;
+      render();
+      main
+        .querySelector(`[data-action="nutrition-mode"][data-id="${id}"]`)
+        ?.focus({ preventScroll: true });
+      return;
+    }
+    if (action === "nutrition-more-meals") {
+      nutrition.moreMeals = true;
+      return showResults();
+    }
+    if (action === "nutrition-name" || action === "nutrition-meal-edit") {
+      const field = action === "nutrition-name" ? "naming" : "editing";
+      nutrition[field] = id || null;
+      render();
+      main
+        .querySelector(
+          field === "naming"
+            ? ".name-meal [name=title]"
+            : ".meal-content [name=title]",
+        )
+        ?.focus();
+      return;
+    }
+    if (action === "nutrition-meal-delete") {
+      const meal = data.savedMeals.find((x) => x.id === id);
+      if (
+        !meal ||
+        !confirm(
+          `Delete ${meal.title} from your meals? What you have eaten stays in your diary.`,
+        )
+      )
+        return;
+      return mutate("/saved-meals/" + encodeURIComponent(id), {
+        method: "DELETE",
+        success: "Saved meal deleted.",
+        onSuccess: () => (nutrition.open = null),
+      });
+    }
+    if (action === "nutrition-eaten")
+      return mutate("/meal-plan/eaten", {
+        body: {
+          ids: id.split(","),
+          valuesShared: lastValuesShared(ownMeals()),
+        },
+        success: "Eaten and added to your day.",
+        onSuccess: () => (nutrition.open = null),
+      });
+    if (action === "nutrition-plan-remove")
+      return mutate("/meal-plan/" + encodeURIComponent(id), {
+        method: "DELETE",
+        success: "Removed from your plan.",
+        onSuccess: () => (nutrition.open = null),
+      });
+    if (action === "nutrition-plan-snack") {
+      const idea = snackIdeas(diaryOptions(), openDay()).find(
+        ({ key }) => key === id,
+      );
+      return idea && planMeal(id, idea, { slot: "snack" });
+    }
     if (action === "nutrition-done") {
       if (
         hasMeal(nutrition) &&
@@ -2042,6 +2231,7 @@ main.addEventListener("click", async (event) => {
     }
     if (action === "nutrition-food" || action === "nutrition-item") {
       nutrition.open = nutrition.open === id ? null : id;
+      nutrition.naming = nutrition.editing = null;
       if (action === "nutrition-food") showResults();
       else render();
       const again = Array.from(main.querySelectorAll(".food-open")).find(

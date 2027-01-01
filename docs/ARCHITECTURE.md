@@ -133,6 +133,12 @@ A day consists of breakfast, lunch, dinner and snacks. Every tap on a plus is sa
 
 `web/diary.mjs` contains the rules for a day and for the foods on offer, `web/diary-view.mjs` the pages. Usual foods are ranked on the device by how recently and how often they were eaten, four times as strongly at the same part of the day. What was added to the open meal does not count yet, so the list never moves under the finger. Meals saved before the diary existed have no part of the day and are shown by the time they were saved.
 
+### Saved and planned meals
+
+`saved_meals` and `planned_meals` are tables of their own (`server/meal-plans.mjs`). A plan is never a row in `meal_posts`, so the daily total, the weekly average, the weight check and the partner cannot count it by mistake, and an older release simply ignores it. Ticking off a plan adds it to the diary and deletes it in one transaction. Plans and saved meals are never sent to the partner.
+
+`web/meal-planner.mjs` contains the rules. Recent meals are the different combinations of foods eaten at one part of the day; amounts do not make them different, and the newest amounts are offered. Snack ideas need a daily goal and a plan. They appear once breakfast, lunch and dinner are covered or at most 35 % of the goal is open, because more than that belongs to a missing meal, and disappear below 50 kcal. Candidates are own snacks with their last amount, meals saved as a snack, snack recipes that suit the person, and a piece of fruit. They are ranked by how much the person likes them, by the protein still missing and by how well they fill the gap. Nothing over the remaining calories, nothing disliked and nothing already on that day is offered.
+
 ## Recipe suggestions
 
 ZWEI brings its own recipes (`web/recipes.mjs`), written for one person because partners usually cook apart. Their amounts refer to `web/ingredients.mjs`, so nutritional values are calculated and a cooked recipe can be saved as a meal. The values come from the USDA National Nutrient Database, Release 28. Tests hold every recipe to a range of calories and a least amount of protein, fiber, vegetables and fruit.
