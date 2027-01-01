@@ -14,6 +14,7 @@ import { importPath } from "./imports.mjs";
 import { createPush, pushKeys } from "./push.mjs";
 import { createMealPhoto } from "./meal-photo.mjs";
 import { reportProblem } from "./problems.mjs";
+import { openWatch } from "./watch.mjs";
 import { acceptedPhotos, maxPhotoLength } from "./photos.mjs";
 import {
   accountMessage,
@@ -130,6 +131,7 @@ export function createApp({
   chatgptFetch,
   pushFile = null,
   pushFetch,
+  watch = null,
   webRoot = webDefault,
 }) {
   if (
@@ -489,6 +491,10 @@ export function createApp({
               version: currentVersion(),
             })
           : null;
+      // Outages of connected services (503) are in the log, but need no warning.
+      if (status === 500 && reference) watch?.error(reference);
+      if (path === "/api/login" && (status === 401 || status === 429))
+        watch?.failedLogin(clientAddress(req));
       if (res.headersSent) return res.destroy();
       json(res, status, {
         error: known
@@ -500,7 +506,14 @@ export function createApp({
   // Leaves time to upload several photos on a slow mobile connection.
   server.requestTimeout = 180000;
   server.headersTimeout = 10000;
-  server.on("close", () => store.close());
+  server.on("close", () => {
+    store.close();
+    watch
+      ?.close()
+      .catch((error) =>
+        console.error("Server watch did not close", error?.code ?? "unknown"),
+      );
+  });
   return server;
 }
 if (
@@ -516,11 +529,21 @@ if (
   process.umask(0o077);
   const dbPath = resolve(process.env.ZWEI_DB ?? "data/zwei.sqlite");
   await mkdir(dirname(dbPath), { recursive: true, mode: 0o700 });
+  const sendMail = createSmtpMailer(process.env);
+  const watch =
+    process.env.ZWEI_ALERT_EMAIL && process.env.ZWEI_WATCH_DB
+      ? openWatch({
+          path: process.env.ZWEI_WATCH_DB,
+          to: process.env.ZWEI_ALERT_EMAIL,
+          sendMail,
+        })
+      : null;
   const server = createApp({
     dbPath,
     production,
     origin: process.env.ZWEI_ORIGIN,
-    sendMail: createSmtpMailer(process.env),
+    sendMail,
+    watch,
     registrationCode: process.env.ZWEI_REGISTRATION_CODE,
     trustProxy: process.env.ZWEI_TRUST_PROXY === "1",
     chatgptFile: process.env.ZWEI_CHATGPT_FILE || null,
@@ -533,6 +556,7 @@ if (
   };
   process.once("SIGTERM", shutdown);
   process.once("SIGINT", shutdown);
+  watch?.start();
   server.listen(port, process.env.HOST ?? "127.0.0.1", () =>
     console.log("ZWEI listening on port", server.address().port),
   );

@@ -12,6 +12,7 @@ services:
       ZWEI_TRUST_PROXY: "1"
       ZWEI_CHATGPT_FILE: /data/chatgpt.json
       ZWEI_PUSH_FILE: /data/push.json
+      ZWEI_WATCH_DB: /data/watch.sqlite
     volumes:
       - app_data:/data
     read_only: true

@@ -72,7 +72,7 @@ docker compose --env-file .env.production pull caddy
 docker compose --env-file .env.production up -d --wait
 ```
 
- Re-run both deployment checks. Open home-screen apps detect the new release within five minutes or when they return to the foreground, and offer **Update now**. Apps last loaded from a release without this feature must be closed and reopened once. The named volumes retain accounts, data and Caddy certificates. Do not remove the deployment volumes during normal updates or shutdown.
+Re-run both deployment checks. Open home-screen apps detect the new release within five minutes or when they return to the foreground, and offer **Update now**. Apps last loaded from a release without this feature must be closed and reopened once. The named volumes retain accounts, data and Caddy certificates. Do not remove the deployment volumes during normal updates or shutdown.
 
 ### Finding the cause of an error
 
@@ -87,6 +87,41 @@ Request failed {"reference":"4f2a9c1b","request":"POST /api/weights","status":50
 ```
 
 Outages of a connected service, such as the product search, appear with status 503. The line never contains accounts, IDs, entered values or the message of an error, because that message can repeat them. Requests that were rejected as invalid or whose connection was lost are not logged.
+
+### Warnings by email
+
+Set `ZWEI_ALERT_EMAIL` in `.env.production` to the address of the person who runs the server. ZWEI then sends, through the configured SMTP service:
+
+| Warning              | When                                                   | At most                                             |
+| -------------------- | ------------------------------------------------------ | --------------------------------------------------- |
+| New SSH login        | Someone logs in to the server                          | Once in 12 hours for the same user, address and key |
+| Many failed sign-ins | 10 failed or blocked sign-ins to the app in 15 minutes | Every 6 hours                                       |
+| Repeated errors      | 5 unexpected errors in 15 minutes                      | Every 6 hours                                       |
+| Disk almost full     | 85% of the disk is used                                | Once a day                                          |
+| Weekly summary       | Every Monday morning, also when nothing happened       | Once a week. If it is missing, something is wrong.  |
+
+Apply the setting and send a test:
+
+```sh
+docker compose --env-file .env.production up -d --wait
+docker compose --env-file .env.production exec -T app node scripts/server-watch.mjs test
+```
+
+The app cannot see SSH logins, because it runs in a container. A systemd timer on the host reads them from the journal every minute. Install it once as root, and again when one of the two unit files changes. They expect the deployment in `/opt/zwei`:
+
+```sh
+cp deploy/zwei-ssh-watch.service deploy/zwei-ssh-watch.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now zwei-ssh-watch.timer
+systemctl start zwei-ssh-watch.service
+journalctl -u zwei-ssh-watch.service --since -5min
+```
+
+It does not change the SSH service, so it cannot lock anyone out. To turn it off, run `systemctl disable --now zwei-ssh-watch.timer`. If a warning cannot be delivered, it is tried again. The weekly summary says so when the SSH check has stopped.
+
+These warnings have limits. They cannot report that the whole server is down, and someone with root access can turn them off.
+
+`/data/watch.sqlite` holds hourly counters and, for up to 35 days, the address and key fingerprint of each SSH login. It contains no accounts or health data and is not part of the database backup.
 
 ## Alternative direct Node deployment
 

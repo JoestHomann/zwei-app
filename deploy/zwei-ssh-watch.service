@@ -1,0 +1,13 @@
+[Unit]
+Description=Report new SSH logins by email through ZWEI
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/zwei
+StateDirectory=zwei-ssh-watch
+ExecStart=/bin/sh deploy/ssh-watch.sh
+TimeoutStartSec=120
+# One line per minute for every start would fill the journal.
+SyslogLevel=notice
+LogLevelMax=notice

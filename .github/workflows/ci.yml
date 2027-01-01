@@ -67,6 +67,7 @@ jobs:
           ZWEI_SMTP_USER=synthetic
           ZWEI_SMTP_PASSWORD=synthetic
           ZWEI_MAIL_FROM=zwei@example.invalid
+          ZWEI_ALERT_EMAIL=admin@example.invalid
           EOF
           docker compose --env-file .env.production --project-name zwei-ci config --quiet
       - name: Validate HTTPS proxy configuration
@@ -75,6 +76,14 @@ jobs:
         run: |
           docker compose --env-file .env.production --project-name zwei-ci up -d --build --wait app
           docker compose --env-file .env.production --project-name zwei-ci exec -T app node scripts/verify-deployment.mjs --internal
+      # Without a login nothing is sent, so this needs no mail service.
+      - name: Check the server watch while the app runs and while it is stopped
+        run: |
+          compose="docker compose --env-file .env.production --project-name zwei-ci"
+          $compose exec -T app node scripts/server-watch.mjs ssh < /dev/null
+          $compose stop app
+          $compose run --rm --no-deps -T app node scripts/server-watch.mjs ssh < /dev/null
+          $compose up -d --wait app
       - name: Verify database backup and container replacement
         run: |
           docker compose --env-file .env.production --project-name zwei-ci exec -T app node scripts/backup.mjs backup /data/zwei.sqlite /data/ci-smoke.sqlite

@@ -73,6 +73,8 @@ The responsive interface follows the [ZWEI UI and UX guidelines](docs/UI-UX.md),
 | `ZWEI_CHATGPT_FILE`                    | Optional private file for ChatGPT connections. Photo estimates are off when absent.                                                                                                     |
 | `ZWEI_CHATGPT_MODEL`                   | Optional model for photo estimates. By default the first one OpenAI lists for the account.                                                                                              |
 | `ZWEI_PUSH_FILE`                       | Optional private file for the notification key, created on first start. Notifications are off when absent.                                                                              |
+| `ZWEI_ALERT_EMAIL`                     | Optional address for warnings about the server and a weekly summary. Off when absent.                                                                                                   |
+| `ZWEI_WATCH_DB`                        | Optional private file with the counters for these warnings. Required for them, and set by the supplied Compose configuration.                                                           |
 | `ZWEI_TRUST_PROXY`                     | Optional, set to `1` only behind a trusted reverse proxy that overwrites `X-Zwei-Client-IP` and keeps the Node port private. The supplied Compose configuration handles this.           |
 
 The public origin must use TLS. Keep the internal Node port private and accessible only to the reverse proxy or host. Production requires an explicit persistent database path and configured SMTP delivery. See [Deployment](docs/DEPLOYMENT.md).
