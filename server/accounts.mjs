@@ -23,17 +23,18 @@ export function accounts({
   transaction,
   registrationCode,
   production,
+  signIns,
 }) {
-  const startSession = (userId) => {
+  const startSession = (account, client) => {
     run("DELETE FROM sessions WHERE expires_at<=?", now());
     const token = randomBytes(32).toString("hex");
     run(
       "INSERT INTO sessions VALUES (?,?,?)",
       sha(token),
-      userId,
+      account.id,
       sessionEnd(),
     );
-    return token;
+    return { token, ...signIns.add(account, token, client) };
   };
   function issueToken(account, purpose) {
     const time = Date.now();
@@ -109,7 +110,7 @@ export function accounts({
       return issueToken({ id: uid, email: address }, "verify");
     });
   }
-  function login(body) {
+  function login(body, client) {
     const address = email(body.email),
       password = body.password;
     validLoginPassword(password);
@@ -119,7 +120,7 @@ export function accounts({
       fail(401, "Sign-in failed");
     return transaction(() =>
       account.email_verified_at
-        ? { token: startSession(account.id) }
+        ? startSession(account, client)
         : {
             verificationRequired: true,
             delivery: issueToken(account, "verify"),
@@ -174,6 +175,7 @@ export function accounts({
       run("DELETE FROM account_tokens WHERE user_id=?", account.id);
       run("DELETE FROM sessions WHERE user_id=?", account.id);
       run("DELETE FROM import_tokens WHERE user_id=?", account.id);
+      signIns.forgetDevices(account.id);
       return { to: account.email, purpose: "password-changed" };
     });
   }

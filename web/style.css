@@ -2945,6 +2945,12 @@ html:has(.share[open]) {
   user-select: all;
   font-family: ui-monospace, monospace;
 }
+[data-entry="sign-ins"] li:first-child {
+  padding-top: 0;
+}
+[data-entry="sign-ins"] .row button {
+  flex: 0 0 auto;
+}
 .setting-body .push-heading {
   margin: 20px 0 4px;
 }

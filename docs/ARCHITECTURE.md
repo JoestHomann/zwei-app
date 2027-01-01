@@ -14,6 +14,15 @@ Accounts are enabled for sign-in after the email link is confirmed with the exis
 
 The remembered sign-in option is on by default, because an iPhone ends a web app soon after it is left, and can be turned off on a shared device. It stores only the opaque expected account identifier on the device. It is not a credential and cannot authenticate a user. A fresh standalone PWA view must obtain a dashboard from the server with the still-valid HttpOnly session cookie and a matching actor. Locking or signing out clears the matching remembered binding, while a stale tab cannot clear a newer account's binding. Private data is never cached by the service worker.
 
+## Signed-in devices
+
+Profile lists every session of the own account, and a sign-in on a new device is reported by email (`server/sign-ins.mjs`). A browser is recognized by a random key in its own cookie, which lasts 400 days, gives no access and survives signing out. The database stores only its digest. The device name is built on the server from a fixed list of words. The IP address, the location and the full browser identification are neither stored nor shown.
+
+- The first sign-in within an hour after confirming the email address is not reported. At most five new devices an hour are, so that somebody with the password cannot flood the inbox.
+- Ending a session from the list, or setting a new password, also makes its device new again.
+- Safari and the Home Screen app on an iPhone keep separate cookies and therefore count as two devices.
+- The list has its own tables next to `sessions`, so an older release can be restored. Sessions of an older release are listed as unknown until their device opens ZWEI again.
+
 ## Meal photos
 
 Photo estimates use the ChatGPT plan of the signed-in account ([setup](CHATGPT.md)). `scripts/chatgpt.mjs` signs in on a computer and hands the connection to the server. Tokens are kept in a private file next to the database rather than in it, so that backups and exports never contain them, and they are never sent to the browser. `server/chatgpt.mjs` refreshes them and calls OpenAI; `server/meal-photo.mjs` holds the question and checks the answer. The photo is reduced on the device and passed on once. Estimates are only added after review.

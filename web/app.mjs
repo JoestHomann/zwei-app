@@ -1213,6 +1213,7 @@ function normalize(d) {
     mealPosts: Array.isArray(d.mealPosts) ? d.mealPosts : [],
     goalResults: Array.isArray(d.goalResults) ? d.goalResults : [],
     reactions: Array.isArray(d.reactions) ? d.reactions : [],
+    signIns: Array.isArray(d.signIns) ? d.signIns : [],
     routines: Array.isArray(d.routines) ? d.routines : [],
     dates: Array.isArray(d.dates) ? d.dates : [],
     meals: Array.isArray(d.meals) ? d.meals : [],
@@ -2780,6 +2781,24 @@ main.addEventListener("click", async (event) => {
       ))
   )
     return mutate("/import-token", { success: "Import key created." });
+  if (action === "end-sign-in" && confirm("Sign out this device?"))
+    return mutate("/sign-ins/end", {
+      body: { id },
+      success: "Device signed out.",
+    });
+  if (
+    action === "end-other-sign-ins" &&
+    confirm("Sign out all devices except this one?")
+  )
+    return mutate("/sign-ins/end", {
+      body: { others: true },
+      success: "All other devices are signed out.",
+    });
+  if (action === "password-link")
+    return mutate("/recover", {
+      body: { email: data.me.email },
+      success: "Check your inbox for the link. It is valid for 30 minutes.",
+    });
   if (
     action === "import-off" &&
     confirm("Turn off the import? Your activities stay in ZWEI.")

@@ -851,8 +851,8 @@ export const displaySummary = ({ largeText, highContrast }) =>
     .join(", ") || "Standard";
 export const versionSummary = ({ status }) =>
   status === "available" ? "Update available" : "";
-const setting = (label, value, body, cls = "") =>
-  `<details class="setting ${cls}" name="profile-setting"><summary><span>${e(label)}</span><span class="setting-value">${value}</span></summary><div class="setting-body">${body}</div></details>`;
+const setting = (label, value, body, cls = "", entry = "") =>
+  `<details class="setting ${cls}" name="profile-setting"${entry ? ` data-entry="${e(entry)}"` : ""}><summary><span>${e(label)}</span><span class="setting-value">${value}</span></summary><div class="setting-body">${body}</div></details>`;
 
 const pushText = {
   unsupported:
@@ -876,6 +876,30 @@ function pushSettings(d, state) {
         choice("plans", "Workout and cooking dates") +
         submit("Save choices"),
     )}<p class="note">Notifications can appear on your lock screen. They say what happened, but never show a message or a health value.</p>`,
+  );
+}
+// Every place where the account is signed in, this device first.
+function deviceSettings(d) {
+  const signIns = d.signIns ?? [];
+  const others = signIns.filter((entry) => !entry.current);
+  return setting(
+    "Signed-in devices",
+    signIns.length,
+    list(
+      signIns,
+      (entry) => {
+        const name = entry.name ?? "Unknown device";
+        const used = `Last active ${asLocal(entry.usedAt)}`;
+        return `<div class="row"><div><strong>${e(name)}</strong><div class="small">${entry.current ? "This device" : e(used)}</div>${entry.createdAt ? `<div class="small">Signed in ${e(asLocal(entry.createdAt))}</div>` : ""}</div>${entry.current ? "" : `<button type="button" class="secondary" data-action="end-sign-in" data-id="${e(entry.id)}" aria-label="Sign out ${e(name)}, ${e(used.toLowerCase())}">Sign out</button>`}</div>`;
+      },
+      "The list could not be loaded.",
+    ) +
+      (others.length > 1
+        ? `<div class="actions">${button("Sign out all other devices", "end-other-sign-ins")}</div>`
+        : "") +
+      `<p class="note">Safari and the ZWEI app on your Home Screen appear separately. You get an email when a new device signs in.</p><h3 class="push-heading">Something you don’t recognize?</h3><p class="subtext">Sign it out, then set a new password. This signs out every device.</p><div class="actions">${button("Email me a link", "password-link")}</div>`,
+    "",
+    "sign-ins",
   );
 }
 function importSettings(d, key) {
@@ -959,6 +983,7 @@ export function profile(
         ),
       ),
       `<div class="setting setting-static"><span>Email</span><span class="setting-value">${e(d.me.email)}${d.me.emailVerifiedAt ? " · Verified" : ""}</span></div>`,
+      deviceSettings(d),
       setting(
         "Time zone",
         e(d.me.timeZone ?? "Not set"),

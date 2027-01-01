@@ -95,7 +95,12 @@ test("a session in use is extended and an unused one ends", async (t) => {
   await post("/verify-email", { token, password });
   const signedIn = await post("/login", { email, password });
   const issued = signedIn.headers.get("set-cookie");
-  const cookie = issued.split(";")[0];
+  for (const line of signedIn.headers.getSetCookie())
+    assert.match(line, /; HttpOnly; SameSite=Strict; Max-Age=\d+; Secure$/);
+  const cookie = signedIn.headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0])
+    .join("; ");
   const open = async (daysLater) => {
     t.mock.timers.setTime(Date.now() + daysLater * 864e5);
     const response = await fetch(`http://127.0.0.1:${port}/api/dashboard`, {
